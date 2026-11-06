@@ -110,6 +110,25 @@ describe('style cascade of a compiled document', () => {
     });
   });
 
+  it('starts no transition in a starter document under reduced motion when a size changes', async () => {
+    const bundle = await loadProjectFromFs('starter/design/blueprint');
+    for (const target of [{ kind: 'primitive', id: 'button' }, { kind: 'screen', id: 'home' }] as const) {
+      const { html } = compilePrototypeDocument({ bundle, target });
+      const page = await browser.newPage({ reducedMotion: 'reduce' });
+      try {
+        await page.setContent(html, { waitUntil: 'domcontentloaded' });
+        const read = await page.evaluate(() => {
+          document.body.style.minHeight = '200px';
+          const minHeight = getComputedStyle(document.body).minHeight;
+          return { minHeight, transitions: document.getAnimations().map(animation => animation.constructor.name) };
+        });
+        assert.deepEqual(read, { minHeight: '200px', transitions: [] }, `${target.kind} ${target.id}`);
+      } finally {
+        await page.close();
+      }
+    }
+  });
+
   it('reads a param fallback in a specimen, and not the value of an outer element, because the specimen root holds initial', async () => {
     await withProjectCopy(async project => {
       const file = path.join(project, 'components.json');
