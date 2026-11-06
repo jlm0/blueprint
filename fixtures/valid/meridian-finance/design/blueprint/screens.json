@@ -298,7 +298,8 @@
               "reason": "Monthly flows.",
               "binding": {
                 "slot": "chart",
-                "state": "default"
+                "state": "default",
+                "size": "fill"
               }
             }
           ],

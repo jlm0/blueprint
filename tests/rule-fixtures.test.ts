@@ -13,6 +13,7 @@ const STARTER = 'starter/design/blueprint';
 const MERIDIAN = 'fixtures/valid/meridian-finance/design/blueprint';
 const LEDGER_CANDIDATE_CSS = 'prototype/screens/transactions.exploration-ledger-density-comfortable.css';
 const TRANSACTIONS_ROOT = '[data-blueprint-screen="transactions"]';
+const CARD_HTML = 'prototype/primitives/card.html';
 const GLYPH = '<svg viewBox="0 0 1 1"></svg>';
 const ROOT = '[data-blueprint-screen="home"]';
 const HOME_HTML = 'prototype/screens/home.html';
@@ -33,6 +34,13 @@ class Project {
 
   async home(inner: string, attributes = ''): Promise<void> {
     await this.write(HOME_HTML, `<main data-blueprint-screen="home" data-blueprint-state="default"${attributes}>${inner}</main>\n`);
+  }
+
+  async replace(file: string, from: string, to: string): Promise<void> {
+    const target = path.join(this.root, file);
+    const text = await readFile(target, 'utf8');
+    assert.ok(text.includes(from), `${file} holds no "${from}"`);
+    await writeFile(target, text.replace(from, to));
   }
 
   async write(file: string, text: string): Promise<void> {
@@ -676,6 +684,27 @@ const EXTRA_CASES: readonly ExtraCase[] = [
     await project.css(`${ROOT} > :not(:not(.home__glyph)) { color: var(--app-color-foreground); }`);
   }, error: 'reaches the root that <blueprint-use class="home__glyph"> places, and sets color' },
   { name: 'a root of another boundary and its state, variant, and size inside :has() and :not() stay legal', edit: project => project.css(`${ROOT} .home__x:has([data-blueprint-primitive="button"][data-blueprint-state="hover"]) .home__y, ${ROOT}:not(:has([data-blueprint-primitive="button"][data-blueprint-variant="primary"][data-blueprint-size="sm"])) .home__z, ${ROOT} .home__x:not(.home__y, [data-blueprint-primitive="button"]) { display: none; }`) },
+  { name: 'a class that only the source of another boundary holds fails reach-foreign-part', edit: async project => {
+    await project.replace(CARD_HTML, 'class="card__title"', 'class="card__title tile-title"');
+    await project.css(`${ROOT} .tile-title { margin: 0; }`);
+  }, error: `selector "${ROOT} .tile-title" selects the class "tile-title", which only the source of primitive "card" holds. Fix: delete this rule from ${HOME_CSS}, and add a variant to that reusable in its own stylesheet.` },
+  { name: 'a class that only the source of another boundary holds fails as a reach through it', edit: async project => {
+    await project.replace(CARD_HTML, 'class="card__head"', 'class="card__head tile-head"');
+    await project.css(`${ROOT} .tile-head span { margin: 0; }`);
+  }, error: 'selector "[data-blueprint-screen="home"] .tile-head span" reaches inside primitive "card"' },
+  { name: 'a class that only the source of another boundary holds fails inside :has()', edit: async project => {
+    await project.replace(CARD_HTML, 'class="card__title"', 'class="card__title tile-title"');
+    await project.css(`${ROOT} .home__x:has(.tile-title) { margin: 0; }`);
+  }, error: 'reads the class "tile-title" inside :has(), and only the source of primitive "card" holds that class' },
+  { name: 'a class that the source of this boundary holds too stays legal', edit: async project => {
+    await project.replace(CARD_HTML, 'class="card__title"', 'class="card__title tile-title"');
+    await project.home('<p class="tile-title">Title</p>');
+    await project.css(`${ROOT} .tile-title { margin: 0; }`);
+  } },
+  { name: 'a class on slot content that a placement passes into this boundary stays legal', edit: async project => {
+    await project.replace('prototype/components/action-cluster.html', '<span slot="label">', '<span slot="label" class="cluster-label">');
+    await project.css('[data-blueprint-primitive="button"] .cluster-label { margin: 0; }', 'prototype/primitives/button.css');
+  } },
   { name: 'display: none on another root stays legal', edit: project => project.css(`${ROOT} [data-blueprint-component="x"] { display: none; }`) },
   { name: 'a placeholder TODO in a ref fails', edit: project => project.homeScreen(screen => {
     screen.styleRefs = ['TODO'];

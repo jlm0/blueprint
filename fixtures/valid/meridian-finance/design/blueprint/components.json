@@ -343,6 +343,11 @@
             "id": "compact",
             "name": "Compact",
             "description": "The last six months only, without the range control, scale labels, callouts, or legend."
+          },
+          {
+            "id": "fill",
+            "name": "Fill",
+            "description": "The standard chart, with a plot that can shrink below its standard height to fill a dashboard row."
           }
         ]
       },

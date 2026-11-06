@@ -221,6 +221,10 @@
   font-size: var(--app-text-30);
 }
 
+[data-blueprint-component="cashflow-chart"][data-blueprint-size="fill"] .cashflow__plot {
+  min-height: 0;
+}
+
 [data-blueprint-component="cashflow-chart"][data-blueprint-size="compact"] .cashflow__plot {
   min-height: 120px;
   padding-left: 0;

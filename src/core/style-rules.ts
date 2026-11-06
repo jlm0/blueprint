@@ -542,13 +542,57 @@ function forwardedClassesIn(compound: CssCompound, owners: Boundary[]): string[]
 interface ForeignPart {
   name: string;
   owner: Boundary;
+  /** True when the markup of that boundary holds the class, and false when the class is in its namespace. */
+  bySource: boolean;
+}
+
+interface ClassHolder {
+  boundary: Boundary;
+  /** Each `kind:id` that a `<blueprint-use>` around the element places, because a class on slot content belongs to that reusable too. */
+  placements: ReadonlySet<string>;
+}
+
+const classHoldersByBoundaries = new WeakMap<readonly Boundary[], ReadonlyMap<string, readonly ClassHolder[]>>();
+
+/** Each reusable whose source holds a class, read once for each list of boundaries. No boundary places a screen, so a class of a screen is no reach. */
+function classHolders(context: StyleContext): ReadonlyMap<string, readonly ClassHolder[]> {
+  const known = classHoldersByBoundaries.get(context.boundaries);
+  if (known) return known;
+  const holders = new Map<string, ClassHolder[]>();
+  for (const boundary of context.boundaries) {
+    if (boundary.kind === 'screen') continue;
+    const tokens = listMarkupTokens(context.bundle.prototypeSourceContents[boundary.source] ?? '');
+    const uses = tokens.flatMap((token, index) => token.kind === 'open' && token.name === 'blueprint-use'
+      ? [{ index, close: elementCloseIndex(tokens, index), placed: `${token.attributes.find(item => item.name === 'kind')?.value}:${token.attributes.find(item => item.name === 'ref')?.value}` }]
+      : []);
+    tokens.forEach((token, index) => {
+      if (token.kind !== 'open') return;
+      const classes = token.attributes.find(attribute => attribute.name === 'class')?.value.split(/\s+/).filter(Boolean) ?? [];
+      if (classes.length === 0) return;
+      const placements = new Set(uses.filter(use => use.index === index || (use.index < index && index < use.close)).map(use => use.placed));
+      for (const name of classes) holders.set(name, [...(holders.get(name) ?? []), { boundary, placements }]);
+    });
+  }
+  classHoldersByBoundaries.set(context.boundaries, holders);
+  return holders;
+}
+
+/** The boundary that holds a class, when no owner holds it and no placement of an owner holds it as slot content. */
+function sourceHolderOf(name: string, context: StyleContext, owners: Boundary[]): Boundary | undefined {
+  const holders = classHolders(context).get(name);
+  if (!holders || owners.some(owner => classedElements(owner, context).some(element => element.classes.includes(name)))) return undefined;
+  const isOwner = (boundary: Boundary): boolean => owners.some(owner => owner.source === boundary.source || (owner.kind === boundary.kind && owner.id === boundary.id));
+  if (holders.some(holder => isOwner(holder.boundary) || owners.some(owner => holder.placements.has(`${owner.kind}:${owner.id}`)))) return undefined;
+  return holders[0].boundary;
 }
 
 function foreignClasses(classes: readonly string[], context: StyleContext, owners: Boundary[]): ForeignPart[] {
-  return classes.flatMap(name => {
+  return classes.flatMap((name): ForeignPart[] => {
     if (owners.some(owner => isOwnClass(name, owner))) return [];
     const owner = context.boundaries.find(boundary => name.startsWith(`${boundary.id}__`) || name.startsWith(`${boundary.id}--`));
-    return owner ? [{ name, owner }] : [];
+    if (owner) return [{ name, owner, bySource: false }];
+    const holder = sourceHolderOf(name, context, owners);
+    return holder ? [{ name, owner: holder, bySource: true }] : [];
   });
 }
 
@@ -652,7 +696,7 @@ function checkForeignParts(context: StyleContext): StyleRuleIssue[] {
         rule: 'reach-foreign-part',
         boundary: owners[0].label,
         location: styleRef,
-        message: `${quoted(selector)} selects the class "${part.name}" in the namespace of ${part.owner.kind} "${part.owner.id}". Fix: delete this rule from ${styleRef}, and add a variant to that reusable in its own stylesheet.`
+        message: `${quoted(selector)} selects the class "${part.name}"${part.bySource ? `, which only the source of ${part.owner.kind} "${part.owner.id}" holds` : ` in the namespace of ${part.owner.kind} "${part.owner.id}"`}. Fix: delete this rule from ${styleRef}, and add a variant to that reusable in its own stylesheet.`
       });
       return true;
     }
@@ -663,7 +707,7 @@ function checkForeignParts(context: StyleContext): StyleRuleIssue[] {
       rule: 'reach-foreign-part',
       boundary: owners[0].label,
       location: styleRef,
-      message: `${quoted(selector)} reads the class "${read.name}" inside ${read.pseudo}(), and that class is in the namespace of ${kind} "${id}". Fix: read the root of ${kind} "${id}" in place of that class in ${styleRef}, as [data-blueprint-${kind}="${id}"], with its data-blueprint-state, data-blueprint-variant, or data-blueprint-size attribute when the rule depends on one.`
+      message: `${quoted(selector)} reads the class "${read.name}" inside ${read.pseudo}(), and ${read.bySource ? `only the source of ${kind} "${id}" holds that class` : `that class is in the namespace of ${kind} "${id}"`}. Fix: read the root of ${kind} "${id}" in place of that class in ${styleRef}, as [data-blueprint-${kind}="${id}"], with its data-blueprint-state, data-blueprint-variant, or data-blueprint-size attribute when the rule depends on one.`
     });
     return true;
   }));
