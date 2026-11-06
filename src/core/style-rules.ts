@@ -163,6 +163,14 @@ function forEachSource(context: StyleContext, visit: (boundary: Boundary, source
   }
 }
 
+/** The sheet with the name of the source, or else the last sheet that holds a rule, because a font sheet that loads first holds none. */
+function sheetOfBoundary(boundary: Boundary, context: StyleContext): string {
+  const named = boundary.source.replace(/\.html$/, '.css');
+  if (boundary.styles.includes(named)) return named;
+  return [...boundary.styles].reverse().find(styleRef => (listCssRules(context.bundle.prototypeSourceContents[styleRef] ?? '') ?? []).length > 0)
+    ?? `a stylesheet that you add to prototype.styles of ${boundary.kind} "${boundary.id}"`;
+}
+
 function checkInlineStyles(context: StyleContext): StyleRuleIssue[] {
   const issues: StyleRuleIssue[] = [];
   forEachSource(context, (boundary, source) => {
@@ -173,7 +181,7 @@ function checkInlineStyles(context: StyleContext): StyleRuleIssue[] {
         rule: 'inline-style',
         boundary: boundary.label,
         location,
-        message: `has a style attribute on <${tag.name}>. Fix: delete this style attribute, and set its declarations in a rule of ${boundary.styles[0] ?? `a stylesheet that you add to prototype.styles of ${boundary.kind} "${boundary.id}"`}.`
+        message: `has a style attribute on <${tag.name}>. Fix: delete this style attribute, and set its declarations in a rule of ${sheetOfBoundary(boundary, context)}.`
       });
     }
   });
@@ -189,7 +197,7 @@ function checkStyleElements(context: StyleContext): StyleRuleIssue[] {
         rule: 'style-element',
         boundary: boundary.label,
         location: `${boundary.source}:${lineOf(source, tag.start)}`,
-        message: `has a <style> element. Fix: delete this <style> element, and move its rules to ${boundary.styles[0] ?? `a stylesheet that you add to prototype.styles of ${boundary.kind} "${boundary.id}"`}.`
+        message: `has a <style> element. Fix: delete this <style> element, and move its rules to ${sheetOfBoundary(boundary, context)}.`
       });
     }
   });
@@ -245,7 +253,7 @@ function checkSvgPaintAttributes(context: StyleContext): StyleRuleIssue[] {
 function checkPresentationalMarkup(context: StyleContext): StyleRuleIssue[] {
   const issues: StyleRuleIssue[] = [];
   forEachSource(context, (boundary, source) => {
-    const stylesheet = boundary.styles[0] ?? `a stylesheet that you add to prototype.styles of ${boundary.kind} "${boundary.id}"`;
+    const stylesheet = sheetOfBoundary(boundary, context);
     for (const tag of listOpenTags(source)) {
       const location = `${boundary.source}:${lineOf(source, tag.start)}`;
       if (tag.name === 'font') {

@@ -571,11 +571,38 @@ interface ExtraCase {
 
 const svgIcon = (inner: string): string => `<span data-blueprint-primitive="icon" aria-hidden="true"><slot><svg viewBox="0 0 1 1">${inner}</svg></slot></span>\n`;
 
+const FONT_SHEET = 'prototype/styles/fonts.css';
+
+/** A font sheet first in the list holds no rule, so a Fix that names the first sheet sends the agent to the wrong file. */
+async function homeStylesAfterFontSheet(project: Project, styles: readonly string[]): Promise<void> {
+  await project.write(FONT_SHEET, '/* Font faces load here. */\n');
+  await project.homeScreen(screen => {
+    screen.prototype.styles = [FONT_SHEET, ...styles];
+  });
+}
+
 const EXTRA_CASES: readonly ExtraCase[] = [
   { name: 'a class attribute prefix selector fails', edit: project => project.css(`${ROOT} [class^="button__"] { opacity: 0.5; }`), error: 'reads the class attribute' },
   { name: 'a class attribute selector in a branch fails', edit: project => project.css(`${ROOT} :is([CLASS*="button"]) { opacity: 0.5; }`), error: 'reads the class attribute' },
   { name: 'a class attribute selector before the subject fails', edit: project => project.css(`${ROOT} [class~="button__label"] span { opacity: 0.5; }`), error: 'reads the class attribute' },
   { name: 'a font element fails', edit: project => project.home('<font face="Georgia">Go</font>'), error: 'has a <font> element' },
+  { name: 'a style attribute fix names the sheet of the boundary, not the first sheet', edit: async project => {
+    await homeStylesAfterFontSheet(project, [HOME_CSS]);
+    await project.home('', ' style="color: var(--app-color-foreground)"');
+  }, error: `has a style attribute on <main>. Fix: delete this style attribute, and set its declarations in a rule of ${HOME_CSS}.` },
+  { name: 'a style element fix names the sheet of the boundary, not the first sheet', edit: async project => {
+    await homeStylesAfterFontSheet(project, [HOME_CSS]);
+    await project.home('<style>p { margin: 0; }</style>');
+  }, error: `has a <style> element. Fix: delete this <style> element, and move its rules to ${HOME_CSS}.` },
+  { name: 'a presentational markup fix names the sheet of the boundary, not the first sheet', edit: async project => {
+    await homeStylesAfterFontSheet(project, [HOME_CSS]);
+    await project.home('<table bgcolor="#123456"></table>');
+  }, error: `Fix: delete bgcolor from this tag, and set this color with a token in ${HOME_CSS}.` },
+  { name: 'a style attribute fix names the last sheet with a rule when no sheet has the name of the source', edit: async project => {
+    await project.write('prototype/screens/layout.css', `${ROOT} { margin: 0; }\n`);
+    await homeStylesAfterFontSheet(project, ['prototype/screens/layout.css']);
+    await project.home('', ' style="color: var(--app-color-foreground)"');
+  }, error: 'and set its declarations in a rule of prototype/screens/layout.css.' },
   { name: 'a color attribute on a rule fails', edit: project => project.home('<hr color="#123456">'), error: 'has color="#123456" on <hr>' },
   { name: 'a border color attribute fails', edit: project => project.home('<table bordercolor="red"></table>'), error: 'has bordercolor="red" on <table>' },
   { name: 'a color attribute on an svg stays legal', edit: project => project.useIconInHome('<svg viewBox="0 0 1 1" color="currentColor"></svg>') },
