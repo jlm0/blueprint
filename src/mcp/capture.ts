@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { Page } from 'playwright';
 import { parseBoundarySelector } from '../core/address';
 import { showBoundary } from '../core/query';
@@ -137,7 +139,11 @@ async function capturePrototypeDocument(
 ): Promise<{ width: number; height: number }> {
   const chromium = await preflightChromium();
   let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
+  const documentDirectory = await mkdtemp(path.join(tmpdir(), 'blueprint-capture-'));
   try {
+    const documentPath = path.join(documentDirectory, 'document.html');
+    await writeFile(documentPath, html, 'utf8');
+    const documentUrl = pathToFileURL(documentPath).href;
     browser = await withAbort(chromium.launch(), signal);
     const page = await browser.newPage({
       viewport,
@@ -159,9 +165,10 @@ async function capturePrototypeDocument(
       onFrameNavigated: handler => {
         page.on('framenavigated', frame => handler(frame.url(), frame === page.mainFrame()));
       },
-      currentUrl: () => page.url()
+      currentUrl: () => page.url(),
+      documentUrl
     });
-    await withAbort(page.setContent(html, { waitUntil: 'load' }), signal);
+    await withAbort(page.goto(documentUrl, { waitUntil: 'load' }), signal);
     networkGuard.assertClean();
     await withAbort(waitForPrototypeCaptureReadiness(page, { assetRefs: assets.refs }), signal);
     networkGuard.assertClean();
@@ -195,6 +202,7 @@ async function capturePrototypeDocument(
     return clip ? { width: clip.width, height: clip.height } : viewport;
   } finally {
     await browser?.close();
+    await rm(documentDirectory, { recursive: true, force: true });
   }
 }
 

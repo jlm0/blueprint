@@ -573,6 +573,18 @@ describe('each MCP tool that takes a project', () => {
     });
   }
 
+  for (const error of [
+    Object.assign(new Error('page.goto: Target page, context or browser has been closed\nCall log:\n\u001b[2m  - navigating to "file:///x/document.html", waiting until "load"\u001b[22m\n'), { log: ['  - navigating'] }),
+    Object.assign(new Error('page.screenshot: Timeout 30000ms exceeded.\nCall log:\n  - taking page screenshot\n'), { name: 'TimeoutError', log: ['  - taking page screenshot'] })
+  ]) {
+    it(`holds a Fix: line on the Playwright error of ${error.message.slice(0, error.message.indexOf(':'))}`, () => {
+      const text = toolErrorText(error);
+      assert.ok(text.startsWith(error.message.slice(0, error.message.indexOf('\n')).replace(/\.$/, '')), text);
+      assert.doesNotMatch(text, /\u001b|Call log/);
+      assertNamesAChange(text, error.name);
+    });
+  }
+
   it('leaves a TypeError that already holds a Fix: line as it is', () => {
     const error = new TypeError('raw. Fix: set x in y.json to 1.');
     assert.equal(toolErrorText(error), error.message);

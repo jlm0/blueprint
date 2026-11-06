@@ -49,6 +49,18 @@ describe('capture readiness', () => {
     });
   });
 
+  it('captures a document over 100 MiB', async () => {
+    await withProjectCopy(async project => {
+      const icon = path.join(project, 'prototype/primitives/icon.html');
+      const source = await readFile(icon, 'utf8');
+      await writeFile(icon, source.replace('</slot>', `</slot><b hidden>${'x'.repeat(1_990_000)}</b>`));
+      await appendToHub(project, '<blueprint-use kind="primitive" ref="icon"></blueprint-use>'.repeat(55), '');
+      const out = path.join(project, '..', 'hub.png');
+      const result = await captureBlueprint({ project, boundary: 'screen:hub', viewport: 'phone', out }, AbortSignal.timeout(CAPTURE_LIMIT_MS));
+      assert.deepEqual(result.dimensions, { width: 393, height: 852 });
+    });
+  });
+
   it('ends an image wait at its time limit with an error that names the image', async () => {
     const browser = await chromium.launch();
     try {

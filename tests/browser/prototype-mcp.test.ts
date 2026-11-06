@@ -119,7 +119,7 @@ describe('source-focused prototype MCP contract', () => {
     const captureSource = await readFile('src/mcp/capture.ts', 'utf8');
     assert.match(serveSource, /\/__blueprint\/prototype/);
     assert.match(captureSource, /capturePrototypeDocument\(\s*compiled\.html/);
-    assert.match(captureSource, /page\.setContent\(html,/);
+    assert.match(captureSource, /page\.goto\(documentUrl,/);
     assert.match(captureSource, /editorChrome:\s*false/);
   });
 });

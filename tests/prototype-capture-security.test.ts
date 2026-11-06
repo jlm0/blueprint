@@ -61,6 +61,41 @@ describe('prototype capture network policy', () => {
     assert.throws(() => guard.assertClean(), /replaced/);
   });
 
+  it('admits only the one file that holds the capture document', async () => {
+    let routeHandler: ((route: PrototypeNetworkGuardRoute) => Promise<void>) | undefined;
+    let navigationHandler: ((url: string, isMainFrame: boolean) => void) | undefined;
+    const documentUrl = 'file:///tmp/blueprint-capture-a/document.html';
+    const { installPrototypeNetworkGuard } = await import('../src/prototype/network-guard');
+    const guard = await installPrototypeNetworkGuard({
+      route: async handler => {
+        routeHandler = handler;
+      },
+      onFrameNavigated: handler => {
+        navigationHandler = handler;
+      },
+      currentUrl: () => documentUrl,
+      documentUrl
+    });
+    const outcomes: string[] = [];
+    for (const url of [documentUrl, 'file:///etc/hosts']) {
+      await routeHandler?.({
+        url,
+        continue: async () => {
+          outcomes.push(`continue ${url}`);
+        },
+        abort: async () => {
+          outcomes.push(`abort ${url}`);
+        },
+        fulfill: async () => {
+          outcomes.push(`fulfill ${url}`);
+        }
+      });
+    }
+    navigationHandler?.(documentUrl, true);
+    assert.deepEqual(outcomes, [`continue ${documentUrl}`, 'abort file:///etc/hosts']);
+    assert.throws(() => guard.assertClean(), /file:\/\/\/etc\/hosts/);
+  });
+
   it('fulfills only the URLs that capture serves, and reports each other URL at that origin', async () => {
     let routeHandler: ((route: PrototypeNetworkGuardRoute) => Promise<void>) | undefined;
     const served = { headers: { 'Content-Type': 'image/svg+xml' }, body: Buffer.from('<svg/>') };

@@ -14,6 +14,8 @@ export interface PrototypeNetworkGuardPage {
   route: (handler: (route: PrototypeNetworkGuardRoute) => Promise<void>) => Promise<void>;
   onFrameNavigated: (handler: (url: string, isMainFrame: boolean) => void) => void;
   currentUrl: () => string;
+  /** The file that holds the document, because a document over 100 MiB cannot pass through the DevTools protocol. */
+  documentUrl?: string;
   /** The response for each URL that the caller serves from the loaded project. */
   serve?: (url: string) => PrototypeServedResponse | undefined;
 }
@@ -26,6 +28,7 @@ export function isAllowedPrototypeDocumentUrl(url: string): boolean {
 /** Installs a fail-closed request/navigation guard for top-level prototype capture. */
 export async function installPrototypeNetworkGuard(page: PrototypeNetworkGuardPage): Promise<{ assertClean: () => void }> {
   const blocked = new Set<string>();
+  const isAllowed = (url: string): boolean => url === page.documentUrl || isAllowedPrototypeDocumentUrl(url);
   await page.route(async route => {
     const url = route.url;
     const served = page.serve?.(url);
@@ -33,7 +36,7 @@ export async function installPrototypeNetworkGuard(page: PrototypeNetworkGuardPa
       await route.fulfill(served);
       return;
     }
-    if (isAllowedPrototypeDocumentUrl(url)) {
+    if (isAllowed(url)) {
       await route.continue();
       return;
     }
@@ -41,7 +44,7 @@ export async function installPrototypeNetworkGuard(page: PrototypeNetworkGuardPa
     await route.abort();
   });
   page.onFrameNavigated((url, isMainFrame) => {
-    if (isMainFrame && !isAllowedPrototypeDocumentUrl(url)) {
+    if (isMainFrame && !isAllowed(url)) {
       blocked.add(url);
     }
   });
@@ -49,7 +52,7 @@ export async function installPrototypeNetworkGuard(page: PrototypeNetworkGuardPa
   return {
     assertClean: () => {
       const currentUrl = page.currentUrl();
-      if (!isAllowedPrototypeDocumentUrl(currentUrl)) {
+      if (!isAllowed(currentUrl)) {
         blocked.add(currentUrl);
       }
       if (blocked.size > 0) {
