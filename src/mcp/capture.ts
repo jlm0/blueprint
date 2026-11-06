@@ -177,56 +177,95 @@ async function preflightChromium(): Promise<(typeof import('playwright'))['chrom
   return chromium;
 }
 
-async function waitForPrototypeCaptureReadiness(page: Page): Promise<void> {
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    await Promise.all(
-      Array.from(document.images).map(async image => {
-        if (!image.complete) {
-          await new Promise<void>((resolve, reject) => {
-            image.addEventListener('load', () => resolve(), { once: true });
-            image.addEventListener('error', () => reject(new Error(`Prototype image failed to load: ${image.currentSrc || image.src}. Fix: change this image path to a file inside a prototypeHost.assetRoots directory.`)), {
-              once: true
-            });
-          });
-        }
-        if (image.naturalWidth === 0) {
-          throw new Error(`Prototype image has no decoded pixels: ${image.currentSrc || image.src}. Fix: replace this file with a valid image.`);
-        }
-        await image.decode();
-      })
-    );
+const CAPTURE_READINESS_TIME_LIMIT_MS = 20_000;
 
-    const layoutFingerprint = (): string => {
-      const root = document.documentElement;
-      const body = document.body;
-      const bounds = body.getBoundingClientRect();
-      return [
-        root.scrollWidth,
-        root.scrollHeight,
-        body.scrollWidth,
-        body.scrollHeight,
-        bounds.x,
-        bounds.y,
-        bounds.width,
-        bounds.height
-      ].join('|');
-    };
-    let previous = layoutFingerprint();
-    let stableFrames = 0;
-    for (let frame = 0; frame < 6; frame += 1) {
-      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-      const current = layoutFingerprint();
-      if (current === previous) {
-        stableFrames += 1;
-        if (stableFrames >= 2) {
-          return;
-        }
-      } else {
-        stableFrames = 0;
-      }
-      previous = current;
-    }
+interface CaptureImageProblem {
+  problem: 'late' | 'failed' | 'empty';
+  element: string;
+  boundary: string;
+  src: string;
+}
+
+interface CaptureReadiness {
+  fontsLate: boolean;
+  images: CaptureImageProblem[];
+  stable: boolean;
+}
+
+export async function waitForPrototypeCaptureReadiness(page: Page, { timeLimitMs = CAPTURE_READINESS_TIME_LIMIT_MS } = {}): Promise<void> {
+  const readiness = await page.evaluate(readPrototypeCaptureReadiness, timeLimitMs);
+  const seconds = timeLimitMs / 1000;
+  if (readiness.fontsLate) {
+    throw new Error(`Capture stopped after ${seconds} s, because the fonts of this document did not load. Fix: replace each font file in prototype.assetRefs that a browser cannot load, or remove its @font-face rule.`);
+  }
+  const image = readiness.images[0];
+  if (image?.problem === 'late') {
+    throw new Error(`Capture stopped after ${seconds} s, because ${image.element} in ${image.boundary} did not load ${image.src}. Fix: replace ${image.src} with an image file that a browser can load, or remove this <img> from the source of ${image.boundary}.`);
+  }
+  if (image?.problem === 'failed') {
+    throw new Error(`Prototype image ${image.element} in ${image.boundary} failed to load: ${image.src}. Fix: change this image path to a file inside a prototypeHost.assetRoots directory.`);
+  }
+  if (image?.problem === 'empty') {
+    throw new Error(`Prototype image ${image.element} in ${image.boundary} has no decoded pixels: ${image.src}. Fix: replace this file with a valid image.`);
+  }
+  if (!readiness.stable) {
     throw new Error('Prototype layout did not stabilize before capture. Fix: remove the animation or transition that changes the layout of this boundary, then capture again.');
-  });
+  }
+}
+
+/** Playwright sends this function to the page as text, so it must not hold a named inner function that a bundler can wrap. */
+async function readPrototypeCaptureReadiness(timeLimitMs: number): Promise<CaptureReadiness> {
+  const late = new Promise<'late'>(resolve => setTimeout(() => resolve('late'), timeLimitMs));
+  for (const image of Array.from(document.images)) {
+    if (image.loading === 'lazy') image.loading = 'eager';
+  }
+  if (await Promise.race([document.fonts.ready.then(() => 'ready' as const), late]) === 'late') {
+    return { fontsLate: true, images: [], stable: false };
+  }
+  const settled = await Promise.all(Array.from(document.images).map(async image => {
+    const loaded = image.complete ? 'loaded' : await Promise.race([late, new Promise<'loaded' | 'failed'>(resolve => {
+      image.addEventListener('load', () => resolve('loaded'), { once: true });
+      image.addEventListener('error', () => resolve('failed'), { once: true });
+    })]);
+    const decoded = loaded !== 'loaded' ? loaded : image.naturalWidth === 0 ? 'empty' : await Promise.race([
+      late,
+      image.decode().then(() => 'decoded' as const, () => 'empty' as const)
+    ]);
+    if (decoded === 'decoded') return undefined;
+    const src = image.currentSrc || image.src;
+    const className = image.getAttribute('class');
+    return {
+      problem: decoded,
+      element: className ? `<img class="${className}">` : '<img>',
+      boundary: image.closest('[data-blueprint-boundary-id]')?.getAttribute('data-blueprint-boundary-id') ?? 'the document',
+      src: src.startsWith('data:') ? src.slice(0, src.indexOf(',')) : src
+    };
+  }));
+  const images = settled.filter(problem => problem !== undefined);
+  if (images.length > 0) return { fontsLate: false, images, stable: false };
+
+  let previous = '';
+  let stableFrames = 0;
+  for (let frame = 0; frame < 7; frame += 1) {
+    if (frame > 0) await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    const bounds = document.body.getBoundingClientRect();
+    const current = [
+      document.documentElement.scrollWidth,
+      document.documentElement.scrollHeight,
+      document.body.scrollWidth,
+      document.body.scrollHeight,
+      bounds.x,
+      bounds.y,
+      bounds.width,
+      bounds.height
+    ].join('|');
+    if (current === previous) {
+      stableFrames += 1;
+      if (stableFrames >= 2) return { fontsLate: false, images: [], stable: true };
+    } else {
+      stableFrames = 0;
+    }
+    previous = current;
+  }
+  return { fontsLate: false, images: [], stable: false };
 }
