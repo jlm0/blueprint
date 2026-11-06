@@ -174,7 +174,13 @@ interface CompilerContext {
 interface CompileSession {
   fragments: Map<string, CompiledFragment>;
   preparedSources: Map<string, PreparedSource>;
+  reusableSheetOrder?: Map<string, number>;
 }
+
+/** Token overrides stay out of these layers, so that a token value wins over each sheet that sets the same property. */
+const DOCUMENT_LAYER = 'blueprint-document';
+const REUSABLE_LAYER = 'blueprint-reusable';
+const SCREEN_LAYER = 'blueprint-screen';
 
 /** Each document must check the asset values again, because documents declare different assets. */
 interface PreparedSource {
@@ -322,7 +328,14 @@ function compileDocumentOutput(options: CompileInput, session: CompileSession, o
     styleRefSet: new Set()
   };
   const { fragment } = compileBoundaryFragment(context, boundary, state, '', [], resolveTopLevelAxes(boundary, options.variant, options.size));
-  const sheets = context.styleRefs.map(styleRef => loadAndRewriteStyle(context, styleRef));
+  const reusableSheetOrder = session.reusableSheetOrder ??= readReusableSheetOrder(options.bundle);
+  const reusableStyleRefs = context.styleRefs.filter(styleRef => reusableSheetOrder.has(styleRef))
+    .sort((left, right) => (reusableSheetOrder.get(left) ?? 0) - (reusableSheetOrder.get(right) ?? 0));
+  const screenStyleRefs = context.styleRefs.filter(styleRef => !reusableSheetOrder.has(styleRef));
+  const sheets = [
+    ...reusableStyleRefs.map(styleRef => `@layer ${REUSABLE_LAYER}{\n${loadAndRewriteStyle(context, styleRef)}\n}`),
+    ...screenStyleRefs.map(styleRef => `@layer ${SCREEN_LAYER}{\n${loadAndRewriteStyle(context, styleRef)}\n}`)
+  ];
   const appCss = sheets.join('\n\n');
   const tokenCss = createTokenCss(options.bundle);
   const targetBoundaryId = boundaryId(options.bundle, boundary);
@@ -335,7 +348,7 @@ function compileDocumentOutput(options: CompileInput, session: CompileSession, o
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(output.kind === 'linked' ? prototypeContentSecurityPolicy(output.assetSource) : PROTOTYPE_CONTENT_SECURITY_POLICY)}">`,
     `<title>${escapeHtml(title)}</title>`,
-    `<style data-blueprint-app-styles>${safeStyleText(baseDocumentCss())}\n${safeStyleText(safeAreaCss(options.framePreset))}\n${safeStyleText(specimenCanvasCss(options.bundle, boundary))}\n${safeStyleText(appCss)}</style>`,
+    `<style data-blueprint-app-styles>@layer ${DOCUMENT_LAYER},${REUSABLE_LAYER},${SCREEN_LAYER};@layer ${DOCUMENT_LAYER}{${safeStyleText(baseDocumentCss())}\n${safeStyleText(safeAreaCss(options.framePreset))}\n${safeStyleText(specimenCanvasCss(options.bundle, boundary))}}\n${safeStyleText(appCss)}</style>`,
     `<style data-blueprint-token-overrides>${safeStyleText(tokenCss)}</style>`,
     '</head>',
     `<body>${fragment}</body>`,
@@ -897,6 +910,36 @@ function assertIsolatedHostPolicy(bundle: CanvasProjectBundle): void {
   if (!policy || policy.network !== 'deny' || policy.scripts !== 'none') {
     throw new Error('Canonical prototype compilation requires prototypeHost.network="deny" and prototypeHost.scripts="none". Fix: set prototypeHost.network to "deny" and prototypeHost.scripts to "none" in manifest.json.');
   }
+}
+
+/** A placer wins each tie over what it places only when its sheet comes later in every document, so this order comes from the declared uses of the whole sidecar. */
+function readReusableSheetOrder(bundle: CanvasProjectBundle): Map<string, number> {
+  const reusables = new Map<string, ReusableDefinition>([
+    ...bundle.primitives.primitives.map(primitive => [`primitive:${primitive.id}`, primitive] as const),
+    ...bundle.components.components.map(component => [`component:${component.id}`, component] as const)
+  ]);
+  const ranks = new Map<string, number>();
+  const ranked = [...reusables.keys()].map((key, position) => ({ key, position, rank: reusableRank(key, reusables, ranks, new Set()) }));
+  ranked.sort((left, right) => left.rank - right.rank || left.position - right.position);
+  const order = new Map<string, number>();
+  for (const { key } of ranked) {
+    for (const styleRef of reusables.get(key)?.prototype?.styles ?? []) {
+      if (!order.has(styleRef)) order.set(styleRef, order.size);
+    }
+  }
+  return order;
+}
+
+function reusableRank(key: string, reusables: ReadonlyMap<string, ReusableDefinition>, ranks: Map<string, number>, path: Set<string>): number {
+  const known = ranks.get(key);
+  if (known !== undefined) return known;
+  const reusable = reusables.get(key);
+  if (!reusable || path.has(key)) return 0;
+  path.add(key);
+  const rank = Math.max(-1, ...(reusable.uses ?? []).map(use => reusableRank(`${use.kind}:${use.id}`, reusables, ranks, path))) + 1;
+  path.delete(key);
+  ranks.set(key, rank);
+  return rank;
 }
 
 function addStyleRefs(context: CompilerContext, styleRefs: string[]): void {
