@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { createFrameThumbnailCache, createIdleQueue, frameThumbnailKey } from '../src/app/frame-thumbnails';
+import { createFrameThumbnailCache, createIdleQueue, FRAME_THUMBNAIL_DOCUMENT_LIMIT, frameThumbnailKey, inlineLinkedAssets } from '../src/app/frame-thumbnails';
+import { PROTOTYPE_ASSET_PATH_PREFIX } from '../src/prototype/host-policy';
+
+const ORIGIN = 'http://127.0.0.1:4173';
 
 describe('Blueprint frame thumbnails', () => {
   it('keys a thumbnail by the full compiled html', () => {
@@ -67,5 +70,25 @@ describe('Blueprint frame thumbnails', () => {
     await new Promise(resolve => setTimeout(resolve, 10));
 
     assert.deepEqual(done, ['next']);
+  });
+
+  it('counts each link to an asset against the document limit, not each asset once', async () => {
+    const url = `${ORIGIN}${PROTOTYPE_ASSET_PATH_PREFIX}${'a'.repeat(64)}`;
+    const bytes = Buffer.alloc(Math.floor(FRAME_THUMBNAIL_DOCUMENT_LIMIT / 3), 7);
+    const dataUrl = `data:image/png;base64,${bytes.toString('base64')}`;
+    const fetched: string[] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      fetched.push(String(input));
+      return new Response(bytes, { headers: { 'Content-Type': 'image/png' } });
+    }) as typeof fetch;
+    try {
+      const twice = `<img src="${url}"><i style="background: url(&quot;${url}&quot;)"></i>`;
+      assert.equal(await inlineLinkedAssets(twice, ORIGIN), `<img src="${dataUrl}"><i style="background: url(&quot;${dataUrl}&quot;)"></i>`);
+      assert.equal(await inlineLinkedAssets(`${twice}<img src="${url}">`, ORIGIN), undefined, 'Three links to an asset of a third of the limit make a document over the limit.');
+      assert.deepEqual(fetched, [url, url], 'Each call must fetch an asset once, however many links it has.');
+    } finally {
+      globalThis.fetch = realFetch;
+    }
   });
 });

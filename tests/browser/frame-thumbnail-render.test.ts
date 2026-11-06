@@ -178,6 +178,15 @@ describe('Blueprint frame thumbnail render', () => {
     assert.equal(await renderAnswers(documentWith('', `<img alt="" src="${ORIGIN}${PROTOTYPE_ASSET_PATH_PREFIX}${encoded}">`)), false);
   });
 
+  it('answers no image when the links to one asset take the document over the limit', async () => {
+    const limit = await page.evaluate(() => (globalThis as unknown as { frameThumbnails: { FRAME_THUMBNAIL_DOCUMENT_LIMIT: number } }).frameThumbnails.FRAME_THUMBNAIL_DOCUMENT_LIMIT);
+    const shared = 'd'.repeat(64);
+    await page.route(`${ORIGIN}${PROTOTYPE_ASSET_PATH_PREFIX}${shared}`, route => route.fulfill({ contentType: 'image/png', body: Buffer.alloc(Math.floor(limit / 3)) }));
+    const image = `<img alt="" src="${ORIGIN}${PROTOTYPE_ASSET_PATH_PREFIX}${shared}">`;
+    assert.equal(await renderAnswers(documentWith('', image.repeat(2))), true, 'Two links must fit, or this test proves nothing.');
+    assert.equal(await renderAnswers(documentWith('', image.repeat(3))), false);
+  });
+
   it('fetches nothing for the asset source in the policy of a document', async () => {
     const seen: string[] = [];
     page.on('request', request => seen.push(request.url()));
@@ -241,14 +250,14 @@ describe('Blueprint frame thumbnail render', () => {
     const truth = await screenshotOf(html, WIDTH, HEIGHT);
     const download = page.waitForEvent('download');
     await page.evaluate(({ html, width, height }) => {
-      const capture = (globalThis as unknown as { frameCapture: { wireFrameCapture: (options: { screenEl: HTMLElement; shot: HTMLButtonElement; save: HTMLButtonElement; screenId: string; captureDocument?: () => Promise<string | undefined> }) => void } }).frameCapture;
+      const capture = (globalThis as unknown as { frameCapture: { wireFrameCapture: (options: { screenEl: HTMLElement; shot: HTMLButtonElement; save: HTMLButtonElement; screenId: string; captureDocument?: () => string | undefined }) => void } }).frameCapture;
       const screenEl = document.createElement('div');
       screenEl.style.cssText = `position:fixed;left:0;top:0;width:${width}px;height:${height}px;`;
       const shot = document.createElement('button');
       const save = document.createElement('button');
       for (const element of [screenEl, shot, save]) element.classList.add('capture-harness');
       document.body.append(screenEl, shot, save);
-      capture.wireFrameCapture({ screenEl, shot, save, screenId: 'sheet', captureDocument: async () => html });
+      capture.wireFrameCapture({ screenEl, shot, save, screenId: 'sheet', captureDocument: () => html });
       save.click();
     }, { html, width: WIDTH, height: HEIGHT });
     const saved = await download;
