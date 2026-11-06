@@ -747,7 +747,7 @@ const TOKEN_VALUE_CASES: ReadonlyArray<{ id: string; type: string; bad: string; 
   { id: 'space-1', type: 'space', bad: 'red', good: ['4px', '0', '0.25rem', '50%', 'calc(2px + 2px)'] },
   { id: 'control-sm', type: 'size', bad: 'auto', good: ['32px', '2rem', 'calc(1rem * 2)'] },
   { id: 'radius-sm', type: 'radius', bad: 'round', good: ['4px', '50%', '0'] },
-  { id: 'body', type: 'typography', bad: '#123456', good: ['400 14px/1.5 var(--app-font-sans)', '14px', '0.5em', 'ui-sans-serif, sans-serif'] },
+  { id: 'body', type: 'typography', bad: '#123456', good: ['400 14px/1.5 var(--app-font-sans)', '400 clamp(64px, 10.5vw, 152px)/0.9 var(--app-font-sans)', '14px', '0.5em', 'ui-sans-serif, sans-serif'] },
   { id: 'press', type: 'motion', bad: '12px', good: ['120ms ease-out', '160ms', 'ease', 'cubic-bezier(0.2, 0, 0, 1)'] }
 ];
 

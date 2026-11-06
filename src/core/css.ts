@@ -767,11 +767,12 @@ function insetOffsetPercent(node: valueParser.Node): number {
 /** Reads a typography token: a `font` shorthand, a family list, or a length such as letter spacing. */
 export function readFontValue(value: string): FontValue {
   const segments = commaSegments(value);
-  if (segments.length === 1 && segments[0].length === 1 && isLengthNode(segments[0][0]) && segments[0][0].type === 'word') {
+  if (segments.length === 1 && segments[0].length === 1 && isLengthNode(segments[0][0])) {
     return { form: 'length', families: [] };
   }
   const first = segments[0];
-  const sizeIndex = first.findIndex(node => isUnit(node, LENGTH_UNITS) || isPercentage(node));
+  const lengthIndex = first.findIndex(node => isLengthNode(node) || isPercentage(node));
+  const sizeIndex = lengthIndex >= 0 ? lengthIndex : first.findIndex((node, index) => isVariable(node) && index < first.length - 1);
   if (sizeIndex >= 0) return readFontShorthand(first, sizeIndex, segments.slice(1));
   const families = segments.map(familyName);
   return families.some(family => family === undefined) ? { form: 'other', families: [] } : { form: 'family-list', families: families.filter((family): family is string => family !== '') };
@@ -788,9 +789,13 @@ function readFontShorthand(first: valueParser.Node[], sizeIndex: number, rest: v
   return { form: 'shorthand', families: families.filter((family): family is string => family !== '') };
 }
 
+function isVariable(node: valueParser.Node): boolean {
+  return node.type === 'function' && node.value.toLowerCase() === 'var';
+}
+
 /** `''` for a `var()`, and `undefined` when the nodes cannot name a family. */
 function familyName(nodes: valueParser.Node[]): string | undefined {
-  if (nodes.length === 1 && nodes[0].type === 'function' && nodes[0].value.toLowerCase() === 'var') return '';
+  if (nodes.length === 1 && isVariable(nodes[0])) return '';
   if (nodes.length === 1 && nodes[0].type === 'string') return nodes[0].value;
   if (nodes.length === 0 || !nodes.every(node => node.type === 'word' && FONT_FAMILY_WORD.test(node.value))) return undefined;
   return nodes.map(node => node.value).join(' ');

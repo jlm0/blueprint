@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { isCssColorTokenValue, isCssLengthValue, isCssSizeValue } from '../src/core/css';
+import { isCssColorTokenValue, isCssLengthValue, isCssSizeValue, readFontValue } from '../src/core/css';
 
 const LEGAL_SIZES = [
   '44px',
@@ -40,5 +40,23 @@ describe('token value forms', () => {
     assert.equal(isCssLengthValue('clamp(1rem, 2vw, 2rem)'), true);
     assert.equal(isCssLengthValue('1fr 1fr'), false);
     assert.equal(isCssLengthValue('1.8'), false);
+  });
+
+  it('a typography token takes a math function or var() as the size of a font shorthand', () => {
+    for (const value of [
+      '400 clamp(64px, 10.5vw, 152px)/0.9 var(--app-font-sans)',
+      '300 calc(var(--app-space-4) * 2)/1.04 var(--app-font-sans)',
+      'min(4vw, 32px) var(--app-font-sans)',
+      'italic 600 max(1rem, 2vw)/1.2 var(--app-font-sans)',
+      '400 var(--app-type-section-size)/1.04 var(--app-font-sans)'
+    ]) assert.equal(readFontValue(value).form, 'shorthand', value);
+    assert.equal(readFontValue('clamp(1rem, 2vw, 2rem)').form, 'length');
+    assert.equal(readFontValue('var(--app-font-sans), sans-serif').form, 'family-list');
+    assert.equal(readFontValue('var(--app-font-sans)').form, 'family-list');
+    assert.equal(readFontValue('400 wide/1 var(--app-font-sans)').form, 'other');
+  });
+
+  it('a font shorthand with a math size still names its families for the brand font rule', () => {
+    assert.deepEqual(readFontValue('400 clamp(1rem, 2vw, 2rem)/1.2 "Comic Neue", serif').families, ['Comic Neue', 'serif']);
   });
 });
