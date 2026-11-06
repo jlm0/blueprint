@@ -270,7 +270,7 @@ export const BASE_PRIMITIVE_TEXT: Readonly<Record<string, BasePrimitiveText>> = 
   },
   icon: {
     description: 'Sizes and colors one inline glyph to the type around it.',
-    accessibility: 'A decorative inline glyph. The text around it supplies any accessible name.',
+    accessibility: 'An inline glyph that is hidden from screen readers by default. A placement with `role="img"` and an `aria-label` labels a drawing that has a meaning.',
     notes: [],
     variants: {
       default: { name: 'Default', description: 'The foreground color.' },

@@ -2165,7 +2165,7 @@
         "color.foreground": "glyph",
         "size.icon-md": "size"
       },
-      "accessibility": "A decorative inline glyph. The text around it supplies any accessible name.",
+      "accessibility": "An inline glyph that is hidden from screen readers by default. A placement with `role=\"img\"` and an `aria-label` labels a drawing that has a meaning.",
       "notes": [],
       "implementationHints": [
         "Keep icon sizing and stroke width tokenized."

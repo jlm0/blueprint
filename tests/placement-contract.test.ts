@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { BASE_PRIMITIVE_TEXT } from '../src/core/base-primitive-text';
 import { loadProjectFromFs } from '../src/core/load';
 import type { BlueprintProjectBundle, ReusableAxis, ReusableDefinition } from '../src/core/types';
 import { compilePrototypeDocument } from '../src/prototype/compiler';
@@ -176,6 +177,13 @@ describe('a labelled drawing', () => {
       const bundle = await clusterPlacingIcon(attributes);
       assert.throws(() => compilePrototypeDocument({ bundle, target: CLUSTER }), { message });
     }
+  });
+
+  it('names the hidden default and the labelled form in the icon text that each sidecar carries', () => {
+    const text = BASE_PRIMITIVE_TEXT.icon.accessibility;
+    assert.match(text, /hidden from screen readers by default/);
+    assert.match(text, /`role="img"` and an `aria-label`/);
+    assert.doesNotMatch(text, /decorative/);
   });
 
   it('refuses a label on a primitive other than icon', async () => {
