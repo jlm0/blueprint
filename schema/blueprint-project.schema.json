@@ -355,6 +355,42 @@
       ],
       "additionalProperties": false
     },
+    "reusableParam": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "length",
+            "percentage",
+            "number",
+            "angle",
+            "color"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "description",
+        "type"
+      ],
+      "additionalProperties": false
+    },
     "reusableUse": {
       "type": "object",
       "properties": {
@@ -455,6 +491,12 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/reusableSlot"
+          }
+        },
+        "params": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/reusableParam"
           }
         },
         "prototype": {

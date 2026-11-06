@@ -1,5 +1,5 @@
 import * as z from 'zod/v4';
-import { KEBAB_ID_PATTERN, PLATFORMS, REUSABLE_LIMITS } from '../reusable-contract';
+import { KEBAB_ID_PATTERN, PARAM_TYPES, PLATFORMS, REUSABLE_LIMITS } from '../reusable-contract';
 import {
   implementationTargetSchema,
   kebabIdSchema,
@@ -55,6 +55,13 @@ export const reusableSlotSchema = named('reusableSlot', z.strictObject({
   accepts: uniqueList(z.array(z.string().regex(SLOT_ACCEPT_PATTERN)).min(1))
 }));
 
+export const reusableParamSchema = named('reusableParam', z.strictObject({
+  id: kebabIdSchema,
+  name: limitedText(REUSABLE_LIMITS.valueName),
+  description: limitedText(REUSABLE_LIMITS.valueDescription),
+  type: z.enum(PARAM_TYPES)
+}));
+
 export const reusableDependencySchema = named('reusableUse', z.strictObject({
   kind: reusableKindSchema,
   id: z.string(),
@@ -80,6 +87,7 @@ export const reusableSchema = named('reusable', z.strictObject({
   states: reusableAxisSchema,
   unsupported: z.array(reusableUnsupportedCombinationSchema),
   slots: z.array(reusableSlotSchema),
+  params: z.array(reusableParamSchema).optional(),
   prototype: reusablePrototypeSourceSchema,
   tokenGroupIds: z.array(z.string()).min(1),
   /** Token reference to reusable visual role mapping. */
@@ -99,6 +107,7 @@ export type ReusableAxisValue = z.infer<typeof reusableAxisValueSchema>;
 export type ReusableAxis = z.infer<typeof reusableAxisSchema>;
 export type ReusableUnsupportedCombination = z.infer<typeof reusableUnsupportedCombinationSchema>;
 export type ReusableSlot = z.infer<typeof reusableSlotSchema>;
+export type ReusableParam = z.infer<typeof reusableParamSchema>;
 export type ReusableDependency = z.infer<typeof reusableDependencySchema>;
 export type ReusablePrototypeSource = z.infer<typeof reusablePrototypeSourceSchema>;
 export type ReusableDefinition = z.infer<typeof reusableSchema>;

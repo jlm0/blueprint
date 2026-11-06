@@ -23,6 +23,9 @@ import {
   REUSABLE_LIMITS,
   REUSABLE_PROTOTYPE_FIELDS,
   REUSABLE_SLOT_FIELDS,
+  REUSABLE_OPTIONAL_FIELDS,
+  REUSABLE_PARAM_FIELDS,
+  PARAM_TYPES,
   REUSABLE_VARIANT_OPTIONAL_FIELDS,
   REUSABLE_UNSUPPORTED_FIELDS,
   REUSABLE_USE_FIELDS,
@@ -98,7 +101,7 @@ function validateReusable(context: ReusableContext, kind: ReusableKind, item: un
     return;
   }
   const reusable = item as ReusableDefinition;
-  checkClosedObject(errors, label, item, REUSABLE_FIELDS);
+  checkClosedObject(errors, label, item, REUSABLE_FIELDS, REUSABLE_OPTIONAL_FIELDS);
   const contract = kind === 'primitive' ? basePrimitive(reusable.id) : undefined;
 
   checkId(errors, label, reusable.id);
@@ -118,6 +121,7 @@ function validateReusable(context: ReusableContext, kind: ReusableKind, item: un
   validateUnsupported(errors, label, reusable);
   validateVariantCanvases(context, label, reusable.variants);
   validateSlots(context, kind, label, reusable, contract?.slots ?? []);
+  validateParams(errors, label, item.params);
   validatePrototype(context, label, reusable.prototype);
   validateForwardedAxes(context, kind, label, reusable);
   validateTokens(context, label, reusable);
@@ -404,6 +408,34 @@ function validateVariantCanvases(context: ReusableContext, label: string, varian
       context.errors.push(`${canvasLabel} "${String(value.canvas)}" names a ${type} token. ${fix}`);
     }
   }
+}
+
+function validateParams(errors: string[], label: string, params: unknown): void {
+  if (params === undefined) return;
+  if (!Array.isArray(params)) {
+    errors.push(`${label}.params must be an array. Fix: list each param as { "id", "name", "description", "type" }, or write [].`);
+    return;
+  }
+  const ids = new Set<string>();
+  params.forEach((param, index) => {
+    const paramLabel = isRecord(param) && typeof param.id === 'string' && param.id ? `${label}.params.${param.id}` : `${label}.params[${index}]`;
+    if (!isRecord(param)) {
+      errors.push(`${paramLabel} must be { "id", "name", "description", "type" }. Fix: write it in that shape.`);
+      return;
+    }
+    checkClosedObject(errors, paramLabel, param, REUSABLE_PARAM_FIELDS);
+    checkId(errors, paramLabel, param.id);
+    checkName(errors, `${paramLabel}.name`, param.name, REUSABLE_LIMITS.valueName);
+    checkText(errors, `${paramLabel}.description`, param.description, REUSABLE_LIMITS.valueDescription, 'say what the value sets');
+    checkProse(errors, `${paramLabel}.description`, param.description);
+    if (!(PARAM_TYPES as readonly unknown[]).includes(param.type)) {
+      errors.push(`${paramLabel}.type "${String(param.type)}" is not a param type. Fix: set type to one of ${quoteList([...PARAM_TYPES])}.`);
+    }
+    if (typeof param.id === 'string') {
+      if (ids.has(param.id)) errors.push(`${label}.params lists "${param.id}" twice. Fix: keep one entry per param.`);
+      ids.add(param.id);
+    }
+  });
 }
 
 function tokenType(bundle: BlueprintProjectBundle, ref: string): string | undefined {

@@ -110,6 +110,17 @@ describe('style cascade of a compiled document', () => {
     });
   });
 
+  it('reads a param fallback in a specimen, and not the value of an outer element, because the specimen root holds initial', async () => {
+    await withProjectCopy(async project => {
+      const file = path.join(project, 'components.json');
+      const components = JSON.parse(await readFile(file, 'utf8'));
+      components.components[0].params = [{ id: 'gap', name: 'Gap', description: 'Sets the space between the buttons.', type: 'length' }];
+      await writeFile(file, `${JSON.stringify(components, null, 2)}\n`);
+      await appendCss(project, 'prototype/components/action-cluster.css', 'body { --param-gap: 30px; } [data-blueprint-component="action-cluster"] { gap: var(--param-gap, var(--app-space-2)); }');
+      assert.equal(await readStyle(project, { kind: 'component', id: 'action-cluster' }, '[data-blueprint-component="action-cluster"]', 'column-gap'), '8px');
+    }, 'starter/design/blueprint');
+  });
+
   it('keeps the document and specimen canvas defaults under each sheet rule', async () => {
     await withProjectCopy(async project => {
       await appendCss(project, 'prototype/components/pass-track.css', ':where(body) { padding: 3px; }');

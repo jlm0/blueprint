@@ -7,13 +7,14 @@ import type {
   PrototypeUseDeclaration,
   ReusableDefinition,
   ReusableKind,
+  ReusableParam,
   ReviewCondition,
   ScreenDefinition,
   TokenFile
 } from '../core/types';
 import { brandMarkSourceIssues } from '../core/brand-lint';
-import { cssHasImport, rewriteCssUrls, splitReducedMotionBlocks } from '../core/css';
-import { axisIds } from '../core/reusable-contract';
+import { cssHasImport, isCssParamValue, rewriteCssUrls, splitReducedMotionBlocks } from '../core/css';
+import { PARAM_ATTRIBUTE_PREFIX, axisIds } from '../core/reusable-contract';
 import {
   applyMarkupEdits,
   attributeRemovalStart,
@@ -229,6 +230,7 @@ interface ForwardedInvocationAttributes {
   href?: string;
   section?: string;
   label?: string;
+  params?: Record<string, string>;
 }
 
 const SLOT_AUTHOR_ATTRIBUTE = 'data-blueprint-slot-author';
@@ -659,6 +661,7 @@ function compileFragmentSource(
   fragment = applySlots(fragment, invocationChildren, boundary, currentBoundaryId);
   fragment = selectFragmentState(fragment, state);
   fragment = applyInvocationAttributes(fragment, axes, boundary);
+  fragment = applyParams(context.bundle, fragment, boundary, invocationAttributes.params);
 
   const nextStack = [...stack, currentBoundaryId];
   const ownSections = listSectionTags(fragment);
@@ -1290,7 +1293,7 @@ function resolveForwardedInvocationAttributes(
 ): ForwardedInvocationAttributes {
   const allowed = new Set(['kind', 'ref', 'state', 'class', 'variant', 'size', 'href', 'data-blueprint-section', ...(isLabelledDrawing(target) ? ['role', 'aria-label'] : [])]);
   for (const name of attributes.keys()) {
-    if (!allowed.has(name) || name.startsWith('on') || name === 'style') {
+    if ((!allowed.has(name) && !name.startsWith(PARAM_ATTRIBUTE_PREFIX)) || name.startsWith('on') || name === 'style') {
       throw new Error(`${target.kind} "${target.id}" received unsupported <blueprint-use> attribute "${name}". Fix: remove "${name}" from this <blueprint-use>. It takes ${[...allowed].join(', ')}.`);
     }
   }
@@ -1306,13 +1309,15 @@ function resolveForwardedInvocationAttributes(
   }
   const section = attributes.get('data-blueprint-section');
   const label = drawingLabel(attributes, target);
+  const params = resolveParams(attributes, target);
   return {
     ...(className ? { className } : {}),
     ...(variant ? { variant } : {}),
     ...(size ? { size } : {}),
     ...(href ? { href } : {}),
     ...(section ? { section } : {}),
-    ...(label ? { label } : {})
+    ...(label ? { label } : {}),
+    ...(params ? { params } : {})
   };
 }
 
@@ -1340,6 +1345,47 @@ function drawingLabel(attributes: Map<string, string>, target: SourceBoundary): 
     throw new Error(`${placed} receives aria-label="${label}" with no role. Fix: add role="img" to this <blueprint-use>, or remove aria-label ${decorative}.`);
   }
   return label;
+}
+
+const PARAM_EXAMPLES = { length: 'a length, such as "12px"', percentage: 'a percentage, such as "40%"', number: 'a number, such as "3"', angle: 'an angle, such as "45deg"' } as const;
+
+function resolveParams(attributes: Map<string, string>, target: SourceBoundary): Record<string, string> | undefined {
+  const declared = target.reusable?.params ?? [];
+  const params: Record<string, string> = {};
+  for (const [name, value] of attributes) {
+    if (!name.startsWith(PARAM_ATTRIBUTE_PREFIX)) continue;
+    const id = name.slice(PARAM_ATTRIBUTE_PREFIX.length);
+    const param = declared.find(candidate => candidate.id === id);
+    if (!param) {
+      throw new Error(`${target.kind} "${target.id}" received ${name}, which it does not declare. Fix: add { "id": "${id}", "name", "description", "type" } to params of ${target.kind} "${target.id}", or remove ${name} from this <blueprint-use>.`);
+    }
+    if (param.type !== 'color' && !isCssParamValue(param.type, value)) {
+      const form = PARAM_EXAMPLES[param.type];
+      throw new Error(`${target.kind} "${target.id}" received ${name}="${value}", which is not ${form.slice(0, form.indexOf(','))}. Fix: set ${name} to ${form}.`);
+    }
+    params[id] = value.trim();
+  }
+  return Object.keys(params).length > 0 ? params : undefined;
+}
+
+/** A param that a placement omits holds initial, so that the root does not take the value of an outer instance. */
+function applyParams(bundle: CanvasProjectBundle, fragment: string, boundary: SourceBoundary, params: Record<string, string> | undefined): string {
+  const declared = boundary.reusable?.params ?? [];
+  const rootTag = declared.length > 0 ? firstOpenTag(fragment) : undefined;
+  if (!rootTag) return fragment;
+  const style = declared.map(param => `--param-${param.id}:${paramCssValue(bundle, boundary, param, params?.[param.id])}`).join(';');
+  return replaceOpenTag(fragment, rootTag, setRootAttribute(fragment.slice(rootTag.start, rootTag.end), 'style', style));
+}
+
+function paramCssValue(bundle: CanvasProjectBundle, boundary: SourceBoundary, param: ReusableParam, value: string | undefined): string {
+  if (value === undefined) return 'initial';
+  if (param.type !== 'color') return value;
+  const separator = value.indexOf('.');
+  const token = bundle.tokens.tokenGroups.find(group => group.id === value.slice(0, separator))?.tokens.find(candidate => candidate.id === value.slice(separator + 1));
+  if (separator < 0 || token?.type !== 'color') {
+    throw new Error(`${boundary.kind} "${boundary.id}" received param-${param.id}="${value}", which names no color token. Fix: set param-${param.id} to the id of a color token, such as "color.surface".`);
+  }
+  return `var(${token.styleRef})`;
 }
 
 const BRAND_MARK_USE_ATTRIBUTES = new Set(['kind', 'ref', 'variant', 'class', 'aria-label', 'aria-hidden']);

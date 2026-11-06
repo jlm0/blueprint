@@ -68,6 +68,7 @@ Primitives and components share one shape, and every field is required. The side
 - A placement can set more than one declared variant, separated by one space, as `variant="header inset"`. Select a variant with `[data-blueprint-variant~="<id>"]`, never with `=`.
 - A variant value can name a color token in `canvas`, such as `"color.foreground"`. Its specimen paints that token in place of `color.background`.
 - Each slot lists what it `accepts`: `text`, `graphic`, `brand-mark`, `primitive:<id>`, or `component:<id>`.
+- A placement passes one value to one instance with `param-<id>="<value>"`. Declare each param in `params` as `{ "id", "name", "description", "type" }`, and read it in the reusable sheet with `var(--param-<id>, <fallback>)`.
 - `uses` lists each reusable the source renders, once, with a reason. A component's `platforms` fit inside the platforms of everything it uses.
 - `tokenRoles`, `accessibility`, `notes`, `implementationHints`, and targets are for agents. The canvas page shows only the header, platforms, built from, variants, sizes, states, and slots.
 

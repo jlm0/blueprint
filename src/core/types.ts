@@ -25,6 +25,7 @@ export type {
   ReusableAxisValue,
   ReusableDefinition,
   ReusableDependency,
+  ReusableParam,
   ReusablePrototypeSource,
   ReusableSlot,
   ReusableUnsupportedCombination

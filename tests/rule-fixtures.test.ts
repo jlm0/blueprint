@@ -96,6 +96,31 @@ class Project {
     });
   }
 
+  async placeClusterWithGap(gap: string): Promise<void> {
+    await this.json('components.json', value => {
+      value.components.find((component: { id: string }) => component.id === 'action-cluster').params = [
+        { id: 'gap', name: 'Gap', description: 'Sets the space between the buttons.', type: 'length' }
+      ];
+    });
+    await this.css(`${CLUSTER_ROOT} { gap: var(--param-gap, var(--app-space-2)); }`, CLUSTER_CSS);
+    await this.home(`<section data-blueprint-section="actions"><blueprint-use kind="component" ref="action-cluster" param-gap="${gap}"></blueprint-use></section>`);
+    await this.homeScreen(screen => {
+      screen.sections.push({
+        id: 'actions',
+        name: 'Actions',
+        description: 'Holds one action cluster for the rule test.',
+        styleRefs: [],
+        styleEvidence: [],
+        uses: [{ kind: 'component', id: 'action-cluster', reason: 'Holds the actions.' }],
+        prototypeOnly: false,
+        notes: [],
+        implementationHints: [],
+        implementationTargets: []
+      });
+      screen.prototype.renderedUses.push({ kind: 'component', id: 'action-cluster' });
+    });
+  }
+
   async addColorToken(id: string, styleRef: string): Promise<void> {
     await this.json('tokens.json', value => {
       value.tokenGroups.find((group: { id: string }) => group.id === 'color').tokens.push({ id, name: 'Extra', type: 'color', value: '#123456', description: 'One more color for the rule test.', styleRef });
@@ -619,6 +644,13 @@ const RULE_CASES: readonly RuleCase[] = [
     mustFail: project => project.addInverseVariant('color.missing'),
     error: 'component.action-cluster.variants.inverse.canvas "color.missing" names no token in tokens.json. Fix: set canvas to the id of a color token, such as "color.surface", or delete canvas.',
     control: project => project.addInverseVariant('color.foreground')
+  },
+  {
+    rule: 'param-value',
+    stopsCanvas: true,
+    mustFail: project => project.placeClusterWithGap('wide'),
+    error: 'Prototype source graph starter-app/screen/home state "default" cannot compile: component "action-cluster" received param-gap="wide", which is not a length. Fix: set param-gap to a length, such as "12px".',
+    control: project => project.placeClusterWithGap('12px')
   }
 ];
 

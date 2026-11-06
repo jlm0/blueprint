@@ -28,6 +28,7 @@ export interface Boundary extends BoundaryRoot {
   /** Each class that a `<blueprint-use>` in this source forwards onto the root of the reusable. */
   forwardedClasses: ReadonlySet<string>;
   placesReusable: boolean;
+  params: ReadonlySet<string>;
 }
 
 /** One element of a source that has a class, and whether it holds a `<blueprint-use>`. */
@@ -131,7 +132,7 @@ function readPlacements(source: string | undefined): Pick<Boundary, 'forwardedCl
 }
 
 function boundariesOf(bundle: BlueprintProjectBundle<PrototypeAsset>): Boundary[] {
-  const describe = (kind: Boundary['kind'], item: { id: string; prototype: { source: string; styles?: string[]; localValueExceptions?: LocalValueException[] } }): Boundary => ({
+  const describe = (kind: Boundary['kind'], item: { id: string; params?: Array<{ id: string }>; prototype: { source: string; styles?: string[]; localValueExceptions?: LocalValueException[] } }): Boundary => ({
     label: `${kind}.${item.id}`,
     kind,
     id: item.id,
@@ -139,6 +140,7 @@ function boundariesOf(bundle: BlueprintProjectBundle<PrototypeAsset>): Boundary[
     styles: item.prototype.styles ?? [],
     exceptions: item.prototype.localValueExceptions ?? [],
     isSurfaceRoot: kind === 'primitive' && hasSurfaceRoot(bundle.prototypeSourceContents[item.prototype.source]),
+    params: new Set(Array.isArray(item.params) ? item.params.map(param => param.id) : []),
     ...readPlacements(bundle.prototypeSourceContents[item.prototype.source])
   });
   return [
@@ -171,10 +173,10 @@ function forEachStylesheet(context: StyleContext, visit: (styleRef: string, css:
 }
 
 /** The base sheet has no boundary, so only the checks that read each sheet alike visit it. */
-function forEachSheet(context: StyleContext, visit: (styleRef: string, css: string, label: string) => void): void {
-  forEachStylesheet(context, (styleRef, css, owners) => visit(styleRef, css, owners[0].label));
+function forEachSheet(context: StyleContext, visit: (styleRef: string, css: string, label: string, owners: readonly Boundary[]) => void): void {
+  forEachStylesheet(context, (styleRef, css, owners) => visit(styleRef, css, owners[0].label, owners));
   const css = context.baseSheet === undefined ? undefined : context.bundle.prototypeSourceContents[context.baseSheet];
-  if (context.baseSheet !== undefined && css !== undefined) visit(context.baseSheet, css, BASE_SHEET_LABEL);
+  if (context.baseSheet !== undefined && css !== undefined) visit(context.baseSheet, css, BASE_SHEET_LABEL, []);
 }
 
 function forEachSource(context: StyleContext, visit: (boundary: Boundary, source: string) => void): void {
@@ -309,12 +311,24 @@ function checkPresentationalMarkup(context: StyleContext): StyleRuleIssue[] {
 function checkUndeclaredVariables(context: StyleContext): StyleRuleIssue[] {
   const tokens = declaredVariables(context);
   const issues: StyleRuleIssue[] = [];
-  forEachSheet(context, (styleRef, css, label) => {
+  forEachSheet(context, (styleRef, css, label, owners) => {
     const reported = new Set<string>();
     for (const declaration of listCssDeclarations(css)) {
       for (const variable of declaration.variables) {
         if (isDeclaredVariable(variable, tokens) || reported.has(variable)) continue;
         reported.add(variable);
+        if (variable.startsWith(PARAM_VARIABLE_PREFIX)) {
+          const reader = undeclaredParamReader(variable, label, owners);
+          if (reader) {
+            issues.push({
+              rule: 'undeclared-variable',
+              boundary: reader.label,
+              location: styleRef,
+              message: `${declaration.property}: "${declaration.value}" reads ${variable}, which no param of ${reader.label} declares. Fix: ${reader.fix}`
+            });
+          }
+          continue;
+        }
         issues.push({
           rule: 'undeclared-variable',
           boundary: label,
@@ -325,6 +339,19 @@ function checkUndeclaredVariables(context: StyleContext): StyleRuleIssue[] {
     }
   });
   return issues;
+}
+
+const PARAM_VARIABLE_PREFIX = '--param-';
+
+/** A param variable is declared only when each owner of the sheet is a reusable that declares the param. */
+function undeclaredParamReader(variable: string, label: string, owners: readonly Boundary[]): { label: string; fix: string } | undefined {
+  const id = variable.slice(PARAM_VARIABLE_PREFIX.length);
+  const owner = owners.find(candidate => !candidate.params.has(id));
+  if (owners.length > 0 && !owner) return undefined;
+  if (owner && owner.kind !== 'screen') {
+    return { label: owner.label, fix: `add { "id": "${id}", "name", "description", "type" } to params of ${owner.label}, or replace var(${variable}) with var() of a token.` };
+  }
+  return { label: owner?.label ?? label, fix: `read ${variable} only in a sheet of a reusable that declares the param, or replace var(${variable}) with var() of a token.` };
 }
 
 function checkLocalCustomProperties(context: StyleContext): StyleRuleIssue[] {

@@ -148,6 +148,8 @@ export function screenTokenReads(bundle: CanvasProjectBundle, screen: ScreenDefi
       if (tag.name === 'blueprint-use' && attributeWithValue(tag, 'kind')?.value === 'brand-mark'
         && !readBrandMark(bundle, attributeWithValue(tag, 'ref')?.value, attributeWithValue(tag, 'variant')?.value, sources, variables)) unknown = true;
       for (const attribute of tag.attributes) {
+        const paramColor = tag.name === 'blueprint-use' && attribute.name.startsWith('param-') ? colorTokenRef(bundle, attribute.value) : undefined;
+        if (paramColor) variables.add(paramColor);
         const read = attributeVariables(attribute);
         if (read.unknown) unknown = true;
         for (const variable of read.variables) variables.add(variable);

@@ -256,6 +256,7 @@ const LENGTH_UNITS = new Set([
   'vh', 'vi', 'vmax', 'vmin', 'vw'
 ]);
 const TIME_UNITS = new Set(['ms', 's']);
+const ANGLE_UNITS = new Set(['deg', 'grad', 'rad', 'turn']);
 const EASING_KEYWORDS = new Set(['ease', 'ease-in', 'ease-in-out', 'ease-out', 'linear', 'step-end', 'step-start']);
 const EASING_FUNCTIONS = new Set(['cubic-bezier', 'linear', 'steps']);
 const FONT_SHORTHAND_LEAD = new Set(['bold', 'bolder', 'condensed', 'expanded', 'italic', 'lighter', 'normal', 'oblique', 'small-caps']);
@@ -753,6 +754,17 @@ export function isCssColorTokenValue(value: string): boolean {
 export function isCssLengthValue(value: string): boolean {
   const nodes = significantNodes(value);
   return nodes.length === 1 && (isLengthNode(nodes[0]) || isPercentage(nodes[0]));
+}
+
+/** One number with its unit, and no function, so that a placement passes a value and no CSS. */
+export function isCssParamValue(type: 'length' | 'percentage' | 'number' | 'angle', value: string): boolean {
+  const nodes = significantNodes(value);
+  if (nodes.length !== 1 || nodes[0].type !== 'word') return false;
+  const [node] = nodes;
+  if (type === 'length') return isUnit(node, LENGTH_UNITS) || isZero(node);
+  if (type === 'percentage') return isPercentage(node);
+  if (type === 'angle') return isUnit(node, ANGLE_UNITS) || isZero(node);
+  return isPlainNumber(node);
 }
 
 /** A length, a plain number such as a stroke width, or a grid track list. */
