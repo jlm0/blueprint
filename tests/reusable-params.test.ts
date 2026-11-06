@@ -86,6 +86,7 @@ describe('values for one instance', () => {
   });
 
   for (const { attributes, error } of [
+    { attributes: ' tone="accent"', error: 'component "action-cluster" received unsupported <blueprint-use> attribute "tone". Fix: remove "tone" from this <blueprint-use>. It takes kind, ref, state, class, variant, size, href, data-blueprint-section, param-<id>.' },
     { attributes: ' param-size="2"', error: 'component "action-cluster" received param-size, which it does not declare. Fix: add { "id": "size", "name", "description", "type" } to params of component "action-cluster", or remove param-size from this <blueprint-use>.' },
     { attributes: ' param-gap="wide"', error: 'component "action-cluster" received param-gap="wide", which is not a length. Fix: set param-gap to a length, such as "12px".' },
     { attributes: ' param-gap="var(--app-space-2)"', error: 'component "action-cluster" received param-gap="var(--app-space-2)", which is not a length. Fix: set param-gap to a length, such as "12px".' },

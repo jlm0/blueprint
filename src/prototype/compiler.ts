@@ -1308,7 +1308,7 @@ function resolveForwardedInvocationAttributes(
   const allowed = new Set(['kind', 'ref', 'state', 'class', 'variant', 'size', 'href', 'data-blueprint-section', ...(isLabelledDrawing(target) ? ['role', 'aria-label'] : [])]);
   for (const name of attributes.keys()) {
     if ((!allowed.has(name) && !name.startsWith(PARAM_ATTRIBUTE_PREFIX)) || name.startsWith('on') || name === 'style') {
-      throw new Error(`${target.kind} "${target.id}" received unsupported <blueprint-use> attribute "${name}". Fix: remove "${name}" from this <blueprint-use>. It takes ${[...allowed].join(', ')}.`);
+      throw new Error(`${target.kind} "${target.id}" received unsupported <blueprint-use> attribute "${name}". Fix: remove "${name}" from this <blueprint-use>. It takes ${[...allowed, `${PARAM_ATTRIBUTE_PREFIX}<id>`].join(', ')}.`);
     }
   }
   const className = attributes.get('class');
