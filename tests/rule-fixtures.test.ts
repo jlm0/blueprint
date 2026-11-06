@@ -21,6 +21,7 @@ const HOME_CSS = 'prototype/screens/home.css';
 const SHARED_CSS = 'prototype/screens/shared.css';
 const CLUSTER_CSS = 'prototype/components/action-cluster.css';
 const CLUSTER_ROOT = '[data-blueprint-component="action-cluster"]';
+const BASE_CSS = 'prototype/base.css';
 
 type JsonEdit = (value: any) => void;
 
@@ -597,6 +598,12 @@ const RULE_CASES: readonly RuleCase[] = [
     mustFail: project => project.useIconInHome(GLYPH, ' role="img" aria-label=""'),
     error: 'Prototype source graph starter-app/screen/home state "default" cannot compile: primitive "icon" receives an empty aria-label. Fix: write the name of the drawing in aria-label, as aria-label="Upload complete", or remove role and aria-label when the drawing is decorative.',
     control: project => project.useIconInHome(GLYPH, ' role="img" aria-label="Upload complete"')
+  },
+  {
+    rule: 'base-sheet',
+    mustFail: project => project.css('.home__title { margin: 0; }', BASE_CSS),
+    error: 'project.root prototype/base.css selector ".home__title" selects a class. A base sheet selects only :root, html, body, type selectors, *, and their pseudo-elements. Fix: move this rule to a sheet of the reusable or the screen that owns the element.',
+    control: project => project.css('h1 { margin: 0; }', BASE_CSS)
   }
 ];
 

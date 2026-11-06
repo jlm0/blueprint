@@ -1203,6 +1203,9 @@
         },
         "prototypeHost": {
           "$ref": "#/$defs/prototypeHost"
+        },
+        "baseSheet": {
+          "type": "string"
         }
       },
       "required": [

@@ -49,6 +49,9 @@ export interface CssCompound {
   conditions: CssCondition[];
   /** Lowercase with 2 colons, also for a legacy form such as `:before`. */
   pseudoElements: string[];
+  ids: string[];
+  /** Lowercase, such as `:root` and `:hover`. The branches of `:is()`, `:where()`, `:not()`, and `:has()` stay in `alternatives` and `conditions`. */
+  pseudoClasses: string[];
 }
 
 export interface CssSelector {
@@ -79,6 +82,18 @@ export interface CssOutputItem {
   text: string;
   selectors?: CssSelector[];
   variables: string[];
+}
+
+/** One at-rule with a block, such as `@media`, in a sheet. */
+export interface CssAtRuleBlock {
+  /** As written, with white space collapsed, such as `@media (min-width: 600px)`. */
+  text: string;
+  topLevel: boolean;
+  reducedMotion: boolean;
+  /** The index in the list of the nearest at-rule that holds this one. */
+  parent?: number;
+  /** Lowercase, once each, for each declaration anywhere in the block. */
+  properties: string[];
 }
 
 export interface CssFontFace {
@@ -468,7 +483,7 @@ function pseudoElementName(value: string): string | undefined {
 }
 
 function partsOf(text: string, selector: selectorParser.Selector): CssSelector {
-  const empty = (): CssCompound => ({ text: '', attributes: [], classes: [], elements: [], alternatives: [], conditions: [], pseudoElements: [] });
+  const empty = (): CssCompound => ({ text: '', attributes: [], classes: [], elements: [], alternatives: [], conditions: [], pseudoElements: [], ids: [], pseudoClasses: [] });
   const compounds = [empty()];
   const combinators: string[] = [];
   for (const node of selector.nodes) {
@@ -479,6 +494,7 @@ function partsOf(text: string, selector: selectorParser.Selector): CssSelector {
       combinators.push(node.value.trim() || ' ');
     } else if (node.type === 'class') compound.classes.push(node.value);
     else if (node.type === 'tag' || node.type === 'universal') compound.elements.push(node.value);
+    else if (node.type === 'id') compound.ids.push(node.value);
     else if (node.type === 'attribute') compound.attributes.push({ name: node.attribute.toLowerCase(), ...(node.value === undefined ? {} : { value: node.value, operator: node.operator }) });
     else if (node.type === 'pseudo' && SELECTOR_ALTERNATIVES.has(node.value.toLowerCase())) {
       compound.alternatives.push(node.nodes.map(branch => partsOf(collapseCssWhitespace(String(branch).trim()), branch)));
@@ -487,6 +503,7 @@ function partsOf(text: string, selector: selectorParser.Selector): CssSelector {
     } else if (node.type === 'pseudo') {
       const pseudoElement = pseudoElementName(node.value);
       if (pseudoElement) compound.pseudoElements.push(pseudoElement);
+      else compound.pseudoClasses.push(node.value.toLowerCase());
     }
   }
   return { text, compounds, combinators };
@@ -862,6 +879,55 @@ function familyName(nodes: valueParser.Node[]): string | undefined {
   if (nodes.length === 1 && nodes[0].type === 'string') return nodes[0].value;
   if (nodes.length === 0 || !nodes.every(node => node.type === 'word' && FONT_FAMILY_WORD.test(node.value))) return undefined;
   return nodes.map(node => node.value).join(' ');
+}
+
+function isReducedMotionBlock(node: ChildNode): node is AtRule {
+  return node.type === 'atrule' && node.name.toLowerCase() === 'media' && node.params.toLowerCase().replace(/\s+/g, '') === '(prefers-reduced-motion:reduce)';
+}
+
+/** Each at-rule with a block, in sheet order, or null when the sheet does not parse. */
+export function listCssAtRules(css: string): CssAtRuleBlock[] | null {
+  let root: Root;
+  try {
+    root = parse(css, { map: false }) as Root;
+  } catch {
+    return null;
+  }
+  const blocks: CssAtRuleBlock[] = [];
+  const indexes = new Map<AtRule, number>();
+  root.walkAtRules(node => {
+    if (!node.nodes) return;
+    let holder = node.parent as ChildNode | Root | undefined;
+    while (holder && holder.type !== 'root' && holder.type !== 'atrule') holder = holder.parent as ChildNode | Root | undefined;
+    const properties = new Set<string>();
+    node.walkDecls(declaration => {
+      properties.add(declaration.prop.toLowerCase());
+    });
+    indexes.set(node, blocks.length);
+    blocks.push({
+      text: collapseCssWhitespace(`@${node.name} ${node.params}`.trim()),
+      topLevel: node.parent?.type === 'root',
+      reducedMotion: isReducedMotionBlock(node),
+      ...(holder?.type === 'atrule' ? { parent: indexes.get(holder as AtRule) } : {}),
+      properties: [...properties]
+    });
+  });
+  return blocks;
+}
+
+/** A sheet that does not parse stays whole in `rest`. */
+export function splitReducedMotionBlocks(css: string): { rest: string; motion: string } {
+  let root: Root;
+  try {
+    root = parse(css, { map: false }) as Root;
+  } catch {
+    return { rest: css, motion: '' };
+  }
+  const blocks = root.nodes.filter(isReducedMotionBlock);
+  if (blocks.length === 0) return { rest: css, motion: '' };
+  const motion = blocks.map(block => block.toString()).join('\n');
+  for (const block of blocks) block.remove();
+  return { rest: root.toString(), motion };
 }
 
 export function cssHasImport(css: string): boolean {

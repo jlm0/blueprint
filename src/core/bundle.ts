@@ -41,7 +41,7 @@ export function createProjectBundle(sourceRoot: string, raw: RawProjectFiles): B
   const components = raw.components;
   const explorations = raw.explorations ?? emptyExplorationFile(raw.manifest.project.id);
   const history = raw.history ?? emptyScreenHistoryFile(raw.manifest.project.id);
-  const prototypeSourceRefs = collectPrototypeSourceRefs(raw.primitives, components, raw.screens);
+  const prototypeSourceRefs = collectPrototypeSourceRefs(raw.primitives, components, raw.screens, raw.manifest.baseSheet);
   const explorationSourceRefs = collectExplorationSourceRefs(explorations);
   const historySourceRefs = collectHistorySourceRefs(history);
   return {
@@ -79,9 +79,11 @@ export function createProjectBundle(sourceRoot: string, raw: RawProjectFiles): B
 export function collectPrototypeSourceRefs(
   primitives: PrimitiveFile,
   components: ComponentFile,
-  screens: ScreenFile
+  screens: ScreenFile,
+  baseSheet = ''
 ): string[] {
   const refs = [
+    ...(typeof baseSheet === 'string' && baseSheet ? [baseSheet] : []),
     ...primitives.primitives.flatMap(primitive => sourceRefs(primitive.prototype)),
     ...components.components.flatMap(component => sourceRefs(component.prototype)),
     ...screens.screens.flatMap(screen => [
@@ -96,9 +98,11 @@ export function collectPrototypeSourceRefs(
 export function collectPrototypeTextSourceRefs(
   primitives: PrimitiveFile,
   components: ComponentFile,
-  screens: ScreenFile
+  screens: ScreenFile,
+  baseSheet = ''
 ): string[] {
   const refs = [
+    ...(typeof baseSheet === 'string' && baseSheet ? [baseSheet] : []),
     ...primitives.primitives.flatMap(primitive => sourceRefs(primitive.prototype)),
     ...components.components.flatMap(component => sourceRefs(component.prototype)),
     ...screens.screens.flatMap(screen => sourceRefs(screen.prototype))

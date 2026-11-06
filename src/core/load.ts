@@ -90,7 +90,7 @@ async function readBundle(
   const explorations = await readExplorationCollection(reader, manifest.project.id, explorationRecordRefs, recordSchemaVersions);
   const history = await readHistoryCollection(reader, manifest.project.id, historyRecordRefs, recordSchemaVersions);
   const sourceRefs = [
-    ...collectPrototypeTextSourceRefs(primitives, components, screens),
+    ...collectPrototypeTextSourceRefs(primitives, components, screens, manifest.baseSheet),
     ...collectBrandSourceRefs(brand),
     ...collectExplorationTextSourceRefs(explorations),
     ...collectHistoryTextSourceRefs(history)

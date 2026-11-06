@@ -12,7 +12,7 @@ import type {
   TokenFile
 } from '../core/types';
 import { brandMarkSourceIssues } from '../core/brand-lint';
-import { cssHasImport, rewriteCssUrls } from '../core/css';
+import { cssHasImport, rewriteCssUrls, splitReducedMotionBlocks } from '../core/css';
 import { axisIds } from '../core/reusable-contract';
 import {
   applyMarkupEdits,
@@ -182,6 +182,8 @@ interface CompileSession {
 const DOCUMENT_LAYER = 'blueprint-document';
 const REUSABLE_LAYER = 'blueprint-reusable';
 const SCREEN_LAYER = 'blueprint-screen';
+/** A reduced-motion block of the base sheet must win over each reusable animation, and a sheet cannot use !important. */
+const MOTION_LAYER = 'blueprint-motion';
 
 /** Each document must check the asset values again, because documents declare different assets. */
 interface PreparedSource {
@@ -334,11 +336,20 @@ function compileDocumentOutput(options: CompileInput, session: CompileSession, o
   const reusableStyleRefs = context.styleRefs.filter(styleRef => reusableSheetOrder.has(styleRef))
     .sort((left, right) => (reusableSheetOrder.get(left) ?? 0) - (reusableSheetOrder.get(right) ?? 0));
   const screenStyleRefs = context.styleRefs.filter(styleRef => !reusableSheetOrder.has(styleRef));
-  const sheets = [
+  const baseSheet = options.bundle.manifest.baseSheet ? splitReducedMotionBlocks(loadAndRewriteStyle(context, options.bundle.manifest.baseSheet)) : undefined;
+  const documentSheets = baseSheet ? [`@layer ${DOCUMENT_LAYER}{\n${baseSheet.rest}\n}`] : [];
+  const boundarySheets = [
     ...reusableStyleRefs.map(styleRef => `@layer ${REUSABLE_LAYER}{\n${loadAndRewriteStyle(context, styleRef)}\n}`),
     ...screenStyleRefs.map(styleRef => `@layer ${SCREEN_LAYER}{\n${loadAndRewriteStyle(context, styleRef)}\n}`)
   ];
-  const appCss = sheets.join('\n\n');
+  const motionSheets = baseSheet?.motion ? [`@layer ${MOTION_LAYER}{\n${baseSheet.motion}\n}`] : [];
+  const canvasCss = baseSheet ? specimenCanvasCss(options.bundle, boundary, false) : '';
+  const canvasSheets = canvasCss ? [`@layer ${DOCUMENT_LAYER}{${canvasCss}}`] : [];
+  const sheets = [...documentSheets, ...boundarySheets, ...motionSheets];
+  const appCss = [...documentSheets, ...canvasSheets, ...boundarySheets, ...motionSheets].join('\n\n');
+  const documentCss = baseSheet
+    ? safeStyleText(safeAreaCss(options.framePreset))
+    : `${safeStyleText(baseDocumentCss())}\n${safeStyleText(safeAreaCss(options.framePreset))}\n${safeStyleText(specimenCanvasCss(options.bundle, boundary, true))}`;
   const tokenCss = createTokenCss(options.bundle);
   const targetBoundaryId = boundaryId(options.bundle, boundary);
   const title = `${options.bundle.manifest.project.name} · ${boundary.name}`;
@@ -350,7 +361,7 @@ function compileDocumentOutput(options: CompileInput, session: CompileSession, o
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(output.kind === 'linked' ? prototypeContentSecurityPolicy(output.assetSource) : PROTOTYPE_CONTENT_SECURITY_POLICY)}">`,
     `<title>${escapeHtml(title)}</title>`,
-    `<style data-blueprint-app-styles>@layer ${DOCUMENT_LAYER},${REUSABLE_LAYER},${SCREEN_LAYER};@layer ${DOCUMENT_LAYER}{${safeStyleText(baseDocumentCss())}\n${safeStyleText(safeAreaCss(options.framePreset))}\n${safeStyleText(specimenCanvasCss(options.bundle, boundary))}}\n${safeStyleText(appCss)}</style>`,
+    `<style data-blueprint-app-styles>@layer ${DOCUMENT_LAYER},${REUSABLE_LAYER},${SCREEN_LAYER};@layer ${DOCUMENT_LAYER}{${documentCss}}\n${safeStyleText(appCss)}</style>`,
     `<style data-blueprint-token-overrides>${safeStyleText(tokenCss)}</style>`,
     '</head>',
     `<body>${fragment}</body>`,
@@ -1653,7 +1664,7 @@ function baseDocumentCss(): string {
  * Primitive specimens review on the app's own canvas color so the board stage
  * and the compiled document paint one seamless surface; screens paint their own.
  */
-function specimenCanvasCss(bundle: CanvasProjectBundle, boundary: SourceBoundary): string {
+function specimenCanvasCss(bundle: CanvasProjectBundle, boundary: SourceBoundary, inheritsText: boolean): string {
   if (boundary.kind !== 'primitive' && boundary.kind !== 'component') {
     return '';
   }
@@ -1661,7 +1672,7 @@ function specimenCanvasCss(bundle: CanvasProjectBundle, boundary: SourceBoundary
     .find(group => group.id === 'color')
     ?.tokens.find(token => token.id === 'background');
   if (!canvas) return '';
-  const styleRefs = new Set(bundle.tokens.tokenGroups.flatMap(group => group.tokens.map(token => token.styleRef)));
+  const styleRefs = new Set(inheritsText ? bundle.tokens.tokenGroups.flatMap(group => group.tokens.map(token => token.styleRef)) : []);
   // Specimens render outside any screen, so they take the text color and face a screen body would give them.
   const inherited = [
     styleRefs.has('--app-color-foreground') ? 'color:var(--app-color-foreground);' : '',

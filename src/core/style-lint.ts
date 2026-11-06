@@ -1,6 +1,8 @@
 import { collapseCssWhitespace, isCssLengthLiteral, listCssDeclarations, type CssDeclaration } from './css';
 import type { BlueprintProjectBundle, DesignToken, LocalValueException, PrototypeAsset } from './types';
 
+export const BASE_SHEET_LABEL = 'project.root';
+
 export type LocalStyleRule = 'literal-color' | 'named-color' | 'restated-token' | 'raw-font-family' | 'raw-font-size';
 
 export interface LocalStyleValueIssue {
@@ -15,6 +17,8 @@ export interface LocalStyleValueIssue {
   namedColor?: string;
   /** The length in `value` that equals the token that `restated-token` found. */
   restatedLength?: string;
+  /** The base sheet has no `localValueExceptions`. */
+  noExceptions?: true;
 }
 
 const spacingEdges = ['top', 'right', 'bottom', 'left', 'inline', 'block'];
@@ -53,10 +57,17 @@ export function lintLocalStyleValues(bundle: BlueprintProjectBundle<PrototypeAss
     ...bundle.components.components.map(component => ({ label: `component.${component.id}`, prototype: component.prototype })),
     ...bundle.screens.screens.map(screen => ({ label: `screen.${screen.id}`, prototype: screen.prototype }))
   ];
-  return boundaries.flatMap(({ label, prototype }) => (prototype.styles ?? []).flatMap(styleRef => {
-    const css = bundle.prototypeSourceContents[styleRef];
-    return css === undefined ? [] : lintStylesheetValues(label, styleRef, css, prototype.localValueExceptions, lengthTokens);
-  }));
+  const { baseSheet } = bundle.manifest;
+  const baseCss = typeof baseSheet === 'string' && baseSheet ? bundle.prototypeSourceContents[baseSheet] : undefined;
+  return [
+    ...boundaries.flatMap(({ label, prototype }) => (prototype.styles ?? []).flatMap(styleRef => {
+      const css = bundle.prototypeSourceContents[styleRef];
+      return css === undefined ? [] : lintStylesheetValues(label, styleRef, css, prototype.localValueExceptions, lengthTokens);
+    })),
+    ...(baseSheet && baseCss !== undefined
+      ? lintStylesheetValues(BASE_SHEET_LABEL, baseSheet, baseCss, undefined, lengthTokens).map(issue => ({ ...issue, noExceptions: true as const }))
+      : [])
+  ];
 }
 
 export function readLengthTokens(bundle: BlueprintProjectBundle<PrototypeAsset>): ReadonlyMap<string, string> {

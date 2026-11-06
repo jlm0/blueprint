@@ -137,6 +137,7 @@ export function validateProjectWithSourceGraph(
   }
 
   validatePrototypeHost(errors, bundle.manifest.prototypeHost);
+  validateBaseSheet(errors, bundle, options.fileExists ?? existsSync);
   validateInspo(errors, bundle);
   validateBrand(errors, bundle, options.mode ?? 'baseline', options.fileExists ?? existsSync);
   validateBasePrimitiveContract(errors, bundle, options.mode ?? 'baseline');
@@ -1268,6 +1269,24 @@ function validatePrototypeHost(errors: string[], prototypeHost: BlueprintProject
   }
   if (prototypeHost.scripts !== 'none') {
     errors.push('manifest.prototypeHost.scripts must be "none". Fix: set prototypeHost.scripts in manifest.json to "none".');
+  }
+}
+
+function validateBaseSheet(errors: string[], bundle: BlueprintProjectBundle, fileExists: (filePath: string) => boolean): void {
+  const ref = bundle.manifest.baseSheet;
+  if (ref === undefined || ref === '') return;
+  if (typeof ref !== 'string' || !ref.startsWith('prototype/') || !ref.endsWith('.css')) {
+    errors.push(`manifest.baseSheet "${String(ref)}" is not a .css file under prototype/. Fix: set baseSheet to a path such as "prototype/base.css", or to "" for no base sheet.`);
+    return;
+  }
+  validatePrototypeFileRef(errors, bundle, fileExists, 'manifest.baseSheet', ref);
+  const owners = [
+    ...bundle.primitives.primitives.map(item => ({ label: `primitive.${item.id}`, styles: item.prototype?.styles })),
+    ...bundle.components.components.map(item => ({ label: `component.${item.id}`, styles: item.prototype?.styles })),
+    ...bundle.screens.screens.map(item => ({ label: `screen.${item.id}`, styles: item.prototype?.styles }))
+  ].filter(owner => Array.isArray(owner.styles) && owner.styles.includes(ref)).map(owner => owner.label);
+  if (owners.length > 0) {
+    errors.push(`manifest.baseSheet "${ref}" is also a stylesheet of ${owners.join(', ')}. Fix: list the base sheet only in manifest.json, and delete it from prototype.styles of ${owners.join(', ')}.`);
   }
 }
 

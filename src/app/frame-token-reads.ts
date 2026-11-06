@@ -123,7 +123,8 @@ export function screenTokenReads(bundle: CanvasProjectBundle, screen: ScreenDefi
   const reusables = declaredReusables(bundle, screen);
   const variables = new Set<string>();
   let unknown = false;
-  for (const styleRef of [...screen.prototype.styles, ...reusables.flatMap(reusable => reusable.prototype?.styles ?? [])]) {
+  const baseSheet = bundle.manifest.baseSheet ? [bundle.manifest.baseSheet] : [];
+  for (const styleRef of [...baseSheet, ...screen.prototype.styles, ...reusables.flatMap(reusable => reusable.prototype?.styles ?? [])]) {
     const css = bundle.prototypeSourceContents[styleRef];
     if (css === undefined || sheetIsUnreadable(css)) {
       unknown = true;

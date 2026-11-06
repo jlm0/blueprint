@@ -1,6 +1,7 @@
-import { listCssDeclarations, listCssFontFaces, listCssRules, readPaintValue, readSelector, type CssCompound, type CssDeclaration, type CssRule, type CssSelector } from './css';
+import { listCssAtRules, listCssDeclarations, listCssFontFaces, listCssRules, readPaintValue, readSelector, type CssCompound, type CssDeclaration, type CssRule, type CssSelector } from './css';
 import { elementCloseIndex, firstOpenTag, listMarkupTokens, listOpenTags, listSvgsOutsideSlots, listSvgTags, quotedAttribute } from './markup';
 import type { ContractRule } from './contract-rules';
+import { BASE_SHEET_LABEL } from './style-lint';
 import type { BlueprintProjectBundle, LocalValueException, PrototypeAsset } from './types';
 
 export interface StyleRuleIssue {
@@ -42,6 +43,7 @@ export interface StyleContext {
   sources: Boundary[];
   owners: Map<string, Boundary[]>;
   classedElements: Map<string, readonly ClassedElement[]>;
+  baseSheet?: string;
 }
 
 type StyleCheck = (context: StyleContext) => StyleRuleIssue[];
@@ -152,7 +154,8 @@ export function createStyleContext(bundle: BlueprintProjectBundle<PrototypeAsset
   for (const boundary of boundaries) {
     for (const styleRef of new Set(boundary.styles)) owners.set(styleRef, [...(owners.get(styleRef) ?? []), boundary]);
   }
-  return { bundle, boundaries, sources: boundaries, owners, classedElements: new Map() };
+  const { baseSheet } = bundle.manifest;
+  return { bundle, boundaries, sources: boundaries, owners, classedElements: new Map(), ...(typeof baseSheet === 'string' && baseSheet ? { baseSheet } : {}) };
 }
 
 function lineOf(source: string, offset: number): number {
@@ -165,6 +168,13 @@ function forEachStylesheet(context: StyleContext, visit: (styleRef: string, css:
     const css = context.bundle.prototypeSourceContents[styleRef];
     if (css !== undefined) visit(styleRef, css, owners);
   }
+}
+
+/** The base sheet has no boundary, so only the checks that read each sheet alike visit it. */
+function forEachSheet(context: StyleContext, visit: (styleRef: string, css: string, label: string) => void): void {
+  forEachStylesheet(context, (styleRef, css, owners) => visit(styleRef, css, owners[0].label));
+  const css = context.baseSheet === undefined ? undefined : context.bundle.prototypeSourceContents[context.baseSheet];
+  if (context.baseSheet !== undefined && css !== undefined) visit(context.baseSheet, css, BASE_SHEET_LABEL);
 }
 
 function forEachSource(context: StyleContext, visit: (boundary: Boundary, source: string) => void): void {
@@ -299,7 +309,7 @@ function checkPresentationalMarkup(context: StyleContext): StyleRuleIssue[] {
 function checkUndeclaredVariables(context: StyleContext): StyleRuleIssue[] {
   const tokens = declaredVariables(context);
   const issues: StyleRuleIssue[] = [];
-  forEachStylesheet(context, (styleRef, css, owners) => {
+  forEachSheet(context, (styleRef, css, label) => {
     const reported = new Set<string>();
     for (const declaration of listCssDeclarations(css)) {
       for (const variable of declaration.variables) {
@@ -307,7 +317,7 @@ function checkUndeclaredVariables(context: StyleContext): StyleRuleIssue[] {
         reported.add(variable);
         issues.push({
           rule: 'undeclared-variable',
-          boundary: owners[0].label,
+          boundary: label,
           location: styleRef,
           message: `${declaration.property}: "${declaration.value}" reads ${variable}, which no token declares. Fix: replace var(${variable}) with var() of a token in ${styleRef}. When no token fits, add a token with styleRef "--app-<group>-<token>" to tokens.json, and read that name in the var().`
         });
@@ -319,14 +329,14 @@ function checkUndeclaredVariables(context: StyleContext): StyleRuleIssue[] {
 
 function checkLocalCustomProperties(context: StyleContext): StyleRuleIssue[] {
   const issues: StyleRuleIssue[] = [];
-  forEachStylesheet(context, (styleRef, css, owners) => {
+  forEachSheet(context, (styleRef, css, label) => {
     const reported = new Set<string>();
     for (const declaration of listCssDeclarations(css)) {
       if (!declaration.property.startsWith('--') || reported.has(declaration.property)) continue;
       reported.add(declaration.property);
       issues.push({
         rule: 'local-custom-property',
-        boundary: owners[0].label,
+        boundary: label,
         location: styleRef,
         message: `declares the custom property ${declaration.property}. Fix: delete this declaration from ${styleRef}, and use var() of a token in tokens.json where the stylesheet reads ${declaration.property}.`
       });
@@ -359,11 +369,11 @@ function checkUnmatchedExceptions(context: StyleContext): StyleRuleIssue[] {
 
 function checkUnparsedStylesheets(context: StyleContext): StyleRuleIssue[] {
   const issues: StyleRuleIssue[] = [];
-  forEachStylesheet(context, (styleRef, css, owners) => {
+  forEachSheet(context, (styleRef, css, label) => {
     if (listCssRules(css) !== null) return;
     issues.push({
       rule: 'unparsed-stylesheet',
-      boundary: owners[0].label,
+      boundary: label,
       location: styleRef,
       message: `cannot be parsed, so Blueprint cannot check its rules. Fix: close each block and each string in ${styleRef}.`
     });
@@ -968,12 +978,12 @@ function checkVariantSelectors(context: StyleContext): StyleRuleIssue[] {
 
 function checkImportant(context: StyleContext): StyleRuleIssue[] {
   const issues: StyleRuleIssue[] = [];
-  forEachStylesheet(context, (styleRef, css, owners) => {
+  forEachSheet(context, (styleRef, css, label) => {
     for (const declaration of listCssDeclarations(css)) {
       if (!declaration.important) continue;
       issues.push({
         rule: 'important',
-        boundary: owners[0].label,
+        boundary: label,
         location: styleRef,
         message: `${declaration.property}: "${declaration.value}" uses !important. Fix: delete !important from this declaration in ${styleRef}.`
       });
@@ -1063,6 +1073,55 @@ function checkPlaceholderText(context: StyleContext): StyleRuleIssue[] {
 }
 
 /** Each check is named in this table, so that a test can read the rule of each issue. */
+const BASE_SHEET_FORMS = 'A base sheet selects only :root, html, body, type selectors, *, and their pseudo-elements.';
+const MOTION_PROPERTY_PREFIXES = ['animation', 'transition'];
+
+function baseSelectorPart(compound: CssCompound): string | undefined {
+  if (compound.classes.length > 0) return 'a class';
+  if (compound.ids.length > 0) return 'an id';
+  if (compound.attributes.length > 0) return 'an attribute';
+  const pseudoClass = [...compound.pseudoClasses.filter(name => name !== ':root'), ...compound.conditions.map(condition => condition.pseudo)][0];
+  if (pseudoClass) return `the pseudo-class "${pseudoClass}"`;
+  for (const branch of compound.alternatives.flat()) {
+    const part = branch.compounds.map(baseSelectorPart).find(Boolean);
+    if (part) return part;
+  }
+  return undefined;
+}
+
+function isMotionProperty(property: string): boolean {
+  return property === 'scroll-behavior' || MOTION_PROPERTY_PREFIXES.some(prefix => property === prefix || property.startsWith(`${prefix}-`));
+}
+
+function checkBaseSheet(context: StyleContext): StyleRuleIssue[] {
+  const styleRef = context.baseSheet;
+  const css = styleRef === undefined ? undefined : context.bundle.prototypeSourceContents[styleRef];
+  if (styleRef === undefined || css === undefined) return [];
+  const issues: StyleRuleIssue[] = [];
+  const report = (message: string): void => {
+    issues.push({ rule: 'base-sheet', boundary: BASE_SHEET_LABEL, location: styleRef, message });
+  };
+  for (const rule of listCssRules(css) ?? []) {
+    forEachSelector(rule, selector => {
+      const part = selector.compounds.map(baseSelectorPart).find(Boolean);
+      if (part) report(`${quoted(selector)} selects ${part}. ${BASE_SHEET_FORMS} Fix: move this rule to a sheet of the reusable or the screen that owns the element.`);
+      return part !== undefined;
+    });
+  }
+  const blocks = listCssAtRules(css) ?? [];
+  const allowed = (index: number): boolean => blocks[index].topLevel && blocks[index].reducedMotion;
+  blocks.forEach((block, index) => {
+    if (allowed(index)) {
+      for (const property of block.properties.filter(name => !isMotionProperty(name))) {
+        report(`sets ${property} in "${block.text}". This block can set only animation, transition, and scroll-behavior properties. Fix: move the ${property} declaration out of this block.`);
+      }
+    } else if (block.parent === undefined || allowed(block.parent)) {
+      report(`holds "${block.text}". A base sheet holds only rules and "@media (prefers-reduced-motion: reduce)" blocks. Fix: move this block to a sheet of a screen, or delete it.`);
+    }
+  });
+  return issues;
+}
+
 const STYLE_CHECKS: readonly StyleCheck[] = [
   checkInlineStyles,
   checkStyleElements,
@@ -1085,11 +1144,12 @@ const STYLE_CHECKS: readonly StyleCheck[] = [
   checkImportant,
   checkParallelPalettes,
   checkTokenPrefixes,
-  checkPlaceholderText
+  checkPlaceholderText,
+  checkBaseSheet
 ];
 
 /** These read the project as a whole, so a candidate file cannot change their result, or they need the whole file list of a boundary. */
-const PROJECT_CHECKS: ReadonlySet<StyleCheck> = new Set([checkUnmatchedExceptions, checkParallelPalettes, checkTokenPrefixes, checkPlaceholderText]);
+const PROJECT_CHECKS: ReadonlySet<StyleCheck> = new Set([checkUnmatchedExceptions, checkParallelPalettes, checkTokenPrefixes, checkPlaceholderText, checkBaseSheet]);
 const FILE_CHECKS = STYLE_CHECKS.filter(check => !PROJECT_CHECKS.has(check));
 
 export function collectStyleRuleIssues(bundle: BlueprintProjectBundle<PrototypeAsset>): StyleRuleIssue[] {
@@ -1112,12 +1172,12 @@ export function ownersAfterCopy(context: StyleContext, target: string, current: 
 }
 
 export function collectSourceIssues(context: StyleContext, boundary: Boundary): StyleRuleIssue[] {
-  const scope = { ...context, sources: [boundary], owners: new Map<string, Boundary[]>() };
+  const scope = { ...context, sources: [boundary], owners: new Map<string, Boundary[]>(), baseSheet: undefined };
   return FILE_CHECKS.flatMap(check => check(scope));
 }
 
 export function collectStylesheetIssues(context: StyleContext, styleRef: string, owners: Boundary[]): StyleRuleIssue[] {
-  const scope = { ...context, sources: [], owners: new Map([[styleRef, owners]]) };
+  const scope = { ...context, sources: [], owners: new Map([[styleRef, owners]]), baseSheet: undefined };
   return FILE_CHECKS.flatMap(check => check(scope));
 }
 

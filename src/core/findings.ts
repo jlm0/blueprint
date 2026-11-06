@@ -61,15 +61,15 @@ export function localStyleValueMessage(issue: LocalStyleValueIssue): string {
   if (issue.rule === 'raw-font-size') {
     return `${issue.property}: "${value}" sets a raw font size. Fix: replace "${value}" with var() of a typography token, or with inherit, in ${issue.styleRef}. Add the token to tokens.json when none has this value.`;
   }
-  const exception = `Or add { "property": "${issue.property}", "value": ${JSON.stringify(issue.value)}, "reason": "<why>" } to prototype.localValueExceptions.`;
+  const exception = issue.noExceptions ? '' : ` Or add { "property": "${issue.property}", "value": ${JSON.stringify(issue.value)}, "reason": "<why>" } to prototype.localValueExceptions.`;
   if (issue.rule === 'named-color') {
-    return `${issue.property}: "${value}" uses the named color "${issue.namedColor}". Fix: replace "${issue.namedColor}" with var() of a color token in ${issue.styleRef}. ${exception}`;
+    return `${issue.property}: "${value}" uses the named color "${issue.namedColor}". Fix: replace "${issue.namedColor}" with var() of a color token in ${issue.styleRef}.${exception}`;
   }
   const remedy = issue.tokenStyleRef
     ? `restates token ${issue.tokenStyleRef}; use var(${issue.tokenStyleRef})`
     : 'uses a literal color; use a token custom property';
   const restated = issue.restatedLength !== undefined && issue.restatedLength !== issue.value ? `"${issue.restatedLength}" in "${value}"` : `"${value}"`;
-  return `${issue.property}: "${value}" ${remedy} or declare the literal in prototype.localValueExceptions. Fix: ${issue.tokenStyleRef ? `replace ${restated} with var(${issue.tokenStyleRef})` : `replace "${value}" with var() of a color token`} in ${issue.styleRef}. ${exception}`;
+  return `${issue.property}: "${value}" ${remedy}${issue.noExceptions ? '' : ' or declare the literal in prototype.localValueExceptions'}. Fix: ${issue.tokenStyleRef ? `replace ${restated} with var(${issue.tokenStyleRef})` : `replace "${value}" with var() of a color token`} in ${issue.styleRef}.${exception}`;
 }
 
 const UNREADABLE_CONSTRUCTS: Readonly<Record<UnreadableSourceIssue['construct'], { problem: string; fix: string }>> = {

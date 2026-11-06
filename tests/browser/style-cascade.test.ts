@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { appendFile } from 'node:fs/promises';
+import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { type Browser, chromium } from 'playwright';
@@ -14,6 +14,14 @@ async function appendCss(project: string, sheet: string, css: string): Promise<v
   await appendFile(path.join(project, sheet), `\n${css}\n`);
 }
 
+async function useBaseSheet(project: string, css: string): Promise<void> {
+  await writeFile(path.join(project, 'prototype/base.css'), `${css}\n`);
+  const manifestPath = path.join(project, 'manifest.json');
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  manifest.baseSheet = 'prototype/base.css';
+  await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+}
+
 describe('style cascade of a compiled document', () => {
   let browser: Browser;
 
@@ -25,10 +33,10 @@ describe('style cascade of a compiled document', () => {
     await browser.close();
   });
 
-  async function readStyle(project: string, target: PrototypeCompileTarget, selector: string, property: string): Promise<string> {
+  async function readStyle(project: string, target: PrototypeCompileTarget, selector: string, property: string, reducedMotion: 'reduce' | 'no-preference' = 'no-preference'): Promise<string> {
     const bundle = await loadProjectFromFs(project);
     const { html } = compilePrototypeDocument({ bundle, target });
-    const page = await browser.newPage();
+    const page = await browser.newPage({ reducedMotion });
     try {
       await page.setContent(html, { waitUntil: 'domcontentloaded' });
       return await page.locator(selector).first().evaluate((element, name) => getComputedStyle(element).getPropertyValue(name), property);
@@ -69,6 +77,36 @@ describe('style cascade of a compiled document', () => {
       await appendCss(project, 'prototype/components/pass-track.css', '[data-blueprint-component="pass-track"][data-blueprint-surface] { margin-block-start: 2px; }');
       await appendCss(project, 'prototype/screens/hub.css', '.season__pass { margin-block-start: 9px; }');
       assert.equal(await readStyle(project, { kind: 'screen', id: 'hub' }, '[data-blueprint-component="pass-track"]', 'margin-block-start'), '9px');
+    });
+  });
+
+  it('keeps the base sheet under each reusable rule and each screen rule', async () => {
+    await withProjectCopy(async project => {
+      await useBaseSheet(project, '* { margin-block-start: 5px; } body { color: var(--app-color-muted); }');
+      await appendCss(project, 'prototype/components/pass-track.css', '[data-blueprint-component="pass-track"] { margin-block-start: 6px; }');
+      assert.equal(await readStyle(project, { kind: 'screen', id: 'hub' }, '[data-blueprint-component="pass-track"]', 'margin-block-start'), '6px');
+      await appendCss(project, 'prototype/screens/hub.css', '.season__pass { margin-block-start: 9px; }');
+      assert.equal(await readStyle(project, { kind: 'screen', id: 'hub' }, '[data-blueprint-component="pass-track"]', 'margin-block-start'), '9px');
+      assert.equal(await readStyle(project, { kind: 'screen', id: 'hub' }, 'html', 'margin-block-start'), '5px');
+    });
+  });
+
+  it('paints the specimen canvas over a base sheet background', async () => {
+    await withProjectCopy(async project => {
+      await useBaseSheet(project, 'html, body { background: var(--app-color-primary); }');
+      const canvas = await readStyle(project, { kind: 'component', id: 'pass-track' }, 'body', 'background-color');
+      const screen = await readStyle(project, { kind: 'screen', id: 'hub' }, 'body', 'background-color');
+      assert.notEqual(screen, 'rgba(0, 0, 0, 0)');
+      assert.notEqual(canvas, screen);
+    });
+  });
+
+  it('stops each transition of a reusable under reduced motion with a base sheet block', async () => {
+    await withProjectCopy(async project => {
+      await useBaseSheet(project, '@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms; } }');
+      await appendCss(project, 'prototype/components/pass-track.css', '[data-blueprint-component="pass-track"] { transition: opacity 300ms; }');
+      const read = (motion: 'reduce' | 'no-preference') => readStyle(project, { kind: 'screen', id: 'hub' }, '[data-blueprint-component="pass-track"]', 'transition-duration', motion);
+      assert.deepEqual({ reduce: await read('reduce'), full: await read('no-preference') }, { reduce: '1e-05s', full: '0.3s' });
     });
   });
 

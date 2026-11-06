@@ -52,6 +52,7 @@ Build in order: `brand.json` sets the direction, tokens encode it, primitives in
 - Put the route in `productionRelationship.routePath` and a short frame name in `name`. Use `version` (1, 2, …) only when several records share both.
 - A screen id is unique in the project. Each pair of screen name and version is unique in the project, so two routes cannot share a name. Numbered versions of one route keep a shared name.
 - Theme by changing token values. Don't create parallel palettes. Record intentional literals in `prototype.localValueExceptions`.
+- Put document rules, such as the base color, the font, a type reset, and a reduced-motion stop, in the base sheet that `baseSheet` in `manifest.json` names. It selects only `:root`, `html`, `body`, type selectors, `*`, and their pseudo-elements.
 - Instantiate control primitives instead of hand-building native buttons, inputs, or selects; mark a deliberate native control with `data-blueprint-native="<reason>"`.
 - Assets go inside `prototypeHost.assetRoots` and must be listed in the screen's `assetRefs`. No scripts, no network.
 - Mark uncertainty in notes, hints, `prototypeOnly`, targets, or unresolved decisions, not in visible copy.

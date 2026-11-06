@@ -69,5 +69,6 @@
     ],
     "network": "deny",
     "scripts": "none"
-  }
+  },
+  "baseSheet": "prototype/base.css"
 }
