@@ -47,7 +47,7 @@ function readTokenIndex(tokensFile: unknown, redeclared: ReadonlySet<string>): T
   const tokens = asArray(asObject(tokensFile).tokenGroups).flatMap(group => asArray(asObject(group).tokens)).map(asObject);
   for (const token of tokens) {
     const { type, value, styleRef } = token;
-    if (typeof value !== 'string' || typeof styleRef !== 'string' || redeclared.has(styleRef)) continue;
+    if (typeof value !== 'string' || typeof styleRef !== 'string' || redeclared.has(styleRef) || asArray(token.media).length > 0) continue;
     const key = normalized(value);
     if (type === 'color') add(index.colors, key, styleRef);
     if (type === 'typography') add(index.typography, key, styleRef);
@@ -125,7 +125,8 @@ function plural(count: number, word: string): string {
 
 /**
  * Rewrites a literal to `var()` of a token only when exactly one token of the matching type holds that value. A token sits on
- * `:root` with that value, so the computed value stays. Each other literal stays for the rule to report, with its `Fix:`.
+ * `:root` with that value, so the computed value stays. A token with media values changes under a query, so no literal names it.
+ * Each other literal stays for the rule to report, with its `Fix:`.
  */
 export function normalizeLiteralValues(files: ReadonlyMap<string, string>, writes: Map<string, string>, changes: string[]): void {
   const current = new Map([...files, ...writes]);

@@ -78,9 +78,19 @@ export function validateFontFamilyTokens(errors: string[], bundle: BlueprintProj
   for (const group of bundle.tokens.tokenGroups) {
     for (const token of group.tokens) {
       if (!isTypographyToken(token)) continue;
-      for (const family of namedFamilies(token.value)) {
-        if (fonts.has(family.toLowerCase())) continue;
-        errors.push(`tokenGroup.${group.id}.token.${token.id}.value names the font family "${family}", which brand.json does not declare. Fix: add { "family": "${family}", "source": "system", "assets": [] } to fonts in brand.json, with source "asset" and its files when the project holds the font.`);
+      const label = `tokenGroup.${group.id}.token.${token.id}`;
+      const values: Array<{ at: string; value: string; query?: string }> = [
+        { at: `${label}.value`, value: token.value },
+        ...(Array.isArray(token.media) ? token.media : []).flatMap((entry, index) => (
+          typeof entry?.value === 'string' ? [{ at: `${label}.media[${index}].value`, value: entry.value, query: entry.query }] : []
+        ))
+      ];
+      for (const { at, value, query } of values) {
+        for (const family of namedFamilies(value)) {
+          if (fonts.has(family.toLowerCase())) continue;
+          const under = query === undefined ? '' : ` under the media query "${query}"`;
+          errors.push(`${at} names the font family "${family}"${under}, which brand.json does not declare. Fix: add { "family": "${family}", "source": "system", "assets": [] } to fonts in brand.json, with source "asset" and its files when the project holds the font.`);
+        }
       }
     }
   }

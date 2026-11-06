@@ -361,7 +361,7 @@ export function createReadinessReportWithSourceGraph(
 
   for (const issue of lintColorContrast(bundle)) {
     items.push({
-      path: `tokenGroup.${issue.groupId}.contrast.${issue.foreground.styleRef}.${issue.background.styleRef}`,
+      path: `tokenGroup.${issue.groupId}.contrast.${issue.foreground.styleRef}.${issue.background.styleRef}${issue.query === undefined ? '' : `.media.${issue.query}`}`,
       severity: 'blocker',
       source: 'declared',
       message: contrastMessage(issue)

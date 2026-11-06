@@ -6,7 +6,7 @@ import { serializeJson } from '../src/core/raw-json';
 interface Project {
   css?: string;
   html?: string;
-  tokens?: Array<{ type: string; value: string; styleRef: string }>;
+  tokens?: Array<{ type: string; value: string; styleRef: string; media?: Array<{ query: string; value: string }> }>;
   exceptions?: Array<{ property: string; value: string; reason: string }>;
   extra?: Record<string, string>;
 }
@@ -157,6 +157,14 @@ describe('literal value repairs in migrate', () => {
 
     it('does not read a space token for a font size', () => {
       assert.equal(css({ css: '.a { font-size: 8px; }' }), '.a { font-size: 8px; }');
+    });
+
+    it('leaves a size and a color whose one token changes under a media query', () => {
+      const wide = [{ query: '(min-width: 600px)', value: '14px' }];
+      const dark = [{ query: '(prefers-color-scheme: dark)', value: '#eeeeee' }];
+      const tokens = TOKENS.map(token => token.styleRef === '--app-text-13' ? { ...token, media: wide } : token.styleRef === '--app-color-ink' ? { ...token, media: dark } : token);
+      const text = '.a { font-size: 13px; color: #112233; }';
+      assert.equal(css({ css: text, tokens }), text);
     });
   });
 

@@ -39,8 +39,9 @@ function readBrandFont(entry: unknown): BrandFont | undefined {
 
 function typographyValues(tokens: RawObject): string[] {
   return asArray(tokens.tokenGroups).flatMap(group => asArray(asObject(group).tokens)).map(asObject)
-    .filter(token => token.type === 'typography' && typeof token.value === 'string')
-    .map(token => token.value as string);
+    .filter(token => token.type === 'typography')
+    .flatMap(token => [token.value, ...asArray(token.media).map(entry => asObject(entry).value)])
+    .filter((value): value is string => typeof value === 'string');
 }
 
 /** Fills `fonts` in brand.json from the font tokens and the @font-face rules, and keeps each entry that it already holds. */

@@ -1125,6 +1125,14 @@ describe('migrate normalizers for the rules', () => {
     assert.equal(secondRunIsUpToDate, true);
   });
 
+  it('fills fonts in brand.json from the media values of the font tokens, once', async () => {
+    const { output, secondRunIsUpToDate } = await migrateAfter(project => project.token('font-sans', token => {
+      token.media = [{ query: '(min-width: 600px)', value: '"Comic Neue", sans-serif' }];
+    }));
+    assert.deepEqual(JSON.parse(output.writes.get('brand.json') as string).fonts.at(-1), { family: 'Comic Neue', source: 'system', assets: [] });
+    assert.equal(secondRunIsUpToDate, true);
+  });
+
   it('keeps a font entry that migrate cannot derive', async () => {
     const { output } = await migrateAfter(project => project.json('brand.json', brand => {
       brand.fonts = [{ family: 'Georgia', source: 'system', assets: [] }];

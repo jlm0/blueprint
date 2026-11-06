@@ -83,3 +83,35 @@ describe('responsive token values', () => {
     });
   });
 });
+
+const DARK = '(prefers-color-scheme: dark)';
+
+describe('the rules that read token values, on media values', () => {
+  it('checks each color pair under each media query, and names the query', async () => {
+    await withMedia({ foreground: [{ query: DARK, value: '#f0f0f0' }] }, async root => {
+      const { errors } = validateProject(await loadProjectFromFs(root));
+      assert.ok(errors.includes(`token-group.color --app-color-foreground (#f0f0f0) on --app-color-background (#fafafa) under the media query "${DARK}" has contrast 1.09:1; text needs at least 4.5:1. Fix: change the media value of --app-color-foreground or --app-color-background for "${DARK}" in tokens.json, or add one, until the pair reaches 4.5:1.`), errors.join('\n'));
+      assert.ok(errors.some(error => error.startsWith(`token-group.color --app-color-foreground (#f0f0f0) on --app-color-surface (#ffffff) under the media query "${DARK}"`)), errors.join('\n'));
+      assert.deepEqual(errors.filter(error => error.includes('has contrast') && !error.includes(DARK)), []);
+    });
+  });
+
+  it('passes a pair whose media values both change under one query', async () => {
+    await withMedia({
+      foreground: [{ query: DARK, value: '#fafafa' }],
+      background: [{ query: DARK, value: '#18181b' }],
+      surface: [{ query: DARK, value: '#202024' }],
+      muted: [{ query: DARK, value: '#a1a1aa' }]
+    }, async root => {
+      assert.deepEqual(validateProject(await loadProjectFromFs(root)).errors, []);
+    });
+  });
+
+  it('refuses a font family in a media value that brand.json does not declare, and names the query', async () => {
+    await withMedia({ 'font-sans': [{ query: WIDE, value: '"Comic Neue", sans-serif' }] }, async root => {
+      assert.deepEqual(validateProject(await loadProjectFromFs(root)).errors, [
+        `tokenGroup.typography.token.font-sans.media[0].value names the font family "Comic Neue" under the media query "${WIDE}", which brand.json does not declare. Fix: add { "family": "Comic Neue", "source": "system", "assets": [] } to fonts in brand.json, with source "asset" and its files when the project holds the font.`
+      ]);
+    });
+  });
+});
