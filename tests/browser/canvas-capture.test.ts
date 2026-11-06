@@ -114,11 +114,20 @@ describe('the copy button of a canvas frame', () => {
     });
   }
 
-  async function captureOnRoute(query: string): Promise<Buffer> {
+  async function readCanvasToken(): Promise<string> {
     const canvasToken = /"canvasToken":"([^"]+)"/.exec(await (await fetch(served.url)).text())?.[1];
     assert.ok(canvasToken, 'The canvas page must hold the canvas token, or this test proves nothing.');
+    return canvasToken;
+  }
+
+  function requestCapture(query: string, canvasToken: string, signal?: AbortSignal): Promise<Response> {
+    return fetch(new URL(`/__blueprint/capture?${query}`, served.url), { headers: { 'X-Blueprint-Canvas-Token': canvasToken }, signal });
+  }
+
+  async function captureOnRoute(query: string, canvasToken?: string): Promise<Buffer> {
+    const token = canvasToken ?? await readCanvasToken();
     const started = Date.now();
-    const response = await fetch(new URL(`/__blueprint/capture?${query}`, served.url), { headers: { 'X-Blueprint-Canvas-Token': canvasToken } });
+    const response = await requestCapture(query, token);
     const elapsedMs = Date.now() - started;
     assert.equal(response.status, 200, await response.clone().text());
     assert.equal(response.headers.get('content-type'), 'image/png');
@@ -137,6 +146,48 @@ describe('the copy button of a canvas frame', () => {
 
   it('answers scale 2 with a PNG of twice the frame size', { timeout: 120_000 }, async () => {
     assert.deepEqual(pngSize(await captureOnRoute('screen=hub&state=default&viewport=phone&scale=2')), [786, 1704]);
+  });
+
+  it('runs one capture at a time, so that a request during a capture waits for it', { timeout: 120_000 }, async t => {
+    const captures: Array<{ start: number; end?: number }> = [];
+    const launch = chromium.launch.bind(chromium);
+    t.mock.method(chromium, 'launch', async (options?: Parameters<typeof launch>[0]) => {
+      const capture: { start: number; end?: number } = { start: performance.now() };
+      captures.push(capture);
+      const captureBrowser = await launch(options);
+      captureBrowser.once('disconnected', () => { capture.end = performance.now(); });
+      return captureBrowser;
+    });
+    const sizes = await Promise.all(['screen=hub&viewport=phone', 'screen=hub&viewport=phone&scale=2', 'screen=launch'].map(async query => pngSize(await captureOnRoute(query))));
+    assert.deepEqual(sizes, [[393, 852], [786, 1704], [1440, 1760]]);
+    assert.equal(captures.length, 3);
+    const timeline = JSON.stringify(captures.map(({ start, end }) => [Math.round(start - captures[0]!.start), end === undefined ? 'open' : Math.round(end - captures[0]!.start)]));
+    for (const [index, capture] of captures.entries()) {
+      assert.ok(capture.end !== undefined, `Capture ${index} left its browser open: ${timeline}`);
+      if (index > 0) assert.ok(capture.start >= captures[index - 1]!.end!, `Capture ${index} started before capture ${index - 1} ended: ${timeline}`);
+    }
+  });
+
+  it('starts no capture for a waiting request whose client left', { timeout: 120_000 }, async t => {
+    let launches = 0;
+    let firstLaunch!: () => void;
+    const firstLaunched = new Promise<void>(resolve => { firstLaunch = resolve; });
+    const launch = chromium.launch.bind(chromium);
+    t.mock.method(chromium, 'launch', async (options?: Parameters<typeof launch>[0]) => {
+      launches += 1;
+      firstLaunch();
+      return await launch(options);
+    });
+    const canvasToken = await readCanvasToken();
+    const first = captureOnRoute('screen=hub&viewport=phone', canvasToken);
+    const leave = new AbortController();
+    const waiting = requestCapture('screen=launch', canvasToken, leave.signal).then(() => 'answered', () => 'closed');
+    await firstLaunched;
+    leave.abort();
+    assert.equal(await waiting, 'closed');
+    await first;
+    await captureOnRoute('screen=hub&viewport=phone&scale=2');
+    assert.equal(launches, 2, 'The request whose client left must not launch a browser.');
   });
 
   it('copies a frame that places one large asset in many images through serve, in a set time and with no large document', { timeout: 120_000 }, async () => {

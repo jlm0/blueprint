@@ -95,6 +95,7 @@ interface ServeState {
   activityHub: BlueprintActivityHub;
   snapshots: ServeProjectSnapshots;
   scheduleFileChanges: () => Promise<void>;
+  lastCapture: Promise<unknown>;
   runtime?: RegisteredBlueprintActivityRuntime;
   canvasSelection?: StoredCanvasSelection;
 }
@@ -168,7 +169,7 @@ export async function startServeServer(
   const scheduleFileChanges = async (): Promise<void> => {
     for (const changedPath of await filePoll.pass()) schedule(changedPath);
   };
-  const state: ServeState = { projectRoot, siteRoot, indexHtml, canvasToken: randomUUID(), activityHub, snapshots, scheduleFileChanges };
+  const state: ServeState = { projectRoot, siteRoot, indexHtml, canvasToken: randomUUID(), activityHub, snapshots, scheduleFileChanges, lastCapture: Promise.resolve() };
 
   const server = createHttpServer(answerFailedRequests(async (request, response) => {
     if (!admitLoopbackRequest(server, request.headers.host, response)) {
@@ -453,13 +454,20 @@ async function sendScreenCapture(exchange: ServeExchange): Promise<void> {
   const review = await resolveReviewRequest(exchange, parsePrototypeCaptureRequest);
   if (!review) return;
   try {
-    const { png } = await captureScreenReview(review.bundle, review.selection, { scale: review.request.scale, signal: abandoned.signal });
+    const { png } = await afterLastCapture(state, () => captureScreenReview(review.bundle, review.selection, { scale: review.request.scale, signal: abandoned.signal }));
     response.writeHead(200, createBlueprintResponseHeaders({ contentType: 'image/png', additionalHeaders: reviewHeaders(review.selection) }));
     response.end(png);
   } catch (error) {
     if (abandoned.signal.aborted) return;
     writePrototypeRouteError(response, error instanceof ChromiumDependencyError ? 503 : 422, error);
   }
+}
+
+/** Each capture launches a Chromium, so the route runs one at a time and a request waits for the capture before it. */
+function afterLastCapture<T>(state: ServeState, capture: () => Promise<T>): Promise<T> {
+  const turn = state.lastCapture.then(capture);
+  state.lastCapture = turn.catch(() => undefined);
+  return turn;
 }
 
 async function sendInspoImage({ state, request, response, pathname }: ServeExchange): Promise<void> {

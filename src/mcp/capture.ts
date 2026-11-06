@@ -95,6 +95,7 @@ export async function captureScreenReview(
   selection: PrototypeReviewSelection,
   { scale, signal }: { scale?: PrototypeCaptureScale; signal?: AbortSignal } = {}
 ): Promise<{ png: Buffer; observedBoundaryIds: string[] }> {
+  throwIfAborted(signal);
   const assets = linkCaptureAssets(bundle);
   const compiled = compilePrototypeReview(assets.bundle, selection, CAPTURE_ASSET_ORIGIN);
   const { png } = await capturePrototypeDocument(compiled.html, assets, { width: selection.width, height: selection.height }, { scale, signal });
