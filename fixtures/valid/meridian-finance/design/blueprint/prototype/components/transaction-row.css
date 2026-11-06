@@ -72,6 +72,6 @@
   color: var(--app-color-muted);
 }
 
-[data-blueprint-component="transaction-row"][data-blueprint-variant="borderless"] {
+[data-blueprint-component="transaction-row"][data-blueprint-variant~="borderless"] {
   border-bottom: 0;
 }

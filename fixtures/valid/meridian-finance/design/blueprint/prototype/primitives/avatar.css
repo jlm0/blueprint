@@ -69,7 +69,7 @@
   height: var(--app-size-icon-lg);
 }
 
-[data-blueprint-primitive="avatar"][data-blueprint-variant="tile-mono"] {
+[data-blueprint-primitive="avatar"][data-blueprint-variant~="tile-mono"] {
   border: 0;
   border-radius: var(--app-radius-md);
   color: var(--app-color-foreground);
@@ -79,14 +79,14 @@
   letter-spacing: 0.02em;
 }
 
-[data-blueprint-primitive="avatar"][data-blueprint-variant="tile-ink"] {
+[data-blueprint-primitive="avatar"][data-blueprint-variant~="tile-ink"] {
   border: 0;
   border-radius: var(--app-radius-md);
   color: var(--app-color-on-primary);
   background: var(--app-color-foreground);
 }
 
-[data-blueprint-primitive="avatar"][data-blueprint-variant="accent"] {
+[data-blueprint-primitive="avatar"][data-blueprint-variant~="accent"] {
   border-color: transparent;
   color: var(--app-color-on-primary);
   background: var(--app-color-accent);

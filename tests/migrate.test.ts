@@ -164,12 +164,12 @@ describe('Blueprint migrate', () => {
 
     assert.equal(output.writes.get('prototype/primitives/slider.css'), [
       '/* [data-blueprint-state="hero"] */',
-      '.slider__a[data-blueprint-variant="hero"] ,',
-      '.slider__b:not( [data-blueprint-variant=\'hero\'] )  {',
+      '.slider__a[data-blueprint-variant~="hero"] ,',
+      '.slider__b:not( [data-blueprint-variant~=\'hero\'] )  {',
       '  content: "[data-blueprint-state=hero]";',
       '}',
       '[data-blueprint-state="hero" i] { color: inherit }',
-      '@scope ([data-blueprint-variant="hero"]) { .slider__c { color: inherit } }'
+      '@scope ([data-blueprint-variant~="hero"]) { .slider__c { color: inherit } }'
     ].join('\n'));
     assert.equal(output.writes.get('prototype/screens/slider-host.css'), [
       '[data-blueprint-primitive="slider"][data-blueprint-variant="hero"]:hover > [data-blueprint-state="hero"] { color: inherit }',
@@ -182,7 +182,7 @@ describe('Blueprint migrate', () => {
     const input = await migrationInput(fixtureRoots[2]);
     useV1Slider(input);
     input.files.set('prototype/primitives/slider.css', '.a[data-blueprint-state=hero] { color: inherit');
-    assert.equal(migrateProjectFiles(input).writes.get('prototype/primitives/slider.css'), '.a[data-blueprint-variant="hero"] { color: inherit');
+    assert.equal(migrateProjectFiles(input).writes.get('prototype/primitives/slider.css'), '.a[data-blueprint-variant~="hero"] { color: inherit');
   });
 
   it('starts each selector of a candidate copy of a shared sheet at the roots of each owner of that sheet', () => {

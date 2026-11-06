@@ -99,6 +99,7 @@ export interface FontValue {
 
 export interface CssAttributeSelector {
   name: string;
+  operator: '=' | '~=';
   value: string;
   quote: string;
   start: number;
@@ -145,7 +146,7 @@ const LENGTH_VALUE = /^-?(?:\d*\.)?\d+(?:px|rem|em)$/;
 const IMPORTANT = /!\s*important\s*$/i;
 const QUOTED = /^(["']).*\1$/s;
 const COMMENT_OR_STRING = /\/\*[\s\S]*?\*\/|("(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*')/g;
-const ATTRIBUTE_SELECTOR_OR_SKIPPED_TEXT = /\/\*[\s\S]*?\*\/|"(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*'|\[\s*([-\w]+)\s*=\s*(['"]?)([^'"\]\s]+)\2\s*\]/g;
+const ATTRIBUTE_SELECTOR_OR_SKIPPED_TEXT = /\/\*[\s\S]*?\*\/|"(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*'|\[\s*([-\w]+)\s*(~?=)\s*(['"]?)([^'"\]\s]+)\3\s*\]/g;
 const COMPOUND_BOUNDARY = /[\s,>+~{};]/;
 const RAW_NEWLINE = /(?<!\\)(?:\\\\)*[\n\r\f]/;
 const URL_TOKEN_THAT_POSTCSS_SPLITS = /url\([ \t\n\r\f]*(?![ \t\n\r\f"'])(?:[^)\\]|\\[\s\S])*?(?:\/\*|["'])/i;
@@ -1009,7 +1010,7 @@ export function renameBoundaryAttributeValue(
   const edits: CssEdit[] = [];
   for (const { selector, boundary: owner } of selectorsWithBoundary(css, rename.attribute, rename.from)) {
     const belongs = owner ? owner.name === boundary.name && owner.value === boundary.value : ownsFile;
-    if (belongs) edits.push({ start: selector.start, end: selector.end, text: `[${rename.attribute}=${selector.quote || '"'}${rename.to}${selector.quote || '"'}]` });
+    if (belongs) edits.push({ start: selector.start, end: selector.end, text: `[${rename.attribute}${selector.operator}${selector.quote || '"'}${rename.to}${selector.quote || '"'}]` });
   }
   return applyCssEdits(css, edits);
 }
@@ -1021,7 +1022,7 @@ function listAttributeSelectors(css: string): CssAttributeSelector[] {
   for (const [start, end] of sheet.selectorRanges) {
     for (const match of css.slice(start, end).matchAll(ATTRIBUTE_SELECTOR_OR_SKIPPED_TEXT)) {
       if (match[1]) {
-        selectors.push({ name: match[1], quote: match[2], value: match[3], start: start + match.index, end: start + match.index + match[0].length });
+        selectors.push({ name: match[1], operator: match[2] as CssAttributeSelector['operator'], quote: match[3], value: match[4], start: start + match.index, end: start + match.index + match[0].length });
       }
     }
   }

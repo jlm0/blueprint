@@ -63,6 +63,7 @@ Primitives and components share one shape, and every field is required. The side
 - An id has at most 36 characters and says what it holds. It holds no placeholder word, no version word, and no final number. The sidecar's `AGENTS.md` lists each naming rule.
 - A variant is a design choice the placement keeps. A size is a step on a scale. A state is a condition the instance moves through at runtime. Size words such as `sm`, `lg`, and `compact` are sizes only, and one value never combines two axes.
 - The compiler stamps `data-blueprint-variant`, `data-blueprint-size`, and `data-blueprint-state` on each placed root. Never set them on a source root.
+- A placement can set more than one declared variant, separated by one space, as `variant="header inset"`. Select a variant with `[data-blueprint-variant~="<id>"]`, never with `=`.
 - Each slot lists what it `accepts`: `text`, `graphic`, `brand-mark`, `primitive:<id>`, or `component:<id>`.
 - `uses` lists each reusable the source renders, once, with a reason. A component's `platforms` fit inside the platforms of everything it uses.
 - `tokenRoles`, `accessibility`, `notes`, `implementationHints`, and targets are for agents. The canvas page shows only the header, platforms, built from, variants, sizes, states, and slots.

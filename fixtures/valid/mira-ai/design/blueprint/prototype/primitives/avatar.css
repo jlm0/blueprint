@@ -69,7 +69,7 @@
   height: var(--app-size-icon-lg);
 }
 
-[data-blueprint-primitive="avatar"][data-blueprint-variant="tile"] {
+[data-blueprint-primitive="avatar"][data-blueprint-variant~="tile"] {
   border-radius: var(--app-radius-md);
   font-size: var(--app-text-11);
 }

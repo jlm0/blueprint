@@ -931,6 +931,37 @@ function checkForwardedClasses(context: StyleContext): StyleRuleIssue[] {
   return issues;
 }
 
+function exactVariantValues(compounds: readonly CssCompound[]): string[] {
+  return compounds.flatMap(compound => [
+    ...compound.attributes.flatMap(attribute => (attribute.name === 'data-blueprint-variant' && attribute.operator === '=' && attribute.value !== undefined ? [attribute.value] : [])),
+    ...[...compound.alternatives, ...compound.conditions.map(condition => condition.selectors)].flatMap(branches => branches.flatMap(branch => exactVariantValues(branch.compounds)))
+  ]);
+}
+
+/** A placement can list several variants, so only the word form selects a variant of each placement that lists it. */
+function checkVariantSelectors(context: StyleContext): StyleRuleIssue[] {
+  const issues: StyleRuleIssue[] = [];
+  forEachRule(context, (rule, styleRef, owners) => {
+    forEachSelector(rule, selector => {
+      const values = [...new Set(exactVariantValues((selector.nested ? readSelector(selector.text) : selector).compounds))];
+      for (const value of values) {
+        const ids = value.split(/\s+/).filter(Boolean);
+        const words = ids.map(id => `[data-blueprint-variant~="${id}"]`).join('');
+        issues.push({
+          rule: 'variant-selector',
+          boundary: owners[0].label,
+          location: styleRef,
+          message: ids.length === 1
+            ? `${quoted(selector)} selects a variant with [data-blueprint-variant="${value}"], which matches only a placement with that one variant. Fix: write ${words} in ${styleRef}, or run the migrate tool, which rewrites each one.`
+            : `${quoted(selector)} selects a variant with [data-blueprint-variant="${value}"], which matches only a placement that lists these variants in this order. Fix: write ${words} in ${styleRef}.`
+        });
+      }
+      return values.length > 0;
+    });
+  });
+  return issues;
+}
+
 function checkImportant(context: StyleContext): StyleRuleIssue[] {
   const issues: StyleRuleIssue[] = [];
   forEachStylesheet(context, (styleRef, css, owners) => {
@@ -1046,6 +1077,7 @@ const STYLE_CHECKS: readonly StyleCheck[] = [
   checkClassAttributes,
   checkForwardedClasses,
   checkDescendantSubjects,
+  checkVariantSelectors,
   checkImportant,
   checkParallelPalettes,
   checkTokenPrefixes,

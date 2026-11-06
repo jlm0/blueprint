@@ -14,10 +14,10 @@
   height: 100%;
 }
 
-[data-blueprint-primitive="icon"][data-blueprint-variant="muted"] {
+[data-blueprint-primitive="icon"][data-blueprint-variant~="muted"] {
   color: var(--app-color-muted);
 }
 
-[data-blueprint-primitive="icon"][data-blueprint-variant="accent"] {
+[data-blueprint-primitive="icon"][data-blueprint-variant~="accent"] {
   color: var(--app-color-accent);
 }

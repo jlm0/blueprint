@@ -99,7 +99,7 @@
 }
 
 [data-blueprint-component="squad-member"][data-blueprint-size="compact"],
-[data-blueprint-component="squad-member"][data-blueprint-variant="chip"] {
+[data-blueprint-component="squad-member"][data-blueprint-variant~="chip"] {
   padding: 6px 14px 6px 6px;
 }
 
@@ -112,7 +112,7 @@
   font-size: var(--app-text-10);
 }
 
-[data-blueprint-component="squad-member"][data-blueprint-variant="chip"] {
+[data-blueprint-component="squad-member"][data-blueprint-variant~="chip"] {
   grid-template-columns: auto auto;
   gap: 10px;
   border: 1px solid var(--app-color-border);
@@ -120,10 +120,10 @@
   background: var(--app-color-surface);
 }
 
-[data-blueprint-component="squad-member"][data-blueprint-variant="chip"] .squad-member__name {
+[data-blueprint-component="squad-member"][data-blueprint-variant~="chip"] .squad-member__name {
   font-size: var(--app-text-12);
 }
 
-[data-blueprint-component="squad-member"][data-blueprint-variant="chip"] .squad-member__status {
+[data-blueprint-component="squad-member"][data-blueprint-variant~="chip"] .squad-member__status {
   font-size: var(--app-text-11);
 }

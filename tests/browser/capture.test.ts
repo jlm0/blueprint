@@ -110,7 +110,7 @@ describe('capture crop', () => {
   it('asks for a box inside a display: contents root that shows nothing', async () => {
     await withProjectCopy(async project => {
       const css = path.join(project, 'prototype/primitives/icon.css');
-      await writeFile(css, `${await readFile(css, 'utf8')}\n[data-blueprint-primitive="icon"][data-blueprint-variant="inherit"] svg { display: none; }\n`);
+      await writeFile(css, `${await readFile(css, 'utf8')}\n[data-blueprint-primitive="icon"][data-blueprint-variant~="inherit"] svg { display: none; }\n`);
       await assert.rejects(
         captureBlueprint({ project, boundary: 'primitive:icon', variant: 'inherit', out: path.join(project, '..', 'icon.png') }, AbortSignal.timeout(CAPTURE_LIMIT_MS)),
         (error: Error) => {

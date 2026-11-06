@@ -88,6 +88,6 @@
   gap: 10px;
 }
 
-[data-blueprint-component="amount-field"][data-blueprint-variant="unlabeled"] .amount-field__label {
+[data-blueprint-component="amount-field"][data-blueprint-variant~="unlabeled"] .amount-field__label {
   display: none;
 }

@@ -239,11 +239,31 @@ describe('migrate renames the only value of an axis', () => {
     assert.deepEqual(declared.states, { default: 'default', values: [{ id: 'default', name: 'Default', description: 'The only one.' }] });
     assert.equal(declared.variants.default, 'default');
     assert.deepEqual(declared.unsupported, [{ axis: 'variant', value: 'default', state: 'default', reason: 'Not drawn.' }]);
-    assert.equal(text('prototype/components/tier.css'), '[data-blueprint-component="tier"][data-blueprint-state="default"] { color: inherit }\n.tier__a[data-blueprint-variant=\'default\'] { color: inherit }');
+    assert.equal(text('prototype/components/tier.css'), '[data-blueprint-component="tier"][data-blueprint-state="default"] { color: inherit }\n.tier__a[data-blueprint-variant~=\'default\'] { color: inherit }');
     assert.equal(text('prototype/screens/home.html'), '<main data-blueprint-screen="home"><blueprint-use kind="component" ref="tier" state="default" variant="default"></blueprint-use><blueprint-use kind="component" ref="other" state="normal"></blueprint-use></main>');
     assert.equal(text('prototype/screens/home.css'), '[data-blueprint-screen="home"] [data-blueprint-component="tier"][data-blueprint-state="default"] { color: inherit }\n[data-blueprint-screen="home"][data-blueprint-state="normal"] { color: inherit }');
     assert.deepEqual(JSON.parse(text('history/home-v1.json')).entry.screen.sections[0].uses[0].binding, { state: 'default', variant: 'default', size: 'lg' });
     assert.ok(output.changes.some(line => line.startsWith('Renamed the only value of 2 axes to "default", and rewrote 2 placements: component tier variant main, component tier state normal')), output.changes.join('\n'));
+  });
+
+  it('renames a variant that a selector reads by word, and keeps the word form', async () => {
+    const { text } = await run(reusableProject(reusable('tier', { variants: AXIS('main') }), {
+      'prototype/components/tier.html': '<div data-blueprint-component="tier"></div>',
+      'prototype/components/tier.css': '[data-blueprint-component="tier"][data-blueprint-variant~="main"] { color: inherit }',
+      'prototype/screens/home.css': '[data-blueprint-screen="home"] [data-blueprint-component="tier"][data-blueprint-variant~="main"] { margin: 0 }'
+    }));
+    assert.equal(JSON.parse(text('components.json')).components[0].variants.default, 'default');
+    assert.equal(text('prototype/components/tier.css'), '[data-blueprint-component="tier"][data-blueprint-variant~="default"] { color: inherit }');
+    assert.equal(text('prototype/screens/home.css'), '[data-blueprint-screen="home"] [data-blueprint-component="tier"][data-blueprint-variant~="default"] { margin: 0 }');
+  });
+
+  it('leaves the value when a loose selector in another sheet reads it by word', async () => {
+    const { text } = await run(reusableProject(reusable('tier', { variants: AXIS('main') }), {
+      'prototype/components/tier.html': '<div data-blueprint-component="tier"></div>',
+      'prototype/components/tier.css': '[data-blueprint-component="tier"] { color: inherit }',
+      'prototype/screens/home.css': '.home__tile[data-blueprint-variant~="main"] { color: inherit }'
+    }));
+    assert.equal(JSON.parse(text('components.json')).components[0].variants.default, 'main');
   });
 
   it('leaves the value when a loose selector in another sheet can mean this reusable', async () => {

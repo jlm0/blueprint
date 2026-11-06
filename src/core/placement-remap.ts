@@ -32,6 +32,23 @@ export function rewritePlacements(
     let changed = false;
     for (const attribute of attributes) {
       const name = attribute.name.toLowerCase();
+      const ids = attribute.value.split(/\s+/).filter(Boolean);
+      if (name === 'variant' && ids.length > 1) {
+        const stays = (id: string): boolean => {
+          const target = remap.variant.get(id);
+          return target === undefined || target === 'variant';
+        };
+        const kept = ids.filter(stays);
+        const moved = ids.filter(id => !stays(id)).map(id => ({ id, target: remap.variant.get(id) }));
+        if (moved.length === 0) {
+          next.push(attribute);
+          continue;
+        }
+        changed = true;
+        if (kept.length > 0) next.push({ ...attribute, value: kept.join(' ') });
+        for (const { id, target } of moved) if (target) next.push({ ...attribute, name: target, value: id });
+        continue;
+      }
       const target = name === 'state' ? remap.state.get(attribute.value) : name === 'variant' ? remap.variant.get(attribute.value) : undefined;
       if (target === undefined || target === name) {
         next.push(attribute);

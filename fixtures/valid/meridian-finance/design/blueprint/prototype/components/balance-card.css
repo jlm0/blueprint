@@ -58,8 +58,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-[data-blueprint-component="balance-card"]:not([data-blueprint-variant="reversed"]) .balance-card__change--reversed,
-[data-blueprint-component="balance-card"][data-blueprint-variant="reversed"] .balance-card__change--tint {
+[data-blueprint-component="balance-card"]:not([data-blueprint-variant~="reversed"]) .balance-card__change--reversed,
+[data-blueprint-component="balance-card"][data-blueprint-variant~="reversed"] .balance-card__change--tint {
   display: none;
 }
 
@@ -67,7 +67,7 @@
   font-style: normal;
 }
 
-[data-blueprint-component="balance-card"][data-blueprint-variant="reversed"] {
+[data-blueprint-component="balance-card"][data-blueprint-variant~="reversed"] {
   background: var(--app-color-foreground);
 }
 
@@ -110,21 +110,21 @@
   line-height: 1;
 }
 
-[data-blueprint-component="balance-card"][data-blueprint-variant="reversed"] .balance-card__label,
-[data-blueprint-component="balance-card"][data-blueprint-variant="reversed"] .balance-card__delta,
-[data-blueprint-component="balance-card"][data-blueprint-variant="reversed"] .balance-card__currency,
-[data-blueprint-component="balance-card"][data-blueprint-variant="reversed"] .balance-card__cents {
+[data-blueprint-component="balance-card"][data-blueprint-variant~="reversed"] .balance-card__label,
+[data-blueprint-component="balance-card"][data-blueprint-variant~="reversed"] .balance-card__delta,
+[data-blueprint-component="balance-card"][data-blueprint-variant~="reversed"] .balance-card__currency,
+[data-blueprint-component="balance-card"][data-blueprint-variant~="reversed"] .balance-card__cents {
   color: color-mix(in srgb, var(--app-color-on-primary) 62%, transparent);
 }
 
-[data-blueprint-component="balance-card"][data-blueprint-variant="reversed"] .balance-card__amount {
+[data-blueprint-component="balance-card"][data-blueprint-variant~="reversed"] .balance-card__amount {
   color: var(--app-color-on-primary);
 }
 
-[data-blueprint-component="balance-card"][data-blueprint-variant="figure-38"] .balance-card__amount {
+[data-blueprint-component="balance-card"][data-blueprint-variant~="figure-38"] .balance-card__amount {
   font-size: var(--app-text-38);
 }
 
-[data-blueprint-component="balance-card"][data-blueprint-variant="unlabeled"] .balance-card__label {
+[data-blueprint-component="balance-card"][data-blueprint-variant~="unlabeled"] .balance-card__label {
   display: none;
 }

@@ -47,7 +47,7 @@ describe('style cascade of a compiled document', () => {
   it('gives each tie to the placer, in a specimen and in a screen', async () => {
     await withProjectCopy(async project => {
       await appendCss(project, 'prototype/primitives/badge.css', '[data-blueprint-primitive="badge"] { margin-inline-start: 1px; }');
-      await appendCss(project, 'prototype/primitives/icon.css', '[data-blueprint-primitive="icon"][data-blueprint-variant="inherit"] { margin-inline-start: 1px; }');
+      await appendCss(project, 'prototype/primitives/icon.css', '[data-blueprint-primitive="icon"][data-blueprint-variant~="inherit"] { margin-inline-start: 1px; }');
       await appendCss(project, 'prototype/components/pass-track.css', '.pass-track__badge, .pass-track__rail [data-blueprint-primitive="icon"] { margin-inline-start: 7px; }');
       assert.deepEqual(
         { badge: await readSpecimenAndScreen(project, PASS_TRACK_BADGE), icon: await readSpecimenAndScreen(project, PASS_TRACK_ICON) },
@@ -58,7 +58,7 @@ describe('style cascade of a compiled document', () => {
 
   it('keeps the more specific rule of a placed reusable over its placer', async () => {
     await withProjectCopy(async project => {
-      await appendCss(project, 'prototype/primitives/badge.css', '[data-blueprint-primitive="badge"][data-blueprint-variant="accent"] { margin-inline-start: 1px; }');
+      await appendCss(project, 'prototype/primitives/badge.css', '[data-blueprint-primitive="badge"][data-blueprint-variant~="accent"] { margin-inline-start: 1px; }');
       await appendCss(project, 'prototype/components/pass-track.css', '.pass-track__badge { margin-inline-start: 7px; }');
       assert.deepEqual(await readSpecimenAndScreen(project, PASS_TRACK_BADGE), { specimen: '1px', screen: '1px' });
     });

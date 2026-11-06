@@ -51,7 +51,9 @@ export const CONTRACT_RULES = [
   'reusable-root-id',
   'id-kebab-case',
   'single-value-axis',
-  'axis-forwarding'
+  'axis-forwarding',
+  'variant-list',
+  'variant-selector'
 ] as const;
 
 export type ContractRule = typeof CONTRACT_RULES[number];

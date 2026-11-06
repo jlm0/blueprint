@@ -3,7 +3,7 @@ import { BASE_PRIMITIVE_CONTRACT, basePrimitive, type BasePrimitiveText } from '
 import { countPhrase } from './count-phrase';
 import { renameSingleAxisValues } from './migrate-axes';
 import { normalizeScreenShapes, normalizeTokenShapes, reportNames, sentenceCaseName } from './migrate-shapes';
-import { normalizeBrandFonts, normalizeSelectorRoots } from './migrate-style';
+import { normalizeBrandFonts, normalizeSelectorRoots, normalizeVariantSelectors } from './migrate-style';
 import { normalizeLiteralValues } from './migrate-values';
 import { rewriteAxisSelectors, rewritePlacements, rewriteScreenRecordBindings, type PlacementRemap } from './placement-remap';
 import { asArray, asObject, parseJsonFile, serializeJson, unique, type RawObject } from './raw-json';
@@ -27,6 +27,7 @@ export function normalizeCurrentFiles(input: NormalizeInput, writes: Map<string,
   normalizeTokenShapes(input.files, writes, changes);
   normalizeBrandFonts(input.files, writes, changes);
   normalizeSelectorRoots(input.files, writes, changes);
+  normalizeVariantSelectors(input.files, writes, changes);
   normalizeLiteralValues(input.files, writes, changes);
 }
 

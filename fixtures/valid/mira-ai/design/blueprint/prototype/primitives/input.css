@@ -70,33 +70,33 @@
   vertical-align: text-bottom;
 }
 
-[data-blueprint-primitive="input"]:is([data-blueprint-variant="filled"], [data-blueprint-variant="filled-hidden-label"]) .input__control {
+[data-blueprint-primitive="input"]:is([data-blueprint-variant~="filled"], [data-blueprint-variant~="filled-hidden-label"]) .input__control {
   border-color: transparent;
   background: var(--app-color-surface-muted);
 }
 
-[data-blueprint-primitive="input"][data-blueprint-variant="ghost"] .input__control {
+[data-blueprint-primitive="input"][data-blueprint-variant~="ghost"] .input__control {
   border-color: transparent;
   background: transparent;
 }
 
-[data-blueprint-primitive="input"][data-blueprint-variant="outline"] .input__control {
+[data-blueprint-primitive="input"][data-blueprint-variant~="outline"] .input__control {
   background: transparent;
 }
 
-[data-blueprint-primitive="input"][data-blueprint-variant="underline"] .input__control {
+[data-blueprint-primitive="input"][data-blueprint-variant~="underline"] .input__control {
   border-color: transparent;
   border-bottom-color: var(--app-color-border-strong);
   border-radius: 0;
   background: transparent;
 }
 
-[data-blueprint-primitive="input"][data-blueprint-variant="underline"] .input__field {
+[data-blueprint-primitive="input"][data-blueprint-variant~="underline"] .input__field {
   padding: 0;
 }
 
-[data-blueprint-primitive="input"][data-blueprint-variant="underline"] .input__placeholder,
-[data-blueprint-primitive="input"][data-blueprint-variant="underline"] .input__value {
+[data-blueprint-primitive="input"][data-blueprint-variant~="underline"] .input__placeholder,
+[data-blueprint-primitive="input"][data-blueprint-variant~="underline"] .input__value {
   right: 0;
   left: 0;
 }
@@ -119,8 +119,8 @@
   box-shadow: 0 0 0 1px var(--app-color-focus-ring);
 }
 
-[data-blueprint-primitive="input"][data-blueprint-variant="underline"][data-blueprint-state="focused"] .input__control,
-[data-blueprint-primitive="input"][data-blueprint-variant="underline"] .input__control:focus-within {
+[data-blueprint-primitive="input"][data-blueprint-variant~="underline"][data-blueprint-state="focused"] .input__control,
+[data-blueprint-primitive="input"][data-blueprint-variant~="underline"] .input__control:focus-within {
   border-color: transparent;
   border-bottom-color: var(--app-color-focus-ring);
   box-shadow: 0 1px 0 0 var(--app-color-focus-ring);
@@ -137,7 +137,7 @@
   box-shadow: 0 0 0 1px var(--app-color-destructive);
 }
 
-[data-blueprint-primitive="input"][data-blueprint-variant="underline"][data-blueprint-state="invalid"] .input__control {
+[data-blueprint-primitive="input"][data-blueprint-variant~="underline"][data-blueprint-state="invalid"] .input__control {
   border-color: transparent;
   border-bottom-color: var(--app-color-destructive);
   box-shadow: 0 1px 0 0 var(--app-color-destructive);
@@ -175,7 +175,7 @@
   }
 }
 
-[data-blueprint-primitive="input"][data-blueprint-variant="filled-hidden-label"] .input__label {
+[data-blueprint-primitive="input"][data-blueprint-variant~="filled-hidden-label"] .input__label {
   position: absolute;
   width: 1px;
   height: 1px;

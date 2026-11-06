@@ -577,6 +577,19 @@ const RULE_CASES: readonly RuleCase[] = [
     mustFail: project => project.clusterPlaces(' size="@size"', { sizes: ['md', 'xl', 'xxl'] }),
     error: 'component.action-cluster prototype/components/action-cluster.html:1 forwards its size to primitive "button" with size="@size", and primitive "button" does not declare the sizes "xl", "xxl". Fix: add "xl", "xxl" to sizes.values of primitive "button", or remove them from sizes.values of component "action-cluster".',
     control: project => project.clusterPlaces(' size="@size"', { sizes: ['md', 'lg'] })
+  },
+  {
+    rule: 'variant-list',
+    stopsCanvas: true,
+    mustFail: project => project.clusterPlaces(' variant="secondary secondary"', {}),
+    error: 'Prototype source graph starter-app/component/action-cluster state "default" cannot compile: primitive "button" receives variant="secondary secondary", which lists "secondary" twice. Fix: write each variant once in this list, as variant="secondary".',
+    control: project => project.clusterPlaces(' variant="secondary outline"', {})
+  },
+  {
+    rule: 'variant-selector',
+    mustFail: project => project.css(`${CLUSTER_ROOT}[data-blueprint-variant="default"] { gap: inherit; }`, CLUSTER_CSS),
+    error: `component.action-cluster ${CLUSTER_CSS} selector "${CLUSTER_ROOT}[data-blueprint-variant="default"]" selects a variant with [data-blueprint-variant="default"], which matches only a placement with that one variant. Fix: write [data-blueprint-variant~="default"] in ${CLUSTER_CSS}, or run the migrate tool, which rewrites each one.`,
+    control: project => project.css(`${CLUSTER_ROOT}[data-blueprint-variant~="default"] { gap: inherit; }`, CLUSTER_CSS)
   }
 ];
 
@@ -701,7 +714,7 @@ const EXTRA_CASES: readonly ExtraCase[] = [
     await project.useIconInHome(GLYPH, ' class="home__glyph"');
     await project.css(`${ROOT} > :not(:not(.home__glyph)) { color: var(--app-color-foreground); }`);
   }, error: 'reaches the root that <blueprint-use class="home__glyph"> places, and sets color' },
-  { name: 'a root of another boundary and its state, variant, and size inside :has() and :not() stay legal', edit: project => project.css(`${ROOT} .home__x:has([data-blueprint-primitive="button"][data-blueprint-state="hover"]) .home__y, ${ROOT}:not(:has([data-blueprint-primitive="button"][data-blueprint-variant="primary"][data-blueprint-size="sm"])) .home__z, ${ROOT} .home__x:not(.home__y, [data-blueprint-primitive="button"]) { display: none; }`) },
+  { name: 'a root of another boundary and its state, variant, and size inside :has() and :not() stay legal', edit: project => project.css(`${ROOT} .home__x:has([data-blueprint-primitive="button"][data-blueprint-state="hover"]) .home__y, ${ROOT}:not(:has([data-blueprint-primitive="button"][data-blueprint-variant~="primary"][data-blueprint-size="sm"])) .home__z, ${ROOT} .home__x:not(.home__y, [data-blueprint-primitive="button"]) { display: none; }`) },
   { name: 'a class that only the source of another boundary holds fails reach-foreign-part', edit: async project => {
     await project.replace(CARD_HTML, 'class="card__title"', 'class="card__title tile-title"');
     await project.css(`${ROOT} .tile-title { margin: 0; }`);
@@ -878,7 +891,15 @@ const EXTRA_CASES: readonly ExtraCase[] = [
   { name: 'a <source srcset> fails', edit: project => project.home('<picture><source srcset="x.png"><img src="" alt=""></picture>'), error: 'has srcset="x.png" on <source>' },
   { name: 'a forwarded state names the one state that the placed reusable does not declare', edit: project => project.clusterPlaces(' state="@state"', { states: ['normal', 'busy'] }), error: 'forwards its state to primitive "button" with state="@state", and primitive "button" does not declare the state "busy". Fix: add "busy" to states.values of primitive "button", or remove it from states.values of component "action-cluster".' },
   { name: 'a forwarded size and state stay legal when the placed reusable declares each value', edit: project => project.clusterPlaces(' size="@size" state="@state"', { sizes: ['sm', 'lg'], states: ['normal', 'hover'] }) },
-  { name: 'a forwarded axis in a screen fails', edit: project => project.useIconInHome(GLYPH, ' state="@state"'), error: 'screen "home" places primitive "icon" with state="@state", and only a primitive or a component can forward its state. Fix: set state on this <blueprint-use> in prototype/screens/home.html to a state that primitive "icon" declares: "default".' }
+  { name: 'a forwarded axis in a screen fails', edit: project => project.useIconInHome(GLYPH, ' state="@state"'), error: 'screen "home" places primitive "icon" with state="@state", and only a primitive or a component can forward its state. Fix: set state on this <blueprint-use> in prototype/screens/home.html to a state that primitive "icon" declares: "default".' },
+  { name: 'an undeclared variant in a list fails', edit: project => project.clusterPlaces(' variant="secondary glass"', {}), error: 'primitive "button" does not declare the variant "glass" of variant="secondary glass"' },
+  { name: 'an exact variant selector fails in a screen sheet', edit: async project => {
+    await project.useIconInHome(GLYPH, ' variant="muted"');
+    await project.css(`${ROOT} [data-blueprint-primitive="icon"][data-blueprint-variant='muted'] { margin: 0; }`);
+  }, error: `selects a variant with [data-blueprint-variant="muted"], which matches only a placement with that one variant. Fix: write [data-blueprint-variant~="muted"] in ${HOME_CSS}` },
+  { name: 'an exact variant selector fails inside :is() and :not()', edit: project => project.css(`${CLUSTER_ROOT}:not(:is([data-blueprint-variant=default])) { gap: inherit; }`, CLUSTER_CSS), error: 'selects a variant with [data-blueprint-variant="default"]' },
+  { name: 'an exact selector of two variants names one ~= selector for each', edit: project => project.css(`${CLUSTER_ROOT}[data-blueprint-variant="default quiet"] { gap: inherit; }`, CLUSTER_CSS), error: `Fix: write [data-blueprint-variant~="default"][data-blueprint-variant~="quiet"] in ${CLUSTER_CSS}` },
+  { name: 'a variant selector by word, by prefix, or by presence stays legal', edit: project => project.css(`${CLUSTER_ROOT}[data-blueprint-variant~="default"], ${CLUSTER_ROOT}[data-blueprint-variant^="def"], ${CLUSTER_ROOT}[data-blueprint-variant] { gap: inherit; }`, CLUSTER_CSS) }
 ];
 
 describe('contract rule forms', () => {
@@ -1097,6 +1118,45 @@ describe('migrate normalizers for the rules', () => {
     assert.ok(css.includes(`:where(${roots}) .panel { margin: 0; }`), css);
     assert.ok(css.includes(`:where(${roots}, ${ROOT} *, ${webRoot} *).shell { margin: 0; }`), css);
     assert.equal(secondRunIsUpToDate, true);
+  });
+
+  it('selects each variant by word, and leaves a value of two variants for the agent', async () => {
+    const { output, secondRunIsUpToDate } = await migrateAfter(async project => {
+      await project.css(`${CLUSTER_ROOT}[data-blueprint-variant="default"] { gap: inherit; }\n${CLUSTER_ROOT}:is([data-blueprint-variant='default']) > * { margin: 0; }\n${CLUSTER_ROOT}[data-blueprint-variant="default quiet"] { gap: inherit; }`, CLUSTER_CSS);
+      await project.css(`${ROOT} [data-blueprint-primitive="icon"][data-blueprint-variant=muted] { margin: 0; }`);
+    });
+    const cluster = output.writes.get(CLUSTER_CSS) as string;
+    assert.ok(cluster.includes(`${CLUSTER_ROOT}[data-blueprint-variant~="default"] { gap: inherit; }`), cluster);
+    assert.ok(cluster.includes(`${CLUSTER_ROOT}:is([data-blueprint-variant~='default']) > * { margin: 0; }`), cluster);
+    assert.ok(cluster.includes(`${CLUSTER_ROOT}[data-blueprint-variant="default quiet"] { gap: inherit; }`), cluster);
+    assert.ok((output.writes.get(HOME_CSS) as string).includes(`${ROOT} [data-blueprint-primitive="icon"][data-blueprint-variant~=muted] { margin: 0; }`));
+    assert.ok(output.changes.includes('Rewrote 3 variant selectors to the [data-blueprint-variant~="<id>"] form, in 2 stylesheets. A placement with one variant looks the same.'), output.changes.join('\n'));
+    assert.equal(secondRunIsUpToDate, true);
+  });
+
+  it('selects each variant by word in an active candidate, and leaves a frozen baseline', async () => {
+    await withProjectCopy(async copy => {
+      const project = new Project(copy);
+      const baseline = 'prototype/screens/transactions.exploration-ledger-density-baseline.css';
+      const rule = `${TRANSACTIONS_ROOT} [data-blueprint-primitive="icon"][data-blueprint-variant="muted"] { margin: 0 }`;
+      await project.css(rule, LEDGER_CANDIDATE_CSS);
+      await project.css(rule, baseline);
+      const output = migrateProjectFiles({ files: await readProjectFiles(copy), starterFiles: await readProjectFiles(STARTER) });
+      assert.ok((output.writes.get(LEDGER_CANDIDATE_CSS) ?? '').includes('[data-blueprint-variant~="muted"]'));
+      assert.equal(output.writes.get(baseline), undefined);
+    }, MERIDIAN);
+  });
+
+  it('moves a size out of a variant list, and its word selector to the size', async () => {
+    const { output } = await migrateAfter(async project => {
+      await project.json('components.json', value => {
+        value.components[0].variants = { default: 'default', values: [{ id: 'default', name: 'Default', description: 'At rest.' }, { id: 'sm', name: 'Small', description: 'Tighter.' }] };
+      });
+      await project.home('<blueprint-use kind="component" ref="action-cluster" variant="default sm"></blueprint-use>');
+      await project.css(`${CLUSTER_ROOT}[data-blueprint-variant~="sm"] { gap: inherit; }`, CLUSTER_CSS);
+    });
+    assert.ok((output.writes.get(HOME_HTML) as string).includes('<blueprint-use kind="component" ref="action-cluster" variant="default" size="sm"></blueprint-use>'), output.writes.get(HOME_HTML));
+    assert.ok((output.writes.get(CLUSTER_CSS) as string).includes(`${CLUSTER_ROOT}[data-blueprint-size="sm"] { gap: inherit; }`), output.writes.get(CLUSTER_CSS));
   });
 
   it('leaves a selector of a reusable when another source uses its class', async () => {

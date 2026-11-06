@@ -82,18 +82,18 @@
   flex: none;
 }
 
-[data-blueprint-primitive="card"][data-blueprint-variant="flat"] {
+[data-blueprint-primitive="card"][data-blueprint-variant~="flat"] {
   border-color: transparent;
 }
 
-[data-blueprint-primitive="card"][data-blueprint-variant="elevated"] {
+[data-blueprint-primitive="card"][data-blueprint-variant~="elevated"] {
   box-shadow: var(--app-shadow-md);
 }
 
-[data-blueprint-primitive="card"][data-blueprint-variant="status-accent"] {
+[data-blueprint-primitive="card"][data-blueprint-variant~="status-accent"] {
   border-left: 3px solid var(--app-color-accent);
 }
 
-[data-blueprint-primitive="card"][data-blueprint-variant="status-accent"] .card__eyebrow {
+[data-blueprint-primitive="card"][data-blueprint-variant~="status-accent"] .card__eyebrow {
   color: var(--app-color-accent);
 }

@@ -35,27 +35,27 @@
   color: var(--app-color-muted);
 }
 
-[data-blueprint-primitive="inline-alert"][data-blueprint-variant="success"] {
+[data-blueprint-primitive="inline-alert"][data-blueprint-variant~="success"] {
   border-left-color: var(--app-color-success);
 }
 
-[data-blueprint-primitive="inline-alert"][data-blueprint-variant="success"] .inline-alert__icon {
+[data-blueprint-primitive="inline-alert"][data-blueprint-variant~="success"] .inline-alert__icon {
   color: var(--app-color-success);
 }
 
-[data-blueprint-primitive="inline-alert"][data-blueprint-variant="warning"] {
+[data-blueprint-primitive="inline-alert"][data-blueprint-variant~="warning"] {
   border-left-color: var(--app-color-warning);
 }
 
-[data-blueprint-primitive="inline-alert"][data-blueprint-variant="warning"] .inline-alert__icon {
+[data-blueprint-primitive="inline-alert"][data-blueprint-variant~="warning"] .inline-alert__icon {
   color: var(--app-color-warning);
 }
 
-[data-blueprint-primitive="inline-alert"][data-blueprint-variant="destructive"] {
+[data-blueprint-primitive="inline-alert"][data-blueprint-variant~="destructive"] {
   border-left-color: var(--app-color-destructive);
 }
 
-[data-blueprint-primitive="inline-alert"][data-blueprint-variant="destructive"] .inline-alert__icon,
-[data-blueprint-primitive="inline-alert"][data-blueprint-variant="destructive"] .inline-alert__title {
+[data-blueprint-primitive="inline-alert"][data-blueprint-variant~="destructive"] .inline-alert__icon,
+[data-blueprint-primitive="inline-alert"][data-blueprint-variant~="destructive"] .inline-alert__title {
   color: var(--app-color-destructive);
 }

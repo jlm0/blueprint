@@ -7,10 +7,10 @@
   border-top: 1px solid var(--app-color-border);
 }
 
-[data-blueprint-primitive="separator"][data-blueprint-variant="subtle"] {
+[data-blueprint-primitive="separator"][data-blueprint-variant~="subtle"] {
   border-top-color: var(--app-color-surface-muted);
 }
 
-[data-blueprint-primitive="separator"][data-blueprint-variant="strong"] {
+[data-blueprint-primitive="separator"][data-blueprint-variant~="strong"] {
   border-top-color: var(--app-color-border-strong);
 }

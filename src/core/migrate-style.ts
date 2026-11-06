@@ -1,5 +1,5 @@
 import { countPhrase } from './count-phrase';
-import { insertIntoCss, listCssSelectorStarts, type CssCompound } from './css';
+import { insertIntoCss, listCssSelectorStarts, rewriteCssAttributeSelectors, type CssCompound } from './css';
 import { prototypeFileCopies } from './exploration';
 import { deriveBrandFonts } from './font-rules';
 import { attributeWithValue, elementCloseIndex, listMarkupTokens, listOpenTags, type OpenTag } from './markup';
@@ -220,5 +220,30 @@ export function normalizeSelectorRoots(files: ReadonlyMap<string, string>, write
   }
   if (selectors > 0) {
     changes.push(`Started ${countPhrase(selectors, 'selector')} at the boundary root with :where(), in ${countPhrase(sheets, 'stylesheet')}. The look does not change.`);
+  }
+}
+
+/** A placement can list several variants, so each sheet selects a variant by word. */
+export function normalizeVariantSelectors(files: ReadonlyMap<string, string>, writes: Map<string, string>, changes: string[]): void {
+  const current = new Map([...files, ...writes]);
+  const sheets = new Set([...listBoundaries(current), ...listActiveCandidates(current)].flatMap(boundary => boundary.styles));
+  let selectors = 0;
+  let rewritten = 0;
+  for (const style of [...sheets].sort()) {
+    const css = current.get(style);
+    if (css === undefined) continue;
+    let count = 0;
+    const next = rewriteCssAttributeSelectors(css, selector => {
+      if (selector.name !== 'data-blueprint-variant' || selector.operator !== '=') return undefined;
+      count += 1;
+      return `[data-blueprint-variant~=${selector.quote}${selector.value}${selector.quote}]`;
+    });
+    if (count === 0) continue;
+    writes.set(style, next);
+    selectors += count;
+    rewritten += 1;
+  }
+  if (selectors > 0) {
+    changes.push(`Rewrote ${countPhrase(selectors, 'variant selector')} to the [data-blueprint-variant~="<id>"] form, in ${countPhrase(rewritten, 'stylesheet')}. A placement with one variant looks the same.`);
   }
 }

@@ -111,6 +111,6 @@
   justify-self: end;
 }
 
-[data-blueprint-component="event-card"][data-blueprint-variant="roomy"] .event-card__cta-label {
+[data-blueprint-component="event-card"][data-blueprint-variant~="roomy"] .event-card__cta-label {
   padding: 0 var(--app-space-1);
 }

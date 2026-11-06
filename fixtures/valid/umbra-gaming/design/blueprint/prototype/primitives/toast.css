@@ -20,11 +20,11 @@
   background: var(--app-color-muted);
 }
 
-[data-blueprint-primitive="toast"][data-blueprint-variant="success"] .toast__dot {
+[data-blueprint-primitive="toast"][data-blueprint-variant~="success"] .toast__dot {
   background: var(--app-color-success);
 }
 
-[data-blueprint-primitive="toast"][data-blueprint-variant="destructive"] .toast__dot {
+[data-blueprint-primitive="toast"][data-blueprint-variant~="destructive"] .toast__dot {
   background: var(--app-color-destructive);
 }
 

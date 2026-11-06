@@ -22,28 +22,28 @@
     opacity var(--app-motion-state);
 }
 
-[data-blueprint-primitive="button"]:is([data-blueprint-variant="secondary"], [data-blueprint-variant="pill-secondary"]) {
+[data-blueprint-primitive="button"]:is([data-blueprint-variant~="secondary"], [data-blueprint-variant~="pill-secondary"]) {
   color: var(--app-color-on-secondary);
   background-color: var(--app-color-secondary);
 }
 
-[data-blueprint-primitive="button"]:is([data-blueprint-variant="outline"], [data-blueprint-variant="outline-split"]) {
+[data-blueprint-primitive="button"]:is([data-blueprint-variant~="outline"], [data-blueprint-variant~="outline-split"]) {
   border-color: var(--app-color-border-strong);
   color: var(--app-color-foreground);
   background-color: var(--app-color-surface);
 }
 
-[data-blueprint-primitive="button"]:is([data-blueprint-variant="ghost"], [data-blueprint-variant="quiet"], [data-blueprint-variant="ring"]) {
+[data-blueprint-primitive="button"]:is([data-blueprint-variant~="ghost"], [data-blueprint-variant~="quiet"], [data-blueprint-variant~="ring"]) {
   color: var(--app-color-foreground);
   background-color: transparent;
 }
 
-[data-blueprint-primitive="button"][data-blueprint-variant="destructive"] {
+[data-blueprint-primitive="button"][data-blueprint-variant~="destructive"] {
   color: var(--app-color-on-destructive);
   background-color: var(--app-color-destructive);
 }
 
-[data-blueprint-primitive="button"][data-blueprint-variant="link"] {
+[data-blueprint-primitive="button"][data-blueprint-variant~="link"] {
   min-height: 0;
   padding: 0;
   color: var(--app-color-accent);
@@ -52,7 +52,7 @@
   text-underline-offset: 4px;
 }
 
-[data-blueprint-primitive="button"][data-blueprint-variant="link"] .button__spinner {
+[data-blueprint-primitive="button"][data-blueprint-variant~="link"] .button__spinner {
   width: 1em;
   height: 1em;
 }
@@ -119,19 +119,19 @@
   opacity: 0;
 }
 
-[data-blueprint-primitive="button"][data-blueprint-state="hover"]:not([data-blueprint-variant="link"]),
-[data-blueprint-primitive="button"]:not([data-blueprint-state="disabled"]):not([data-blueprint-state="loading"]):not([data-blueprint-variant="link"]):hover {
+[data-blueprint-primitive="button"][data-blueprint-state="hover"]:not([data-blueprint-variant~="link"]),
+[data-blueprint-primitive="button"]:not([data-blueprint-state="disabled"]):not([data-blueprint-state="loading"]):not([data-blueprint-variant~="link"]):hover {
   background-image: linear-gradient(var(--app-color-hover), var(--app-color-hover));
 }
 
-[data-blueprint-primitive="button"][data-blueprint-state="pressed"]:not([data-blueprint-variant="link"]),
-[data-blueprint-primitive="button"]:not([data-blueprint-state="disabled"]):not([data-blueprint-state="loading"]):not([data-blueprint-variant="link"]):active {
+[data-blueprint-primitive="button"][data-blueprint-state="pressed"]:not([data-blueprint-variant~="link"]),
+[data-blueprint-primitive="button"]:not([data-blueprint-state="disabled"]):not([data-blueprint-state="loading"]):not([data-blueprint-variant~="link"]):active {
   background-image: linear-gradient(var(--app-color-pressed), var(--app-color-pressed));
 }
 
-[data-blueprint-primitive="button"][data-blueprint-variant="link"][data-blueprint-state="hover"],
-[data-blueprint-primitive="button"][data-blueprint-variant="link"][data-blueprint-state="pressed"],
-[data-blueprint-primitive="button"][data-blueprint-variant="link"]:not([data-blueprint-state="disabled"]):hover {
+[data-blueprint-primitive="button"][data-blueprint-variant~="link"][data-blueprint-state="hover"],
+[data-blueprint-primitive="button"][data-blueprint-variant~="link"][data-blueprint-state="pressed"],
+[data-blueprint-primitive="button"][data-blueprint-variant~="link"]:not([data-blueprint-state="disabled"]):hover {
   text-decoration-thickness: 2px;
 }
 
@@ -176,22 +176,22 @@
   }
 }
 
-[data-blueprint-primitive="button"][data-blueprint-variant="pill"],
-[data-blueprint-primitive="button"][data-blueprint-variant="pill-secondary"] {
+[data-blueprint-primitive="button"][data-blueprint-variant~="pill"],
+[data-blueprint-primitive="button"][data-blueprint-variant~="pill-secondary"] {
   border-radius: var(--app-radius-full);
 }
 
-[data-blueprint-primitive="button"][data-blueprint-variant="ring"] {
+[data-blueprint-primitive="button"][data-blueprint-variant~="ring"] {
   border: 1px solid var(--app-color-border);
   border-radius: var(--app-radius-full);
 }
 
-[data-blueprint-primitive="button"][data-blueprint-variant="quiet"] {
+[data-blueprint-primitive="button"][data-blueprint-variant~="quiet"] {
   color: var(--app-color-muted);
 }
 
-[data-blueprint-primitive="button"]:where([data-blueprint-variant="outline-split"]) .button__label,
-[data-blueprint-primitive="button"]:where([data-blueprint-variant="outline-split"]) .button__label > span {
+[data-blueprint-primitive="button"]:where([data-blueprint-variant~="outline-split"]) .button__label,
+[data-blueprint-primitive="button"]:where([data-blueprint-variant~="outline-split"]) .button__label > span {
   display: flex;
   width: 100%;
   align-items: center;

@@ -8,26 +8,26 @@
   color: var(--app-color-foreground);
 }
 
-[data-blueprint-primitive="icon"]:not([data-blueprint-variant="inherit"]) svg {
+[data-blueprint-primitive="icon"]:not([data-blueprint-variant~="inherit"]) svg {
   display: block;
   width: 100%;
   height: 100%;
 }
 
-[data-blueprint-primitive="icon"][data-blueprint-variant="muted"] {
+[data-blueprint-primitive="icon"][data-blueprint-variant~="muted"] {
   color: var(--app-color-muted);
 }
 
-[data-blueprint-primitive="icon"][data-blueprint-variant="accent"] {
+[data-blueprint-primitive="icon"][data-blueprint-variant~="accent"] {
   color: var(--app-color-accent);
 }
 
-[data-blueprint-primitive="icon"][data-blueprint-variant="inherit"] {
+[data-blueprint-primitive="icon"][data-blueprint-variant~="inherit"] {
   display: contents;
   color: inherit;
 }
 
-:where([data-blueprint-primitive="icon"][data-blueprint-variant="inherit"] svg:not([width])) {
+:where([data-blueprint-primitive="icon"][data-blueprint-variant~="inherit"] svg:not([width])) {
   width: var(--app-size-icon-md);
   height: var(--app-size-icon-md);
 }

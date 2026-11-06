@@ -91,11 +91,11 @@
   font-size: var(--app-text-15);
 }
 
-[data-blueprint-component="account-tile"][data-blueprint-variant="raised"] {
+[data-blueprint-component="account-tile"][data-blueprint-variant~="raised"] {
   box-shadow: var(--app-shadow-md);
 }
 
-[data-blueprint-component="account-tile"][data-blueprint-variant="list-row"] {
+[data-blueprint-component="account-tile"][data-blueprint-variant~="list-row"] {
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
     "name balance"
@@ -108,26 +108,26 @@
   background: transparent;
 }
 
-[data-blueprint-component="account-tile"][data-blueprint-variant="list-row"]:last-child {
+[data-blueprint-component="account-tile"][data-blueprint-variant~="list-row"]:last-child {
   border-bottom: 0;
 }
 
-[data-blueprint-component="account-tile"][data-blueprint-variant="list-row"] .account-tile__top {
+[data-blueprint-component="account-tile"][data-blueprint-variant~="list-row"] .account-tile__top {
   grid-area: top;
   justify-content: flex-start;
   gap: 6px;
 }
 
-[data-blueprint-component="account-tile"][data-blueprint-variant="list-row"] .account-tile__name {
+[data-blueprint-component="account-tile"][data-blueprint-variant~="list-row"] .account-tile__name {
   grid-area: name;
 }
 
-[data-blueprint-component="account-tile"][data-blueprint-variant="list-row"] .account-tile__balance {
+[data-blueprint-component="account-tile"][data-blueprint-variant~="list-row"] .account-tile__balance {
   grid-area: balance;
   text-align: right;
 }
 
-[data-blueprint-component="account-tile"][data-blueprint-variant="list-row"] .account-tile__meta {
+[data-blueprint-component="account-tile"][data-blueprint-variant~="list-row"] .account-tile__meta {
   grid-area: meta;
   margin: 0;
   text-align: right;

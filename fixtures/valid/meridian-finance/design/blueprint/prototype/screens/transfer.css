@@ -199,7 +199,7 @@
   padding-top: var(--app-space-2);
 }
 
-[data-blueprint-screen="transfer"] .send__actions [data-blueprint-primitive="button"][data-blueprint-variant="primary"] {
+[data-blueprint-screen="transfer"] .send__actions [data-blueprint-primitive="button"][data-blueprint-variant~="primary"] {
   min-width: 200px;
 }
 

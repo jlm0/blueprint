@@ -519,6 +519,27 @@ function declaredAxisValue(boundary: SourceBoundary, axis: 'variant' | 'size', v
   return match;
 }
 
+function declaredVariantList(boundary: SourceBoundary, value: string | undefined): string | undefined {
+  if (value === undefined || !boundary.reusable || !/\s/.test(value)) return declaredAxisValue(boundary, 'variant', value);
+  const placed = `${boundary.kind} "${boundary.id}"`;
+  const ids = value.trim().split(/\s+/);
+  if (ids.join(' ') !== value) {
+    throw new Error(`${placed} receives variant="${value}". Fix: separate the variants with one space, as variant="${ids.join(' ')}".`);
+  }
+  const repeated = ids.find((id, index) => ids.indexOf(id) !== index);
+  if (repeated !== undefined) {
+    throw new Error(`${placed} receives variant="${value}", which lists "${repeated}" twice. Fix: write each variant once in this list, as variant="${[...new Set(ids)].join(' ')}".`);
+  }
+  const declared = axisIds(boundary.reusable.variants);
+  const undeclared = ids.filter(id => declaredCopy(declared, id) === undefined);
+  if (undeclared.length > 0) {
+    const named = undeclared.map(id => `"${id}"`).join(', ');
+    const declares = declared.length > 0 ? `it declares ${declared.map(id => `"${id}"`).join(', ')}` : 'it declares none';
+    throw new Error(`${placed} does not declare the variant${undeclared.length > 1 ? 's' : ''} ${named} of variant="${value}"; ${declares}. Fix: remove ${named} from this variant list, or add ${undeclared.length > 1 ? 'them' : 'it'} to variants.values of ${placed}.`);
+  }
+  return ids.map(id => declaredCopy(declared, id)).join(' ');
+}
+
 /**
  * Returns the contract's own copy of a value. A value parsed from markup is a
  * slice that keeps its whole source fragment in memory for as long as it lives.
@@ -533,10 +554,11 @@ function resolveReusableAxes(boundary: SourceBoundary, state: string, attributes
   if (!reusable) return attributes;
   const variant = attributes.variant ?? reusable.variants.default;
   const size = attributes.size ?? reusable.sizes.default;
+  const variants = typeof variant === 'string' ? variant.split(' ') : [];
   for (const combination of reusable.unsupported ?? []) {
-    const value = combination.axis === 'variant' ? variant : size;
-    if (combination.value === value && combination.state === state) {
-      throw new Error(`${boundary.kind} "${boundary.id}" does not support ${combination.axis} "${value}" in state "${state}": ${combination.reason} Fix: pass another ${combination.axis} or state, or remove this pair from unsupported on ${boundary.kind} "${boundary.id}".`);
+    const matches = combination.axis === 'variant' ? variants.includes(combination.value) : combination.value === size;
+    if (matches && combination.state === state) {
+      throw new Error(`${boundary.kind} "${boundary.id}" does not support ${combination.axis} "${combination.value}" in state "${state}": ${combination.reason} Fix: pass another ${combination.axis} or state, or remove this pair from unsupported on ${boundary.kind} "${boundary.id}".`);
     }
   }
   return { ...attributes, variant, size };
@@ -1262,7 +1284,7 @@ function resolveForwardedInvocationAttributes(
   if (className && !/^[a-zA-Z0-9_-]+(?:\s+[a-zA-Z0-9_-]+)*$/.test(className)) {
     throw new Error(`${target.kind} "${target.id}" received an unsafe class invocation attribute. Fix: write class as names of letters, digits, hyphens, and underscores, with spaces between them.`);
   }
-  const variant = declaredAxisValue(target, 'variant', attributes.get('variant'));
+  const variant = declaredVariantList(target, attributes.get('variant'));
   const size = declaredAxisValue(target, 'size', attributes.get('size'));
   const href = attributes.get('href');
   if (href && !isSafePrototypeHref(href)) {

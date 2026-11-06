@@ -15,10 +15,10 @@
   font: var(--app-type-label);
 }
 
-[data-blueprint-primitive="text"][data-blueprint-variant="muted"] {
+[data-blueprint-primitive="text"][data-blueprint-variant~="muted"] {
   color: var(--app-color-muted);
 }
 
-[data-blueprint-primitive="text"][data-blueprint-variant="primary"] {
+[data-blueprint-primitive="text"][data-blueprint-variant~="primary"] {
   color: var(--app-color-primary);
 }

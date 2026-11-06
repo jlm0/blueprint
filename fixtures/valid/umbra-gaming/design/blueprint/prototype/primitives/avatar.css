@@ -69,7 +69,7 @@
   height: var(--app-size-icon-lg);
 }
 
-[data-blueprint-primitive="avatar"][data-blueprint-variant="solid"] {
+[data-blueprint-primitive="avatar"][data-blueprint-variant~="solid"] {
   border: 2px solid var(--app-color-primary);
   color: var(--app-color-on-primary);
   background: var(--app-color-primary);
@@ -77,10 +77,10 @@
   font-weight: 800;
 }
 
-[data-blueprint-primitive="avatar"][data-blueprint-variant="solid"] .avatar__status {
+[data-blueprint-primitive="avatar"][data-blueprint-variant~="solid"] .avatar__status {
   border-color: var(--app-color-background);
 }
 
-[data-blueprint-primitive="avatar"][data-blueprint-variant="ringed"] {
+[data-blueprint-primitive="avatar"][data-blueprint-variant~="ringed"] {
   border-color: var(--app-color-border-strong);
 }

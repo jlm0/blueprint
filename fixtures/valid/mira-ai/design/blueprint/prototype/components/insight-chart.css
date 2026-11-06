@@ -207,12 +207,12 @@
   bottom: calc(22px + (100% - 22px) * 0.26 + 6px);
 }
 
-[data-blueprint-component="insight-chart"][data-blueprint-variant="prose-note"] .insight-chart__note {
+[data-blueprint-component="insight-chart"][data-blueprint-variant~="prose-note"] .insight-chart__note {
   color: color-mix(in srgb, var(--app-color-foreground) 86%, var(--app-color-surface));
   font-size: var(--app-text-15);
   line-height: 1.7;
 }
 
-[data-blueprint-component="insight-chart"][data-blueprint-variant="prose-note"][data-blueprint-size="compact"] .insight-chart__note {
+[data-blueprint-component="insight-chart"][data-blueprint-variant~="prose-note"][data-blueprint-size="compact"] .insight-chart__note {
   line-height: 1.6;
 }

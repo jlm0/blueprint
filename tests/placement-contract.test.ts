@@ -88,3 +88,56 @@ describe('axis forwarding', () => {
     );
   });
 });
+
+async function clusterPlacingButton(attributes: string): Promise<BlueprintProjectBundle> {
+  const bundle = await loadProjectFromFs(STARTER);
+  bundle.prototypeSourceContents[CLUSTER_HTML] = `<div data-blueprint-component="action-cluster" data-blueprint-slot="actions"><blueprint-use kind="primitive" ref="button"${attributes}><span slot="label">Go</span></blueprint-use></div>`;
+  return bundle;
+}
+
+const BUTTON_VARIANTS = '"primary", "secondary", "outline", "ghost", "destructive", "link"';
+
+describe('a list of variants on a placement', () => {
+  it('stamps each variant on the root in the order of the list', async () => {
+    const compiled = compilePrototypeDocument({ bundle: await clusterPlacingButton(' variant="outline secondary"'), target: CLUSTER });
+    assert.match(rootTag(compiled.html, 'primitive="button"'), /data-blueprint-variant="outline secondary"/);
+    assert.deepEqual(compiled.observedUses.map(use => `${use.id}:${use.variant}`), ['button:outline secondary']);
+  });
+
+  it('names each variant of a list that the reusable does not declare', async () => {
+    const bundle = await clusterPlacingButton(' variant="secondary glass halo"');
+    assert.throws(
+      () => compilePrototypeDocument({ bundle, target: CLUSTER }),
+      { message: `primitive "button" does not declare the variants "glass", "halo" of variant="secondary glass halo"; it declares ${BUTTON_VARIANTS}. Fix: remove "glass", "halo" from this variant list, or add them to variants.values of primitive "button".` }
+    );
+  });
+
+  it('refuses a variant that the list repeats', async () => {
+    const bundle = await clusterPlacingButton(' variant="secondary outline secondary"');
+    assert.throws(
+      () => compilePrototypeDocument({ bundle, target: CLUSTER }),
+      { message: 'primitive "button" receives variant="secondary outline secondary", which lists "secondary" twice. Fix: write each variant once in this list, as variant="secondary outline".' }
+    );
+  });
+
+  it('refuses a list that is not separated by one space', async () => {
+    for (const written of ['secondary  outline', ' secondary', 'secondary\toutline']) {
+      const bundle = await clusterPlacingButton(` variant="${written}"`);
+      assert.throws(
+        () => compilePrototypeDocument({ bundle, target: CLUSTER }),
+        { message: `primitive "button" receives variant="${written}". Fix: separate the variants with one space, as variant="${written.trim().split(/\s+/).join(' ')}".` }
+      );
+    }
+  });
+
+  it('refuses a variant of the list that unsupported takes out of the placed state', async () => {
+    const bundle = await clusterPlacingButton(' variant="secondary link" state="loading"');
+    const button = bundle.primitives.primitives.find(primitive => primitive.id === 'button');
+    assert.ok(button);
+    button.unsupported = [{ axis: 'variant', value: 'link', state: 'loading', reason: 'A link shows no spinner.' }];
+    assert.throws(
+      () => compilePrototypeDocument({ bundle, target: CLUSTER }),
+      { message: 'primitive "button" does not support variant "link" in state "loading": A link shows no spinner. Fix: pass another variant or state, or remove this pair from unsupported on primitive "button".' }
+    );
+  });
+});
