@@ -2367,7 +2367,8 @@ body {
   pointer-events: none;
 }
 
-.bp-chrome-frame-placeholder {
+.bp-chrome-frame-placeholder,
+.bp-chrome-frame-cover {
   position: relative;
   display: grid;
   align-content: start;
@@ -2384,6 +2385,11 @@ body {
   line-height: 1.2;
   text-align: center;
   overflow-wrap: anywhere;
+}
+
+.bp-chrome-frame-cover {
+  position: absolute;
+  inset: 0;
 }
 
 .bp-chrome-frame-placeholder-title {

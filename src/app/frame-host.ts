@@ -39,6 +39,8 @@ const thumbnailKeyByBundle = new WeakMap<CanvasProjectBundle, Map<string, string
 
 const frameThumbnailQueue = createIdleQueue(captureFrameThumbnail, whenCanvasIdle);
 
+const FRAME_COVER_CLASS = 'bp-chrome-frame-cover';
+
 interface ScreenFrameSource {
   bundle: CanvasProjectBundle;
   screen: ScreenDefinition;
@@ -134,10 +136,15 @@ function mountScreenFrame(frame: ScreenFrame): void {
   }
   const { screen, selection, preset } = frame.source;
   const iframe = createCanonicalPrototypeIframe(compiled, `${screen.name} · ${selection.state} · ${preset.name}`);
-  iframe.addEventListener('load', () => frameThumbnailQueue.add(frame), { once: true });
   const placeholder = frame.host.querySelector(':scope > .bp-chrome-frame-placeholder');
-  if (placeholder) placeholder.replaceWith(iframe);
-  else frame.host.prepend(iframe);
+  iframe.addEventListener('load', () => {
+    placeholder?.remove();
+    frameThumbnailQueue.add(frame);
+  }, { once: true });
+  if (placeholder) {
+    placeholder.classList.replace('bp-chrome-frame-placeholder', FRAME_COVER_CLASS);
+    placeholder.before(iframe);
+  } else frame.host.prepend(iframe);
   frame.iframe = iframe;
   frame.mounted = true;
   frame.bytes = compiled.html.length;
@@ -152,6 +159,7 @@ function mountScreenFrame(frame: ScreenFrame): void {
 
 function unmountScreenFrame(frame: ScreenFrame): void {
   if (!frame.iframe) return;
+  frame.host.querySelector(`:scope > .${FRAME_COVER_CLASS}`)?.remove();
   frame.iframe.replaceWith(createFramePlaceholder(frame.source, frameThumbnail(frame)));
   frame.iframe = undefined;
   frame.mounted = false;
