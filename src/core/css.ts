@@ -442,7 +442,7 @@ function withParent(text: string, parent: string): string {
   return `:is(${parent}) ${text.trim()}`;
 }
 
-function readSelector(text: string): CssSelector {
+export function readSelector(text: string): CssSelector {
   const written = collapseCssWhitespace(text.trim());
   try {
     const parsed = selectorParser().astSync(text);

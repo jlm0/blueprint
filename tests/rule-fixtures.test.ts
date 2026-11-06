@@ -757,6 +757,10 @@ const EXTRA_CASES: readonly ExtraCase[] = [
     await project.useIconInHome(GLYPH);
     await project.css(`${ROOT} { svg { display: block; } }`);
   }, error: `Fix: write "> svg" in place of this selector in ${HOME_CSS}` },
+  { name: 'a type subject that does not start at the root fails as a reach in its rooted form', edit: async project => {
+    await project.useIconInHome(GLYPH);
+    await project.css('svg { display: block; }');
+  }, error: `selector "svg" with the root that selector-root asks for, "${ROOT} svg", has a type or universal subject after a descendant combinator, and the element before that combinator can hold a reusable that this boundary places. Blueprint does not read the source of a placed reusable, so it cannot tell that the subject stays outside it. Fix: write "${ROOT} > svg" in place of this selector in ${HOME_CSS}, so that the subject is a child of an element that this boundary owns. Or select a class of this boundary.` },
   { name: 'a type subject that crosses inside a branch names the child combinator form', edit: async project => {
     await project.useIconInHome(GLYPH);
     await project.css(`svg:where(${ROOT}, ${ROOT} *) { display: block; }`);

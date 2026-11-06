@@ -104,6 +104,16 @@ describe('local style value lint', () => {
     ]);
   });
 
+  it('reports reach-descendant with selector-root when the rooted form of a type subject crosses into a reusable', async () => {
+    const bundle = await loadProjectFromFs(meridianRoot);
+    bundle.prototypeSourceContents[screenCss] += '\nsvg { display: block; }\n.transactions__list { margin: 0; }\nhtml, body p, :root { margin: 0; }';
+    const issues = collectStyleRuleIssues(bundle).filter(issue => issue.location === screenCss);
+    const rulesOf = (selector: string): string[] => issues.filter(issue => issue.message.startsWith(`selector "${selector}"`)).map(issue => issue.rule);
+    assert.deepEqual(rulesOf('svg'), ['selector-root', 'reach-descendant']);
+    assert.deepEqual(rulesOf('.transactions__list'), []);
+    assert.deepEqual(['html', 'body p', ':root'].map(rulesOf), [['selector-root'], ['selector-root'], ['selector-root']]);
+  });
+
   it('reports each owner of a shared stylesheet that no selector starts at, unless no selector starts at any owner', async () => {
     const rulesFor = async (css: string): Promise<string[]> => {
       const bundle = await loadProjectFromFs(meridianRoot);

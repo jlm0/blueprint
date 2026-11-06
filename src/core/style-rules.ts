@@ -1,4 +1,4 @@
-import { listCssDeclarations, listCssFontFaces, listCssRules, readPaintValue, type CssCompound, type CssDeclaration, type CssRule, type CssSelector } from './css';
+import { listCssDeclarations, listCssFontFaces, listCssRules, readPaintValue, readSelector, type CssCompound, type CssDeclaration, type CssRule, type CssSelector } from './css';
 import { elementCloseIndex, firstOpenTag, listMarkupTokens, listOpenTags, listSvgsOutsideSlots, listSvgTags } from './markup';
 import type { ContractRule } from './contract-rules';
 import type { BlueprintProjectBundle, LocalValueException, PrototypeAsset } from './types';
@@ -416,8 +416,19 @@ function quoted(selector: CssSelector): string {
 
 const SELECTOR_ROOTS_LISTED = 3;
 
+const rootOf = ({ kind, id }: Boundary): string => `[data-blueprint-${kind}="${id}"]`;
+
+/** The start that the selector-root Fix asks for, and the text that names each owner that it leaves out. */
+function ownerRootsPrefix(owners: Boundary[]): { prefix: string; more: string } {
+  if (owners.length === 1) return { prefix: rootOf(owners[0]), more: '' };
+  const unlisted = owners.length - SELECTOR_ROOTS_LISTED;
+  return {
+    prefix: `:where(${owners.slice(0, SELECTOR_ROOTS_LISTED).map(rootOf).join(', ')})`,
+    more: unlisted > 0 ? `, with the roots of ${unlisted} more ${unlisted === 1 ? 'boundary' : 'boundaries'} that ${unlisted === 1 ? 'lists' : 'list'} this stylesheet` : ''
+  };
+}
+
 function selectorRootMessage(selector: CssSelector, owners: Boundary[], styleRef: string): string {
-  const rootOf = ({ kind, id }: Boundary): string => `[data-blueprint-${kind}="${id}"]`;
   const moveRule = 'move this rule to the stylesheet of the boundary that it styles.';
   const [owner] = owners;
   const ownerText = owners.length === 1 ? `${owner.kind} "${owner.id}"` : `any of the ${owners.length} boundaries that use ${styleRef}`;
@@ -430,10 +441,8 @@ function selectorRootMessage(selector: CssSelector, owners: Boundary[], styleRef
   if (owners.length === 1) {
     return `${quoted(selector)} does not start at the root of ${ownerText}. Fix: start this selector with ${rootOf(owner)} in ${styleRef}, or ${moveRule}`;
   }
-  const unlisted = owners.length - SELECTOR_ROOTS_LISTED;
-  const roots = owners.slice(0, SELECTOR_ROOTS_LISTED).map(rootOf).join(', ');
-  const more = unlisted > 0 ? `, with the roots of ${unlisted} more ${unlisted === 1 ? 'boundary' : 'boundaries'} that ${unlisted === 1 ? 'lists' : 'list'} this stylesheet` : '';
-  return `${quoted(selector)} does not start at the root of ${ownerText}. Fix: start this selector with one :where() that lists the root of each boundary that it styles, as in ":where(${roots}) ${selector.text}", in ${styleRef}${more}. Or nest this rule in a rule whose selector is that :where(). Or ${moveRule}`;
+  const { prefix, more } = ownerRootsPrefix(owners);
+  return `${quoted(selector)} does not start at the root of ${ownerText}. Fix: start this selector with one :where() that lists the root of each boundary that it styles, as in "${prefix} ${selector.text}", in ${styleRef}${more}. Or nest this rule in a rule whose selector is that :where(). Or ${moveRule}`;
 }
 
 /** A nested copy of a parent that does not start at the root fails with its parent, so only the parent reports it. */
@@ -705,13 +714,20 @@ function childCombinatorForm(selector: CssSelector): string | undefined {
   return selector.nested ? form.slice(selector.compounds[0].text.length).trim() : form;
 }
 
-function reachDescendantMessage(selector: CssSelector, styleRef: string): string {
+interface RootedSelector {
+  /** The selector as the sheet holds it, before the start that selector-root asks for. */
+  written: CssSelector;
+  more: string;
+}
+
+function reachDescendantMessage(selector: CssSelector, styleRef: string, rooted?: RootedSelector): string {
   const subject = selector.compounds.at(-1);
   const childForm = childCombinatorForm(selector);
   const fix = childForm === undefined
     ? `use a child combinator from an element that this boundary owns, such as ".part > ${subject?.elements[0] ?? subject?.text ?? '*'}", in place of the descendant combinator in ${styleRef}`
-    : `write "${childForm}" in place of this selector in ${styleRef}, so that the subject is a child of an element that this boundary owns`;
-  return `${quoted(selector)} has a type or universal subject after a descendant combinator, and the element before that combinator can hold a reusable that this boundary places. Blueprint does not read the source of a placed reusable, so it cannot tell that the subject stays outside it. Fix: ${fix}. Or select a class of this boundary.`;
+    : `write "${childForm}" in place of this selector in ${styleRef}${rooted?.more ?? ''}, so that the subject is a child of an element that this boundary owns`;
+  const lead = rooted ? `selector "${rooted.written.text}" with the root that selector-root asks for, "${selector.text}",` : quoted(selector);
+  return `${lead} has a type or universal subject after a descendant combinator, and the element before that combinator can hold a reusable that this boundary places. Blueprint does not read the source of a placed reusable, so it cannot tell that the subject stays outside it. Fix: ${fix}. Or select a class of this boundary.`;
 }
 
 /** A descendant combinator from an element that holds no `<blueprint-use>` cannot cross into a reusable. */
@@ -727,17 +743,30 @@ function isBoxSizingReset(rule: CssRule): boolean {
   return rule.declarations.length > 0 && rule.declarations.every(declaration => declaration.property === 'box-sizing');
 }
 
+/** The document element and body are never inside a boundary root, so a selector that names them reaches nothing once it starts at the root. */
+function namesDocumentElement(selector: CssSelector): boolean {
+  return selector.compounds.some(compound => compound.elements.some(name => name === 'html' || name === 'body') || /:root\b/i.test(compound.text));
+}
+
+/**
+ * A selector that fails selector-root gets this check in the form that the selector-root Fix writes, so that one round shows both errors.
+ * A nested selector already starts at its parent.
+ */
 function checkDescendantSubjects(context: StyleContext): StyleRuleIssue[] {
   const issues: StyleRuleIssue[] = [];
   forEachRule(context, (rule, styleRef, owners) => {
     const placing = owners.filter(owner => owner.placesReusable);
     if (placing.length === 0) return;
     const reset = isBoxSizingReset(rule);
-    forEachSelector(rule, selector => {
+    forEachSelector(rule, written => {
+      const { prefix, more } = ownerRootsPrefix(owners);
+      const rooted = rule.nested || selectorStartsAt(written, owners) ? undefined : { written, more };
+      if (rooted && namesDocumentElement(written)) return false;
+      const selector = rooted ? readSelector(`${prefix} ${written.text}`) : written;
       if (!canCrossIntoReusable(selector, context, placing)) return false;
       if (reset && selector.compounds.at(-1)?.elements.includes('*')) return false;
       if (contextCompounds(selector).some(compound => passedThrough(compound, context, owners))) return false;
-      issues.push({ rule: 'reach-descendant', boundary: owners[0].label, location: styleRef, message: reachDescendantMessage(selector, styleRef) });
+      issues.push({ rule: 'reach-descendant', boundary: owners[0].label, location: styleRef, message: reachDescendantMessage(selector, styleRef, rooted) });
       return true;
     });
   });
