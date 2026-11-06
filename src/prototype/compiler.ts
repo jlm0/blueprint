@@ -529,6 +529,9 @@ function resolveTopLevelAxes(boundary: SourceBoundary, variant: string | undefin
 function declaredAxisValue(boundary: SourceBoundary, axis: 'variant' | 'size', value: string | undefined): string | undefined {
   if (value === undefined || !boundary.reusable) return value;
   const declared = axisIds(axis === 'variant' ? boundary.reusable.variants : boundary.reusable.sizes);
+  if (axis === 'variant' && /\s/.test(value.trim())) {
+    throw new Error(`${boundary.kind} "${boundary.id}" renders one variant in a specimen and a capture, and "${value}" is a list. Fix: pass one of ${declared.map(id => `"${id}"`).join(', ')}, and capture each variant in its own call.`);
+  }
   const match = declaredCopy(declared, value);
   if (match === undefined) {
     throw new Error(`${boundary.kind} "${boundary.id}" does not declare ${axis} "${value}"; ${declared.length > 0 ? `it declares ${declared.map(id => `"${id}"`).join(', ')}. Fix: pass one of those ids, or add` : 'it declares none. Fix: add'} "${value}" to ${axis}s.values of ${boundary.kind} "${boundary.id}".`);

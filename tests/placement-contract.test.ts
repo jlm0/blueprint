@@ -166,6 +166,16 @@ async function titleBindingErrors(variant: string): Promise<string[]> {
   return validateProject(bundle).contractErrors.filter(error => error.startsWith(TITLE_BINDING));
 }
 
+describe('one variant for a specimen and a capture', () => {
+  it('names the single form when the variant of a specimen is a list', async () => {
+    const bundle = await loadProjectFromFs(STARTER);
+    assert.throws(
+      () => compilePrototypeDocument({ bundle, target: { kind: 'primitive', id: 'button' }, variant: 'primary secondary' }),
+      { message: `primitive "button" renders one variant in a specimen and a capture, and "primary secondary" is a list. Fix: pass one of ${BUTTON_VARIANTS}, and capture each variant in its own call.` }
+    );
+  });
+});
+
 describe('a list of variants in a section binding', () => {
   it('accepts declared variants with one space between them', async () => {
     assert.deepEqual(await titleBindingErrors('pill-outline pill-wide'), []);
