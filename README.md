@@ -74,7 +74,7 @@ Blueprint exposes thirteen project-scoped tools:
 | `capture` | Renders a screen, component, or primitive to PNG |
 | `serve` | Opens the review canvas |
 | `selection` | Reads what you selected on the canvas |
-| `explore` | Creates or archives a set of versions for one screen |
+| `explore` | Creates, rebases, or archives a set of versions for one screen |
 | `promote` | Makes one version the screen |
 | `restore` | Brings back an earlier version from history |
 
