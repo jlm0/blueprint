@@ -23,6 +23,7 @@ import {
   REUSABLE_LIMITS,
   REUSABLE_PROTOTYPE_FIELDS,
   REUSABLE_SLOT_FIELDS,
+  REUSABLE_VARIANT_OPTIONAL_FIELDS,
   REUSABLE_UNSUPPORTED_FIELDS,
   REUSABLE_USE_FIELDS,
   reusableProseFields,
@@ -115,6 +116,7 @@ function validateReusable(context: ReusableContext, kind: ReusableKind, item: un
     validateAxis(errors, label, axis.key, axis.label, reusable[axis.key], contract?.[axis.key], sizeIds);
   }
   validateUnsupported(errors, label, reusable);
+  validateVariantCanvases(context, label, reusable.variants);
   validateSlots(context, kind, label, reusable, contract?.slots ?? []);
   validatePrototype(context, label, reusable.prototype);
   validateForwardedAxes(context, kind, label, reusable);
@@ -306,7 +308,7 @@ function validateAxis(
       errors.push(`${valueLabel} must be { "id", "name", "description" }. Fix: write it in that shape.`);
       return;
     }
-    checkClosedObject(errors, valueLabel, value, REUSABLE_AXIS_VALUE_FIELDS);
+    checkClosedObject(errors, valueLabel, value, REUSABLE_AXIS_VALUE_FIELDS, key === 'variants' ? REUSABLE_VARIANT_OPTIONAL_FIELDS : []);
     checkId(errors, valueLabel, value.id);
     checkName(errors, `${valueLabel}.name`, value.name, REUSABLE_LIMITS.valueName);
     if (typeof value.description !== 'string' || value.description.trim() === '') {
@@ -387,6 +389,27 @@ function validateUnsupported(errors: string[], label: string, reusable: Reusable
     if (seen.has(key)) errors.push(`${itemLabel} repeats an earlier entry. Fix: remove the duplicate.`);
     seen.add(key);
   });
+}
+
+function validateVariantCanvases(context: ReusableContext, label: string, variants: unknown): void {
+  const values = isRecord(variants) && Array.isArray(variants.values) ? variants.values : [];
+  for (const value of values) {
+    if (!isRecord(value) || value.canvas === undefined) continue;
+    const canvasLabel = `${label}.variants.${String(value.id)}.canvas`;
+    const fix = 'Fix: set canvas to the id of a color token, such as "color.surface", or delete canvas.';
+    const type = typeof value.canvas === 'string' ? tokenType(context.bundle, value.canvas) : undefined;
+    if (type === undefined) {
+      context.errors.push(`${canvasLabel} "${String(value.canvas)}" names no token in tokens.json. ${fix}`);
+    } else if (type !== 'color') {
+      context.errors.push(`${canvasLabel} "${String(value.canvas)}" names a ${type} token. ${fix}`);
+    }
+  }
+}
+
+function tokenType(bundle: BlueprintProjectBundle, ref: string): string | undefined {
+  const separator = ref.indexOf('.');
+  if (separator < 0) return undefined;
+  return bundle.tokens.tokenGroups.find(group => group.id === ref.slice(0, separator))?.tokens.find(token => token.id === ref.slice(separator + 1))?.type;
 }
 
 function validateSlots(context: ReusableContext, kind: ReusableKind, label: string, reusable: ReusableDefinition, floor: string[]): void {

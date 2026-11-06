@@ -88,6 +88,14 @@ class Project {
     });
   }
 
+  async addInverseVariant(canvas: string): Promise<void> {
+    await this.json('components.json', value => {
+      const { variants } = value.components.find((component: { id: string }) => component.id === 'action-cluster');
+      variants.values[0].description = 'Sits on the page background.';
+      variants.values.push({ id: 'inverse', name: 'Inverse', description: 'Sits on the foreground color.', canvas });
+    });
+  }
+
   async addColorToken(id: string, styleRef: string): Promise<void> {
     await this.json('tokens.json', value => {
       value.tokenGroups.find((group: { id: string }) => group.id === 'color').tokens.push({ id, name: 'Extra', type: 'color', value: '#123456', description: 'One more color for the rule test.', styleRef });
@@ -604,6 +612,13 @@ const RULE_CASES: readonly RuleCase[] = [
     mustFail: project => project.css('.home__title { margin: 0; }', BASE_CSS),
     error: 'project.root prototype/base.css selector ".home__title" selects a class. A base sheet selects only :root, html, body, type selectors, *, and their pseudo-elements. Fix: move this rule to a sheet of the reusable or the screen that owns the element.',
     control: project => project.css('h1 { margin: 0; }', BASE_CSS)
+  },
+  {
+    rule: 'variant-canvas',
+    stopsCanvas: true,
+    mustFail: project => project.addInverseVariant('color.missing'),
+    error: 'component.action-cluster.variants.inverse.canvas "color.missing" names no token in tokens.json. Fix: set canvas to the id of a color token, such as "color.surface", or delete canvas.',
+    control: project => project.addInverseVariant('color.foreground')
   }
 ];
 

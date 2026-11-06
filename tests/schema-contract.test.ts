@@ -29,7 +29,8 @@ import {
   REUSABLE_PROTOTYPE_FIELDS,
   REUSABLE_SLOT_FIELDS,
   REUSABLE_UNSUPPORTED_FIELDS,
-  REUSABLE_USE_FIELDS
+  REUSABLE_USE_FIELDS,
+  REUSABLE_VARIANT_OPTIONAL_FIELDS
 } from '../src/core/reusable-contract';
 import { BLUEPRINT_SCHEMA_VERSION, schemaVersionErrors, VERSIONED_FILES } from '../src/core/schema-version';
 import { declaredGroupSchema } from '../src/core/schemas/common';
@@ -46,7 +47,9 @@ import {
   reusablePrototypeSourceSchema,
   reusableSchema,
   reusableSlotSchema,
-  reusableUnsupportedCombinationSchema
+  reusableUnsupportedCombinationSchema,
+  reusableVariantAxisSchema,
+  reusableVariantValueSchema
 } from '../src/core/schemas/reusable';
 import {
   boundaryDependencySchema,
@@ -259,6 +262,8 @@ describe('types come from the schemas', () => {
       ['reusable', reusableSchema, REUSABLE_FIELDS, []],
       ['reusable axis', reusableAxisSchema, REUSABLE_AXIS_FIELDS, []],
       ['reusable axis value', reusableAxisValueSchema, REUSABLE_AXIS_VALUE_FIELDS, []],
+      ['reusable variant axis', reusableVariantAxisSchema, REUSABLE_AXIS_FIELDS, []],
+      ['reusable variant value', reusableVariantValueSchema, REUSABLE_AXIS_VALUE_FIELDS, REUSABLE_VARIANT_OPTIONAL_FIELDS],
       ['reusable slot', reusableSlotSchema, REUSABLE_SLOT_FIELDS, []],
       ['reusable use', reusableDependencySchema, REUSABLE_USE_FIELDS, []],
       ['reusable unsupported', reusableUnsupportedCombinationSchema, REUSABLE_UNSUPPORTED_FIELDS, []],

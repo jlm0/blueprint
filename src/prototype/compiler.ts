@@ -331,7 +331,8 @@ function compileDocumentOutput(options: CompileInput, session: CompileSession, o
     styleRefs: [],
     styleRefSet: new Set()
   };
-  const { fragment } = compileBoundaryFragment(context, boundary, state, '', [], resolveTopLevelAxes(boundary, options.variant, options.size));
+  const topLevelAxes = resolveTopLevelAxes(boundary, options.variant, options.size);
+  const { fragment } = compileBoundaryFragment(context, boundary, state, '', [], topLevelAxes);
   const reusableSheetOrder = session.reusableSheetOrder ??= readReusableSheetOrder(options.bundle);
   const reusableStyleRefs = context.styleRefs.filter(styleRef => reusableSheetOrder.has(styleRef))
     .sort((left, right) => (reusableSheetOrder.get(left) ?? 0) - (reusableSheetOrder.get(right) ?? 0));
@@ -343,13 +344,13 @@ function compileDocumentOutput(options: CompileInput, session: CompileSession, o
     ...screenStyleRefs.map(styleRef => `@layer ${SCREEN_LAYER}{\n${loadAndRewriteStyle(context, styleRef)}\n}`)
   ];
   const motionSheets = baseSheet?.motion ? [`@layer ${MOTION_LAYER}{\n${baseSheet.motion}\n}`] : [];
-  const canvasCss = baseSheet ? specimenCanvasCss(options.bundle, boundary, false) : '';
+  const canvasCss = baseSheet ? specimenCanvasCss(options.bundle, boundary, topLevelAxes.variant, false) : '';
   const canvasSheets = canvasCss ? [`@layer ${DOCUMENT_LAYER}{${canvasCss}}`] : [];
   const sheets = [...documentSheets, ...boundarySheets, ...motionSheets];
   const appCss = [...documentSheets, ...canvasSheets, ...boundarySheets, ...motionSheets].join('\n\n');
   const documentCss = baseSheet
     ? safeStyleText(safeAreaCss(options.framePreset))
-    : `${safeStyleText(baseDocumentCss())}\n${safeStyleText(safeAreaCss(options.framePreset))}\n${safeStyleText(specimenCanvasCss(options.bundle, boundary, true))}`;
+    : `${safeStyleText(baseDocumentCss())}\n${safeStyleText(safeAreaCss(options.framePreset))}\n${safeStyleText(specimenCanvasCss(options.bundle, boundary, topLevelAxes.variant, true))}`;
   const tokenCss = createTokenCss(options.bundle);
   const targetBoundaryId = boundaryId(options.bundle, boundary);
   const title = `${options.bundle.manifest.project.name} · ${boundary.name}`;
@@ -1664,11 +1665,11 @@ function baseDocumentCss(): string {
  * Primitive specimens review on the app's own canvas color so the board stage
  * and the compiled document paint one seamless surface; screens paint their own.
  */
-function specimenCanvasCss(bundle: CanvasProjectBundle, boundary: SourceBoundary, inheritsText: boolean): string {
+function specimenCanvasCss(bundle: CanvasProjectBundle, boundary: SourceBoundary, variant: string | undefined, inheritsText: boolean): string {
   if (boundary.kind !== 'primitive' && boundary.kind !== 'component') {
     return '';
   }
-  const canvas = bundle.tokens.tokenGroups
+  const canvas = variantCanvasToken(bundle, boundary, variant) ?? bundle.tokens.tokenGroups
     .find(group => group.id === 'color')
     ?.tokens.find(token => token.id === 'background');
   if (!canvas) return '';
@@ -1681,6 +1682,16 @@ function specimenCanvasCss(bundle: CanvasProjectBundle, boundary: SourceBoundary
   // Padding keeps overflowing decorations (slider thumbs, focus halos, glows)
   // from clipping against the measured cell edge.
   return `html,body{background:var(${canvas.styleRef});}body{box-sizing:border-box;padding:12px;${inherited}}`;
+}
+
+function variantCanvasToken(bundle: CanvasProjectBundle, boundary: SourceBoundary, variant: string | undefined): { styleRef: string } | undefined {
+  const variants = boundary.reusable?.variants;
+  const ids = (variant ?? variants?.default ?? '').split(' ');
+  const ref = variants?.values.find(value => ids.includes(value.id) && value.canvas)?.canvas;
+  if (!ref) return undefined;
+  const separator = ref.indexOf('.');
+  const token = bundle.tokens.tokenGroups.find(group => group.id === ref.slice(0, separator))?.tokens.find(candidate => candidate.id === ref.slice(separator + 1));
+  return token?.type === 'color' ? token : undefined;
 }
 
 function safeStyleText(css: string): string {

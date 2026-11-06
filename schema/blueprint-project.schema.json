@@ -242,6 +242,54 @@
       ],
       "additionalProperties": false
     },
+    "reusableVariantValue": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "canvas": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "description"
+      ],
+      "additionalProperties": false
+    },
+    "reusableVariantAxis": {
+      "type": "object",
+      "properties": {
+        "default": {
+          "type": "string"
+        },
+        "values": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/reusableVariantValue"
+          }
+        }
+      },
+      "required": [
+        "default",
+        "values"
+      ],
+      "additionalProperties": false
+    },
     "reusableUnsupported": {
       "type": "object",
       "properties": {
@@ -389,7 +437,7 @@
           }
         },
         "variants": {
-          "$ref": "#/$defs/reusableAxis"
+          "$ref": "#/$defs/reusableVariantAxis"
         },
         "sizes": {
           "$ref": "#/$defs/reusableAxis"

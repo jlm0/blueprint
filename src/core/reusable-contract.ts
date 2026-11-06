@@ -66,6 +66,7 @@ export const REUSABLE_FIELDS = [
 export const REUSABLE_PROTOTYPE_FIELDS = ['source', 'styles', 'localValueExceptions'] as const;
 export const REUSABLE_AXIS_FIELDS = ['default', 'values'] as const;
 export const REUSABLE_AXIS_VALUE_FIELDS = ['id', 'name', 'description'] as const;
+export const REUSABLE_VARIANT_OPTIONAL_FIELDS = ['canvas'] as const;
 export const REUSABLE_SLOT_FIELDS = ['id', 'name', 'description', 'accepts'] as const;
 export const REUSABLE_USE_FIELDS = ['kind', 'id', 'reason'] as const;
 export const REUSABLE_UNSUPPORTED_FIELDS = ['axis', 'value', 'state', 'reason'] as const;

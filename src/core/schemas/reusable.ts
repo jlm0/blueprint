@@ -28,6 +28,18 @@ export const reusableAxisSchema = named('reusableAxis', z.strictObject({
   values: z.array(reusableAxisValueSchema).min(1)
 }));
 
+export const reusableVariantValueSchema = named('reusableVariantValue', z.strictObject({
+  id: kebabIdSchema,
+  name: limitedText(REUSABLE_LIMITS.valueName),
+  description: limitedText(REUSABLE_LIMITS.valueDescription),
+  canvas: z.string().optional()
+}));
+
+export const reusableVariantAxisSchema = named('reusableVariantAxis', z.strictObject({
+  default: z.string(),
+  values: z.array(reusableVariantValueSchema).min(1)
+}));
+
 export const reusableUnsupportedCombinationSchema = named('reusableUnsupported', z.strictObject({
   axis: z.enum(['variant', 'size']),
   value: z.string(),
@@ -63,7 +75,7 @@ export const reusableSchema = named('reusable', z.strictObject({
   group: kebabIdSchema,
   platforms: uniqueList(z.array(platformSchema).min(1)),
   uses: z.array(reusableDependencySchema),
-  variants: reusableAxisSchema,
+  variants: reusableVariantAxisSchema,
   sizes: reusableAxisSchema,
   states: reusableAxisSchema,
   unsupported: z.array(reusableUnsupportedCombinationSchema),
