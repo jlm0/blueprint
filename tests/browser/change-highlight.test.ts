@@ -268,8 +268,8 @@ const ROWS: Row[] = [
     title: 'a token that a screen root passes to its text marks the text, and not the root',
     file: 'tokens.json',
     edit: text => setToken(text, 'foreground', '#7c2d12'),
-    pixels: ['audit-before', 'audit-copy', 'audit-hover', 'audit-letter', 'audit-outer'],
-    unpainted: ['audit-asset', 'audit-button', 'audit-cluster', 'audit-disabled', 'audit-gone', 'audit-move', 'audit-safe', 'audit-separator', 'audit-svg'],
+    pixels: ['audit-before', 'audit-copy', 'audit-hover', 'audit-letter', 'audit-outer', 'audit-plain'],
+    unpainted: ['audit-asset', 'audit-button', 'audit-cluster', 'audit-disabled', 'audit-gone', 'audit-move', 'audit-safe', 'audit-separator', 'audit-svg', 'home'],
     label: 'Color roles'
   },
   {
