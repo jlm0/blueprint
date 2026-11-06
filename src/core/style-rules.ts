@@ -554,7 +554,14 @@ function selectsOnlyAnElement(compound: CssCompound): boolean {
   return compound.elements.length > 0 || compound.attributes.length === 0;
 }
 
-type AnchorWalk = { anchor: CssCompound | 'none' } | 'pinned' | 'open';
+interface Crossing {
+  anchor: CssCompound | 'none';
+  /** The selector, or the branch, that holds the descendant combinator. */
+  selector: CssSelector;
+  combinator: number;
+}
+
+type AnchorWalk = Crossing | 'pinned' | 'open';
 
 /** From the subject to the left: a descendant combinator gives an anchor, a pinned element first gives `pinned`, and the start of the selector gives `open`. */
 function walkToAnchor(selector: CssSelector): AnchorWalk {
@@ -562,11 +569,11 @@ function walkToAnchor(selector: CssSelector): AnchorWalk {
     const compound = selector.compounds[index];
     if (!selectsOnlyAnElement(compound)) return 'pinned';
     const groups = compound.alternatives.map(branches => branches.map(walkToAnchor));
-    const crossing = groups.flat().find((walk): walk is { anchor: CssCompound | 'none' } => typeof walk === 'object');
+    const crossing = groups.flat().find((walk): walk is Crossing => typeof walk === 'object');
     if (crossing) return crossing;
     if (groups.some(walks => walks.length > 0 && walks.every(walk => walk === 'pinned'))) return 'pinned';
     if (index > 0 && selector.combinators[index - 1] === ' ') {
-      return { anchor: selector.compounds.slice(0, index).reverse().find(earlier => !selectsOnlyAnElement(earlier)) ?? 'none' };
+      return { anchor: selector.compounds.slice(0, index).reverse().find(earlier => !selectsOnlyAnElement(earlier)) ?? 'none', selector, combinator: index - 1 };
     }
   }
   return 'open';
@@ -617,6 +624,27 @@ function classSetsOf(compound: CssCompound): ReadonlyArray<readonly string[]> | 
   return sets;
 }
 
+/** The selector with a child combinator in place of the descendant combinator that crosses, when that combinator is not in a branch. */
+function childCombinatorForm(selector: CssSelector, nestedType: boolean): string | undefined {
+  if (nestedType) return `> ${selector.text}`;
+  const walk = walkToAnchor(selector);
+  if (typeof walk !== 'object' || walk.selector !== selector) return undefined;
+  return selector.compounds.map((compound, index) => {
+    if (index === 0) return compound.text;
+    const combinator = index - 1 === walk.combinator ? '>' : selector.combinators[index - 1];
+    return `${combinator === ' ' ? ' ' : ` ${combinator} `}${compound.text}`;
+  }).join('').trim();
+}
+
+function reachDescendantMessage(selector: CssSelector, nestedType: boolean, styleRef: string): string {
+  const subject = selector.compounds.at(-1);
+  const childForm = childCombinatorForm(selector, nestedType);
+  const fix = childForm === undefined
+    ? `use a child combinator from an element that this boundary owns, such as ".part > ${subject?.elements[0] ?? subject?.text ?? '*'}", in place of the descendant combinator in ${styleRef}`
+    : `write "${childForm}" in place of this selector in ${styleRef}, so that the subject is a child of an element that this boundary owns`;
+  return `selector "${selector.text}" has a type or universal subject after a descendant combinator, and the element before that combinator can hold a reusable that this boundary places. Blueprint does not read the source of a placed reusable, so it cannot tell that the subject stays outside it. Fix: ${fix}. Or select a class of this boundary.`;
+}
+
 /** A descendant combinator from an element that holds no `<blueprint-use>` cannot cross into a reusable. */
 function canCrossIntoReusable(selector: CssSelector, context: StyleContext, owners: Boundary[]): boolean {
   const anchor = descendantAnchor(selector);
@@ -645,7 +673,7 @@ function checkDescendantSubjects(context: StyleContext): StyleRuleIssue[] {
         rule: 'reach-descendant',
         boundary: owners[0].label,
         location: styleRef,
-        message: `selector "${selector.text}" has a type or universal subject, and its descendant combinator can cross into a reusable that this boundary places. Fix: select a class of this boundary in ${styleRef}, or use a child combinator from an element that this boundary owns.`
+        message: reachDescendantMessage(selector, nestedType, styleRef)
       });
     }
   });

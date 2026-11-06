@@ -32,6 +32,8 @@ export interface CssAttributeMatch {
 
 /** One element in a selector: the simple selectors between two combinators. */
 export interface CssCompound {
+  /** As written, with white space collapsed. */
+  text: string;
   attributes: CssAttributeMatch[];
   classes: string[];
   /** Each type selector and each `*` in this compound. */
@@ -408,11 +410,12 @@ function pseudoElementName(value: string): string | undefined {
 }
 
 function partsOf(text: string, selector: selectorParser.Selector): CssSelector {
-  const empty = (): CssCompound => ({ attributes: [], classes: [], elements: [], alternatives: [], pseudoElements: [] });
+  const empty = (): CssCompound => ({ text: '', attributes: [], classes: [], elements: [], alternatives: [], pseudoElements: [] });
   const compounds = [empty()];
   const combinators: string[] = [];
   for (const node of selector.nodes) {
     const compound = compounds[compounds.length - 1];
+    if (node.type !== 'combinator') compound.text = collapseCssWhitespace(`${compound.text}${String(node)}`.trim());
     if (node.type === 'combinator') {
       compounds.push(empty());
       combinators.push(node.value.trim() || ' ');

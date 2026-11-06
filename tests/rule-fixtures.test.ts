@@ -360,7 +360,7 @@ const RULE_CASES: readonly RuleCase[] = [
       await project.useIconInHome(GLYPH);
       await project.css(`${ROOT} svg { display: block; }`);
     },
-    error: 'screen.home prototype/screens/home.css selector "[data-blueprint-screen="home"] svg" has a type or universal subject, and its descendant combinator can cross into a reusable that this boundary places. Fix: select a class of this boundary in prototype/screens/home.css, or use a child combinator from an element that this boundary owns.',
+    error: 'screen.home prototype/screens/home.css selector "[data-blueprint-screen="home"] svg" has a type or universal subject after a descendant combinator, and the element before that combinator can hold a reusable that this boundary places. Blueprint does not read the source of a placed reusable, so it cannot tell that the subject stays outside it. Fix: write "[data-blueprint-screen="home"] > svg" in place of this selector in prototype/screens/home.css, so that the subject is a child of an element that this boundary owns. Or select a class of this boundary.',
     control: async project => {
       await project.useIconInHome(GLYPH);
       await project.css(`${ROOT} > section { display: block; }`);
@@ -722,7 +722,7 @@ const EXTRA_CASES: readonly ExtraCase[] = [
       screen.prototype.renderedUses.push({ kind: 'primitive', id: 'icon' });
     });
     await project.css(`${ROOT} .home__text svg { margin: 0; }`);
-  }, error: 'has a type or universal subject' },
+  }, error: `Fix: write "${ROOT} .home__text > svg" in place of this selector in ${HOME_CSS}` },
   { name: 'a type subject fails from a class on no element of this boundary', edit: async project => {
     await project.useIconInHome(GLYPH);
     await project.css(`${ROOT} .stray svg { margin: 0; }`);
@@ -730,7 +730,11 @@ const EXTRA_CASES: readonly ExtraCase[] = [
   { name: 'a nested type subject fails', edit: async project => {
     await project.useIconInHome(GLYPH);
     await project.css(`${ROOT} { svg { display: block; } }`);
-  }, error: 'has a type or universal subject' },
+  }, error: `Fix: write "> svg" in place of this selector in ${HOME_CSS}` },
+  { name: 'a type subject that crosses inside a branch names the child combinator form', edit: async project => {
+    await project.useIconInHome(GLYPH);
+    await project.css(`svg:where(${ROOT}, ${ROOT} *) { display: block; }`);
+  }, error: `Fix: use a child combinator from an element that this boundary owns, such as ".part > svg", in place of the descendant combinator in ${HOME_CSS}. Or select a class of this boundary.` },
   { name: 'a nested child combinator stays legal', edit: async project => {
     await project.useIconInHome(GLYPH);
     await project.css(`${ROOT} { > section { display: block; } }`);
