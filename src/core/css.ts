@@ -30,6 +30,11 @@ export interface CssAttributeMatch {
   operator?: string;
 }
 
+export interface CssCondition {
+  pseudo: ':not' | ':has';
+  selectors: CssSelector[];
+}
+
 /** One element in a selector: the simple selectors between two combinators. */
 export interface CssCompound {
   /** As written, with white space collapsed. */
@@ -40,6 +45,8 @@ export interface CssCompound {
   elements: string[];
   /** The branches of each `:is()` and `:where()` in this compound. `:not()` and `:has()` select nothing, so they stay out. */
   alternatives: CssSelector[][];
+  /** The arguments of each `:not()` and `:has()` in this compound, which read the elements that they name. */
+  conditions: CssCondition[];
   /** Lowercase with 2 colons, also for a legacy form such as `:before`. */
   pseudoElements: string[];
 }
@@ -220,6 +227,7 @@ const COLOR_KEYWORDS: ReadonlySet<string> = new Set([
   'visitedtext'
 ]);
 const SELECTOR_ALTERNATIVES = new Set([':is', ':where', ':matches', ':any', ':-webkit-any', ':-moz-any']);
+const SELECTOR_CONDITIONS: ReadonlySet<string> = new Set([':not', ':has']);
 const LENGTH_FUNCTIONS = new Set(['calc', 'clamp', 'max', 'min']);
 const TRACK_KEYWORDS = new Set(['auto', 'max-content', 'min-content']);
 const FLEX_UNITS = new Set(['fr']);
@@ -459,7 +467,7 @@ function pseudoElementName(value: string): string | undefined {
 }
 
 function partsOf(text: string, selector: selectorParser.Selector): CssSelector {
-  const empty = (): CssCompound => ({ text: '', attributes: [], classes: [], elements: [], alternatives: [], pseudoElements: [] });
+  const empty = (): CssCompound => ({ text: '', attributes: [], classes: [], elements: [], alternatives: [], conditions: [], pseudoElements: [] });
   const compounds = [empty()];
   const combinators: string[] = [];
   for (const node of selector.nodes) {
@@ -473,6 +481,8 @@ function partsOf(text: string, selector: selectorParser.Selector): CssSelector {
     else if (node.type === 'attribute') compound.attributes.push({ name: node.attribute.toLowerCase(), ...(node.value === undefined ? {} : { value: node.value, operator: node.operator }) });
     else if (node.type === 'pseudo' && SELECTOR_ALTERNATIVES.has(node.value.toLowerCase())) {
       compound.alternatives.push(node.nodes.map(branch => partsOf(collapseCssWhitespace(String(branch).trim()), branch)));
+    } else if (node.type === 'pseudo' && SELECTOR_CONDITIONS.has(node.value.toLowerCase())) {
+      compound.conditions.push({ pseudo: node.value.toLowerCase() as CssCondition['pseudo'], selectors: node.nodes.map(branch => partsOf(collapseCssWhitespace(String(branch).trim()), branch)) });
     } else if (node.type === 'pseudo') {
       const pseudoElement = pseudoElementName(node.value);
       if (pseudoElement) compound.pseudoElements.push(pseudoElement);

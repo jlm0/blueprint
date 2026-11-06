@@ -487,7 +487,19 @@ function checkUnnamedOwners(context: StyleContext): StyleRuleIssue[] {
   return issues;
 }
 
-/** Each other boundary root that a compound selects, directly or in the subject of a branch of `:is()` or `:where()`. */
+/**
+ * The branches of each `:is()` and `:where()`, and each selector that two `:not()` negate, because each of them can be the element itself.
+ * In `:not(.a:not(.b))` the element can be `.b`.
+ */
+function positiveBranches(compound: CssCompound): CssSelector[] {
+  const negated = (holder: CssCompound): CssSelector[] => holder.conditions.filter(condition => condition.pseudo === ':not').flatMap(condition => condition.selectors);
+  return [...compound.alternatives.flat(), ...negated(compound).flatMap(selector => {
+    const subject = selector.compounds.at(-1);
+    return subject ? negated(subject) : [];
+  })];
+}
+
+/** Each other boundary root that a compound selects, directly or in the subject of a positive branch. */
 function foreignRoots(compound: CssCompound, owners: Boundary[]): string[] {
   const roots: string[] = [];
   for (const match of compound.attributes) {
@@ -496,7 +508,7 @@ function foreignRoots(compound: CssCompound, owners: Boundary[]): string[] {
       roots.push(match.value === undefined ? `each ${kind}` : `${kind} "${match.value}"`);
     }
   }
-  for (const branch of compound.alternatives.flat()) {
+  for (const branch of positiveBranches(compound)) {
     const subject = branch.compounds.at(-1);
     if (subject) roots.push(...foreignRoots(subject, owners));
   }
@@ -516,30 +528,54 @@ function contextCompounds(selector: CssSelector): CssCompound[] {
   ];
 }
 
-/** Each forwarded class that a compound selects, directly or in the subject of a branch of `:is()` or `:where()`. */
+/** Each forwarded class that a compound selects, directly or in the subject of a positive branch. */
 function forwardedClassesIn(compound: CssCompound, owners: Boundary[]): string[] {
   return [
     ...compound.classes.filter(name => owners.some(owner => owner.forwardedClasses.has(name))),
-    ...compound.alternatives.flat().flatMap(branch => {
+    ...positiveBranches(compound).flatMap(branch => {
       const subject = branch.compounds.at(-1);
       return subject ? forwardedClassesIn(subject, owners) : [];
     })
   ];
 }
 
-/** Each boundary whose namespace holds a class that a compound selects, directly or in the subject of a branch. */
-function foreignParts(compound: CssCompound, context: StyleContext, owners: Boundary[]): Array<{ name: string; owner: Boundary }> {
-  const parts: Array<{ name: string; owner: Boundary }> = [];
-  for (const name of compound.classes) {
-    if (owners.some(owner => isOwnClass(name, owner))) continue;
+interface ForeignPart {
+  name: string;
+  owner: Boundary;
+}
+
+function foreignClasses(classes: readonly string[], context: StyleContext, owners: Boundary[]): ForeignPart[] {
+  return classes.flatMap(name => {
+    if (owners.some(owner => isOwnClass(name, owner))) return [];
     const owner = context.boundaries.find(boundary => name.startsWith(`${boundary.id}__`) || name.startsWith(`${boundary.id}--`));
-    if (owner) parts.push({ name, owner });
-  }
-  for (const branch of compound.alternatives.flat()) {
-    const subject = branch.compounds.at(-1);
-    if (subject) parts.push(...foreignParts(subject, context, owners));
-  }
-  return parts;
+    return owner ? [{ name, owner }] : [];
+  });
+}
+
+/** Each boundary whose namespace holds a class that a compound selects, directly or in the subject of a positive branch. */
+function foreignParts(compound: CssCompound, context: StyleContext, owners: Boundary[]): ForeignPart[] {
+  return [
+    ...foreignClasses(compound.classes, context, owners),
+    ...positiveBranches(compound).flatMap(branch => {
+      const subject = branch.compounds.at(-1);
+      return subject ? foreignParts(subject, context, owners) : [];
+    })
+  ];
+}
+
+function nestedCompounds(compound: CssCompound): CssCompound[] {
+  return [...compound.alternatives.flat(), ...compound.conditions.flatMap(condition => condition.selectors)]
+    .flatMap(selector => selector.compounds.flatMap(inner => [inner, ...nestedCompounds(inner)]));
+}
+
+/** Each class of another boundary that a `:not()` or `:has()` reads at any depth, with the outer pseudo-class that holds it. */
+function readForeignParts(compound: CssCompound, context: StyleContext, owners: Boundary[]): Array<ForeignPart & { pseudo: string }> {
+  return [
+    ...compound.alternatives.flat().flatMap(branch => branch.compounds.flatMap(inner => readForeignParts(inner, context, owners))),
+    ...compound.conditions.flatMap(condition => condition.selectors
+      .flatMap(selector => selector.compounds.flatMap(inner => [inner, ...nestedCompounds(inner)]))
+      .flatMap(inner => foreignClasses(inner.classes, context, owners).map(part => ({ ...part, pseudo: condition.pseudo }))))
+  ];
 }
 
 /** A class in the namespace of the boundary, on slot content for example, belongs to this boundary wherever a root holds it. */
@@ -580,16 +616,21 @@ function checkReachThrough(context: StyleContext): StyleRuleIssue[] {
   return issues;
 }
 
-function readsClassAttribute(compound: CssCompound): boolean {
-  return compound.attributes.some(match => match.name === 'class')
-    || compound.alternatives.flat().some(branch => branch.compounds.some(readsClassAttribute));
+/**
+ * Inside `:not()` or `:has()` only a class value counts, because `span:not([class])` reads no class name.
+ * A bare `[class]` that selects stays an error, because the reach rules would read it as a pinned element.
+ */
+function readsClassAttribute(compound: CssCompound, condition = false): boolean {
+  return compound.attributes.some(match => match.name === 'class' && (!condition || match.value !== undefined))
+    || compound.alternatives.flat().some(branch => branch.compounds.some(inner => readsClassAttribute(inner, condition)))
+    || compound.conditions.flatMap(inner => inner.selectors).some(branch => branch.compounds.some(inner => readsClassAttribute(inner, true)));
 }
 
 /** The reach rules read class names, so a class attribute match would pass each of them. */
 function checkClassAttributes(context: StyleContext): StyleRuleIssue[] {
   const issues: StyleRuleIssue[] = [];
   forEachRule(context, (rule, styleRef, owners) => forEachSelector(rule, selector => {
-    if (!selector.compounds.some(readsClassAttribute)) return false;
+    if (!selector.compounds.some(compound => readsClassAttribute(compound))) return false;
     issues.push({
       rule: 'class-attribute-selector',
       boundary: owners[0].label,
@@ -606,12 +647,23 @@ function checkForeignParts(context: StyleContext): StyleRuleIssue[] {
   forEachRule(context, (rule, styleRef, owners) => forEachSelector(rule, selector => {
     const subject = selector.compounds.at(-1);
     const part = subject && foreignParts(subject, context, owners)[0];
-    if (!part) return false;
+    if (part) {
+      issues.push({
+        rule: 'reach-foreign-part',
+        boundary: owners[0].label,
+        location: styleRef,
+        message: `${quoted(selector)} selects the class "${part.name}" in the namespace of ${part.owner.kind} "${part.owner.id}". Fix: delete this rule from ${styleRef}, and add a variant to that reusable in its own stylesheet.`
+      });
+      return true;
+    }
+    const read = selector.compounds.flatMap(compound => readForeignParts(compound, context, owners))[0];
+    if (!read) return false;
+    const { kind, id } = read.owner;
     issues.push({
       rule: 'reach-foreign-part',
       boundary: owners[0].label,
       location: styleRef,
-      message: `${quoted(selector)} selects the class "${part.name}" in the namespace of ${part.owner.kind} "${part.owner.id}". Fix: delete this rule from ${styleRef}, and add a variant to that reusable in its own stylesheet.`
+      message: `${quoted(selector)} reads the class "${read.name}" inside ${read.pseudo}(), and that class is in the namespace of ${kind} "${id}". Fix: read the root of ${kind} "${id}" in place of that class in ${styleRef}, as [data-blueprint-${kind}="${id}"], with its data-blueprint-state, data-blueprint-variant, or data-blueprint-size attribute when the rule depends on one.`
     });
     return true;
   }));
