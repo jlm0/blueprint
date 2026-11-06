@@ -215,6 +215,20 @@ async function addHubMotion(project: string): Promise<void> {
   );
 }
 
+/** An 8 MiB image arrives after the first paint, so each box gets its height from the image only after the page paints it. */
+async function addHubPhotoStrip(project: string, imageAttributes: string): Promise<void> {
+  await addHubAsset(project, 'photo.svg', `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="250"><rect width="200" height="250" fill="#336699"/><!-- ${'x'.repeat(8 * 1024 * 1024)} --></svg>`);
+  await appendToHub(
+    project,
+    `<div class="hub__shots">${`<span class="hub__shot"><img src="../assets/art/photo.svg" alt=""${imageAttributes}></span>`.repeat(12)}</div>`,
+    [
+      '[data-blueprint-screen="hub"] .hub__shots { position: absolute; top: 0; left: 0; z-index: 10; display: flex; flex-wrap: wrap; gap: 12px; padding: 10px; }',
+      '[data-blueprint-screen="hub"] .hub__shot { display: grid; width: 64px; height: 64px; overflow: hidden; border-radius: 12px; background: #f2f2f2; outline: 1px solid #888888; outline-offset: -1px; transform: scale(0.84); }',
+      '[data-blueprint-screen="hub"] .hub__shot img { width: 100%; height: 100%; object-fit: cover; }'
+    ].join('\n')
+  );
+}
+
 async function readPixel(png: Buffer, x: number, y: number): Promise<number[]> {
   const browser = await chromium.launch();
   try {
@@ -248,6 +262,19 @@ describe('capture determinism', () => {
       }
       assert.equal(new Set(hashes).size, 1, `5 captures of one source gave ${new Set(hashes).size} different images.`);
     });
+  });
+
+  it('gives the same pixels when a large image sizes its clipped and scaled box after the first paint', async () => {
+    const hashes: string[] = [];
+    for (const imageAttributes of ['', '', ' width="200" height="250"']) {
+      await withProjectCopy(async project => {
+        await addHubPhotoStrip(project, imageAttributes);
+        const out = path.join(project, '..', 'hub.png');
+        await captureBlueprint({ project, boundary: 'screen:hub', viewport: 'phone', out }, AbortSignal.timeout(CAPTURE_LIMIT_MS));
+        hashes.push(createHash('sha256').update(await readFile(out)).digest('hex'));
+      });
+    }
+    assert.equal(new Set(hashes).size, 1, `2 captures of a box that the image sizes and 1 capture of a box that the attributes size gave ${new Set(hashes).size} different images.`);
   });
 
   it('shows an SVG image as reduced motion shows it', async () => {

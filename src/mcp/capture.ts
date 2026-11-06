@@ -370,6 +370,14 @@ async function readPrototypeCaptureReadiness(timeLimitMs: number): Promise<Captu
   const images = settled.filter(problem => problem !== undefined);
   if (images.length > 0) return { fontsLate: false, images, stable: false };
 
+  // Chromium paints a box that a late image resizes with other clip bounds than a fresh layout gives, so capture builds a fresh layout after the images load.
+  const root = document.documentElement;
+  const rootStyle = root.getAttribute('style');
+  root.style.setProperty('display', 'none', 'important');
+  root.getBoundingClientRect();
+  if (rootStyle === null) root.removeAttribute('style');
+  else root.setAttribute('style', rootStyle);
+
   let previous = '';
   let stableFrames = 0;
   for (let frame = 0; frame < 7; frame += 1) {
