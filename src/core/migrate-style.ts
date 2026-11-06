@@ -82,14 +82,27 @@ export function listActiveCandidates(files: ReadonlyMap<string, string>): Candid
   });
 }
 
-/** Promotion writes a candidate file over its canonical file, so a candidate can scope a sheet to its screen only when no other boundary owns the canonical sheet. */
-function candidatesWithOwnSheets(candidates: readonly CandidateSources[], canonical: readonly BoundarySources[]): BoundarySources[] {
-  const owners = (file: string): number => canonical.filter(boundary => boundary.source === file || boundary.styles.includes(file)).length;
-  return candidates.flatMap(({ replaces, ...candidate }) => {
-    const ownCopies = replaces.filter(([target]) => owners(target) <= 1);
-    if (ownCopies[0]?.[1] !== candidate.source) return [];
-    return [{ ...candidate, styles: ownCopies.slice(1).map(([, written]) => written) }];
-  });
+interface CandidateSheets {
+  candidates: BoundarySources[];
+  /** The owners of each copy of a shared sheet: the owners of the canonical sheet, with the candidate in place of its screen. */
+  sharedCopies: Map<string, BoundarySources[]>;
+}
+
+/** Promotion writes a candidate file over its canonical file, so a copy of a sheet keeps each owner of the canonical sheet. */
+function candidateSheets(candidates: readonly CandidateSources[], canonical: readonly BoundarySources[]): CandidateSheets {
+  const owners = (file: string): BoundarySources[] => canonical.filter(boundary => boundary.source === file || boundary.styles.includes(file));
+  const sheets: CandidateSheets = { candidates: [], sharedCopies: new Map() };
+  for (const { replaces, ...candidate } of candidates) {
+    const ownCopies = replaces.filter(([target]) => owners(target).length <= 1);
+    if (ownCopies[0]?.[1] !== candidate.source) continue;
+    const boundary = { ...candidate, styles: ownCopies.slice(1).map(([, written]) => written) };
+    sheets.candidates.push(boundary);
+    for (const [target, written] of replaces.slice(1)) {
+      const shared = owners(target);
+      if (shared.length > 1) sheets.sharedCopies.set(written, shared.map(owner => (owner.kind === 'screen' && owner.id === candidate.id ? boundary : owner)));
+    }
+  }
+  return sheets;
 }
 
 export function listBoundaries(files: ReadonlyMap<string, string>): BoundarySources[] {
@@ -129,21 +142,42 @@ function compoundClasses(compound: CssCompound): string[] {
   ];
 }
 
+interface RootedOwner {
+  boundary: BoundarySources;
+  owner: BoundaryRoot;
+  rootClasses: ReadonlySet<string>;
+  innerClasses: ReadonlySet<string>;
+}
+
+function rootedOwner(boundary: BoundarySources, current: ReadonlyMap<string, string>, sourceOwners: ReadonlyMap<string, number>): RootedOwner | undefined {
+  const html = current.get(boundary.source);
+  if (html === undefined || sourceOwners.get(boundary.source) !== 1) return undefined;
+  const root = soleRoot(html, boundary);
+  if (!root) return undefined;
+  return {
+    boundary,
+    owner: { kind: boundary.kind, id: boundary.id, isSurfaceRoot: boundary.kind === 'primitive' && root.attributes.some(item => item.name === 'data-blueprint-surface') },
+    rootClasses: new Set(classesOf(root)),
+    innerClasses: new Set(listOpenTags(html).filter(tag => tag.start !== root.start).flatMap(classesOf))
+  };
+}
+
 /**
- * A class selector of a stylesheet with one owner can start at the root of that owner, so long as it still reaches each element it reached.
- * A document holds one screen, so each element is its root or inside it. A reusable sheet reaches further, so its class must be used only in its own source.
+ * A class selector of a stylesheet can start at one `:where()` of the roots of its owners, so long as it still reaches each element it reached.
+ * A document holds one screen, so in a sheet of screens each element is a root or inside it. A reusable sheet reaches further, so its class must be used only in the sources of its owners.
  * `:where()` adds no specificity, so the cascade of the sheet stays the same and the look does not change.
  */
 export function normalizeSelectorRoots(files: ReadonlyMap<string, string>, writes: Map<string, string>, changes: string[]): void {
   const current = new Map([...files, ...writes]);
   const canonical = listBoundaries(current);
-  const boundaries = [...canonical, ...candidatesWithOwnSheets(listActiveCandidates(current), canonical)];
-  const styleOwners = new Map<string, number>();
+  const { candidates, sharedCopies } = candidateSheets(listActiveCandidates(current), canonical);
+  const styleOwners = new Map<string, BoundarySources[]>();
   const sourceOwners = new Map<string, number>();
-  for (const boundary of boundaries) {
+  for (const boundary of [...canonical, ...candidates]) {
     sourceOwners.set(boundary.source, (sourceOwners.get(boundary.source) ?? 0) + 1);
-    for (const style of new Set(boundary.styles)) styleOwners.set(style, (styleOwners.get(style) ?? 0) + 1);
+    for (const style of new Set(boundary.styles)) styleOwners.set(style, [...(styleOwners.get(style) ?? []), boundary]);
   }
+  for (const [copy, owners] of sharedCopies) styleOwners.set(copy, owners);
   const classSources = new Map<string, Set<string>>();
   for (const [file, text] of current) {
     if (!file.endsWith('.html')) continue;
@@ -153,42 +187,36 @@ export function normalizeSelectorRoots(files: ReadonlyMap<string, string>, write
   }
   let selectors = 0;
   let sheets = 0;
-  for (const boundary of boundaries) {
-    const html = current.get(boundary.source);
-    if (html === undefined || sourceOwners.get(boundary.source) !== 1) continue;
-    const root = soleRoot(html, boundary);
-    if (!root) continue;
-    const attribute = `[data-blueprint-${boundary.kind}="${boundary.id}"]`;
-    const owner: BoundaryRoot = { kind: boundary.kind, id: boundary.id, isSurfaceRoot: boundary.kind === 'primitive' && root.attributes.some(item => item.name === 'data-blueprint-surface') };
-    const rootClasses = new Set(classesOf(root));
-    const inner = new Set(listOpenTags(html).filter(tag => tag.start !== root.start).flatMap(classesOf));
-    for (const style of boundary.styles) {
-      const css = current.get(style);
-      if (css === undefined || styleOwners.get(style) !== 1) continue;
-      const inserts: Array<{ at: number; text: string }> = [];
-      for (const { selector, start } of listCssSelectorStarts(css)) {
-        const first = selector.compounds[0];
-        if (!first || compoundStartsAt(first, owner)) continue;
-        const lead = SELECTOR_TYPE.exec(css.slice(start))?.[0] ?? '';
-        const names = compoundClasses(first);
-        const isScreen = boundary.kind === 'screen';
-        if (isScreen && (DOCUMENT_ELEMENTS.has(lead.toLowerCase()) || selector.text.startsWith(':'))) continue;
-        if (!isScreen && (names.length === 0 || names.some(name => [...(classSources.get(name) ?? [])].some(file => file !== boundary.source)))) continue;
-        const onRoot = names.some(name => rootClasses.has(name));
-        const insideRoot = names.length > 0 && !onRoot;
-        if (insideRoot) {
-          inserts.push({ at: start, text: `:where(${attribute}) ` });
-        } else {
-          const reachesInside = isScreen || names.some(name => inner.has(name));
-          inserts.push({ at: start + lead.length, text: reachesInside ? `:where(${attribute}, ${attribute} *)` : `:where(${attribute})` });
-        }
+  for (const [style, owners] of styleOwners) {
+    const css = current.get(style);
+    const roots = owners.map(boundary => rootedOwner(boundary, current, sourceOwners)).filter((item): item is RootedOwner => item !== undefined);
+    if (css === undefined || roots.length !== owners.length) continue;
+    const attributes = roots.map(({ boundary }) => `[data-blueprint-${boundary.kind}="${boundary.id}"]`);
+    const sources = new Set(roots.map(({ boundary }) => boundary.source));
+    const isScreen = roots.every(({ boundary }) => boundary.kind === 'screen');
+    const inserts: Array<{ at: number; text: string }> = [];
+    for (const { selector, start } of listCssSelectorStarts(css)) {
+      const first = selector.compounds[0];
+      if (!first || compoundStartsAt(first, roots.map(({ owner }) => owner))) continue;
+      const lead = SELECTOR_TYPE.exec(css.slice(start))?.[0] ?? '';
+      const names = compoundClasses(first);
+      if (isScreen && (DOCUMENT_ELEMENTS.has(lead.toLowerCase()) || selector.text.startsWith(':'))) continue;
+      if (!isScreen && (names.length === 0 || names.some(name => [...(classSources.get(name) ?? [])].some(file => !sources.has(file))))) continue;
+      const onRoot = names.some(name => roots.some(({ rootClasses }) => rootClasses.has(name)));
+      const insideRoot = names.length > 0 && !onRoot;
+      if (insideRoot) {
+        inserts.push({ at: start, text: `:where(${attributes.join(', ')}) ` });
+      } else {
+        const reachesInside = isScreen || names.some(name => roots.some(({ innerClasses }) => innerClasses.has(name)));
+        const inside = attributes.map(attribute => `${attribute} *`);
+        inserts.push({ at: start + lead.length, text: `:where(${[...attributes, ...(reachesInside ? inside : [])].join(', ')})` });
       }
-      if (inserts.length === 0) continue;
-      writes.set(style, insertIntoCss(css, inserts));
-      current.set(style, writes.get(style) as string);
-      selectors += inserts.length;
-      sheets += 1;
     }
+    if (inserts.length === 0) continue;
+    writes.set(style, insertIntoCss(css, inserts));
+    current.set(style, writes.get(style) as string);
+    selectors += inserts.length;
+    sheets += 1;
   }
   if (selectors > 0) {
     changes.push(`Started ${countPhrase(selectors, 'selector')} at the boundary root with :where(), in ${countPhrase(sheets, 'stylesheet')}. The look does not change.`);

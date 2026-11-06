@@ -362,12 +362,15 @@ function isOwnClass(name: string, owner: BoundaryRoot): boolean {
   return name === owner.id || name.startsWith(`${owner.id}__`) || name.startsWith(`${owner.id}--`);
 }
 
-/** The compiler joins each stylesheet into one document without a scope. A class in the namespace of the boundary is as narrow as its root attribute. */
-export function compoundStartsAt(compound: CssCompound | undefined, owner: BoundaryRoot): boolean {
+/**
+ * The compiler joins each stylesheet into one document without a scope. A class in the namespace of the boundary is as narrow as its root attribute.
+ * A branch of `:is()` or `:where()` can start at another owner than the branch beside it, because each owner loads the sheet.
+ */
+export function compoundStartsAt(compound: CssCompound | undefined, owners: readonly BoundaryRoot[]): boolean {
   if (!compound) return false;
-  return compound.attributes.some(match => isRootAttribute(match, owner))
-    || compound.classes.some(name => isOwnClass(name, owner))
-    || compound.alternatives.some(branches => branches.length > 0 && branches.every(branch => compoundStartsAt(branch.compounds[0], owner)));
+  return compound.attributes.some(match => owners.some(owner => isRootAttribute(match, owner)))
+    || compound.classes.some(name => owners.some(owner => isOwnClass(name, owner)))
+    || compound.alternatives.some(branches => branches.length > 0 && branches.every(branch => compoundStartsAt(branch.compounds[0], owners)));
 }
 
 function forEachRule(context: StyleContext, visit: (rule: CssRule, styleRef: string, owners: Boundary[]) => void): void {
@@ -378,7 +381,6 @@ function forEachRule(context: StyleContext, visit: (rule: CssRule, styleRef: str
 
 const SELECTOR_ROOTS_LISTED = 3;
 
-/** A rule that starts at one owner stops for each other owner, so a shared stylesheet needs one copy of the selector for each owner. */
 function selectorRootMessage(selector: string, owners: Boundary[], styleRef: string): string {
   const rootOf = ({ kind, id }: Boundary): string => `[data-blueprint-${kind}="${id}"]`;
   const moveRule = 'move this rule to the stylesheet of the boundary that it styles.';
@@ -388,8 +390,8 @@ function selectorRootMessage(selector: string, owners: Boundary[], styleRef: str
   }
   const unlisted = owners.length - SELECTOR_ROOTS_LISTED;
   const roots = owners.slice(0, SELECTOR_ROOTS_LISTED).map(rootOf).join(', ');
-  const more = unlisted > 0 ? `, and ${unlisted} more ${unlisted === 1 ? 'boundary' : 'boundaries'} that ${unlisted === 1 ? 'lists' : 'list'} this stylesheet` : '';
-  return `selector "${selector}" does not start at the root of any of the ${owners.length} boundaries that use ${styleRef}. Fix: write this selector once for each boundary in ${styleRef}, and start each copy with one root: ${roots}${more}. Or ${moveRule}`;
+  const more = unlisted > 0 ? `, with the roots of ${unlisted} more ${unlisted === 1 ? 'boundary' : 'boundaries'} that ${unlisted === 1 ? 'lists' : 'list'} this stylesheet` : '';
+  return `selector "${selector}" does not start at the root of any of the ${owners.length} boundaries that use ${styleRef}. Fix: start this selector with one :where() that lists the root of each boundary that it styles, as in ":where(${roots}) ${selector}", in ${styleRef}${more}. Or nest this rule in a rule whose selector is that :where(). Or ${moveRule}`;
 }
 
 function checkSelectorRoots(context: StyleContext): StyleRuleIssue[] {
@@ -397,7 +399,7 @@ function checkSelectorRoots(context: StyleContext): StyleRuleIssue[] {
   forEachRule(context, (rule, styleRef, owners) => {
     if (rule.nested) return;
     for (const selector of rule.selectors) {
-      if (owners.some(owner => compoundStartsAt(selector.compounds[0], owner))) continue;
+      if (compoundStartsAt(selector.compounds[0], owners)) continue;
       issues.push({
         rule: 'selector-root',
         boundary: owners[0].label,

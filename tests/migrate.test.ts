@@ -185,6 +185,27 @@ describe('Blueprint migrate', () => {
     assert.equal(migrateProjectFiles(input).writes.get('prototype/primitives/slider.css'), '.a[data-blueprint-variant="hero"] { color: inherit');
   });
 
+  it('starts each selector of a candidate copy of a shared sheet at the roots of each owner of that sheet', () => {
+    const shared = 'prototype/screens/shared.css';
+    const copy = 'prototype/screens/shared.exploration-look-calm.css';
+    const files = new Map(Object.entries({
+      'primitives.json': { primitives: [] },
+      'components.json': { components: [] },
+      'screens.json': { screens: ['a', 'b'].map(id => ({ id, prototype: { source: `prototype/screens/${id}.html`, styles: [shared] } })) },
+      'explorations/look.json': { exploration: { lifecycle: 'active', target: { screenId: 'a' }, candidates: [{ id: 'calm', prototype: { source: 'prototype/screens/a.exploration-look-calm.html', styles: [copy] } }] } },
+      'prototype/screens/a.html': '<main data-blueprint-screen="a"><p class="note">A</p></main>',
+      'prototype/screens/b.html': '<main data-blueprint-screen="b"><p class="note">B</p></main>',
+      'prototype/screens/a.exploration-look-calm.html': '<main data-blueprint-screen="a"><p class="note">A</p></main>',
+      [shared]: '.note { color: inherit; }',
+      [copy]: '.note { color: inherit; }'
+    }).map(([file, value]) => [file, typeof value === 'string' ? value : JSON.stringify(value)]));
+    const writes = new Map<string, string>();
+    normalizeSelectorRoots(files, writes, []);
+    const rooted = ':where([data-blueprint-screen="a"], [data-blueprint-screen="b"]) .note { color: inherit; }';
+    assert.equal(writes.get(shared), rooted);
+    assert.equal(writes.get(copy), rooted);
+  });
+
   it('moves flows to declared pages, fills the fixed screen and token shapes, and puts every file on the current schema', async () => {
     const input = await migrationInput(fixtureRoots[0]);
     const screens = JSON.parse(input.files.get('screens.json')!) as ScreenFile & Record<string, unknown>;

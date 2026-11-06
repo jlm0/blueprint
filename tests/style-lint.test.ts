@@ -65,10 +65,10 @@ describe('local style value lint', () => {
     const root = (bundle: { screens: { screens: { id: string }[] } }, index: number): string => `[data-blueprint-screen="${bundle.screens.screens[index].id}"]`;
     const bundle = await loadProjectFromFs(meridianRoot);
     assert.deepEqual(await shared(2), [
-      `selector ".stray" does not start at the root of any of the 2 boundaries that use prototype/shared.css. Fix: write this selector once for each boundary in prototype/shared.css, and start each copy with one root: ${root(bundle, 0)}, ${root(bundle, 1)}. Or move this rule to the stylesheet of the boundary that it styles.`
+      `selector ".stray" does not start at the root of any of the 2 boundaries that use prototype/shared.css. Fix: start this selector with one :where() that lists the root of each boundary that it styles, as in ":where(${root(bundle, 0)}, ${root(bundle, 1)}) .stray", in prototype/shared.css. Or nest this rule in a rule whose selector is that :where(). Or move this rule to the stylesheet of the boundary that it styles.`
     ]);
     assert.deepEqual(await shared(4), [
-      `selector ".stray" does not start at the root of any of the 4 boundaries that use prototype/shared.css. Fix: write this selector once for each boundary in prototype/shared.css, and start each copy with one root: ${root(bundle, 0)}, ${root(bundle, 1)}, ${root(bundle, 2)}, and 1 more boundary that lists this stylesheet. Or move this rule to the stylesheet of the boundary that it styles.`
+      `selector ".stray" does not start at the root of any of the 4 boundaries that use prototype/shared.css. Fix: start this selector with one :where() that lists the root of each boundary that it styles, as in ":where(${root(bundle, 0)}, ${root(bundle, 1)}, ${root(bundle, 2)}) .stray", in prototype/shared.css, with the roots of 1 more boundary that lists this stylesheet. Or nest this rule in a rule whose selector is that :where(). Or move this rule to the stylesheet of the boundary that it styles.`
     ]);
   });
 
@@ -82,6 +82,26 @@ describe('local style value lint', () => {
     const selectors = screens.map(screen => `[data-blueprint-screen="${screen.id}"] .stray`).join(', ');
     bundle.prototypeSourceContents['prototype/shared.css'] = `${selectors} { margin: 0; }`;
     assert.deepEqual(collectStyleRuleIssues(bundle).filter(issue => issue.rule === 'selector-root' && issue.location === 'prototype/shared.css'), []);
+  });
+
+  it('clears selector-root on a shared stylesheet with one :where() or :is() whose each branch starts at an owner', async () => {
+    const bundle = await loadProjectFromFs(meridianRoot);
+    const screens = bundle.screens.screens.slice(0, 3);
+    for (const screen of screens) {
+      assert.ok(screen.prototype);
+      screen.prototype.styles = ['prototype/shared.css'];
+    }
+    const roots = screens.map(screen => `[data-blueprint-screen="${screen.id}"]`);
+    bundle.prototypeSourceContents['prototype/shared.css'] = [
+      `:where(${roots.join(', ')}) .stray { margin: 0; }`,
+      `:is(${roots.join(', ')}) > .other { margin: 0; }`,
+      `.lead:where(${roots.join(', ')}, ${roots.map(root => `${root} *`).join(', ')}) { margin: 0; }`,
+      `:where(${roots.join(', ')}) { .nested { margin: 0; } }`,
+      `:where(${roots[0]}, .stray) .outside { margin: 0; }`
+    ].join('\n');
+    assert.deepEqual(collectStyleRuleIssues(bundle).filter(issue => issue.rule === 'selector-root' && issue.location === 'prototype/shared.css').map(issue => issue.message.split(' does not')[0]), [
+      `selector ":where(${roots[0]}, .stray) .outside"`
+    ]);
   });
 
   it('holds canonical primitive CSS to the same token-only rule', async () => {

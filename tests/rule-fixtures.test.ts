@@ -936,6 +936,24 @@ describe('migrate normalizers for the rules', () => {
     }, MERIDIAN);
   });
 
+  it('starts a selector of a sheet that each screen shares at one :where() of their roots', async () => {
+    const webRoot = '[data-blueprint-screen="web-home"]';
+    const shared = 'prototype/screens/shared.css';
+    const { output, secondRunIsUpToDate } = await migrateAfter(async project => {
+      await project.home('<div class="panel"></div>', ' class="shell"');
+      await project.write('prototype/screens/web-home.html', `<main data-blueprint-screen="web-home" data-blueprint-state="default" class="shell"><div class="panel"></div></main>\n`);
+      await project.write(shared, '.panel { margin: 0; }\n.shell { margin: 0; }\n');
+      await project.json('screens.json', value => {
+        for (const screen of value.screens) screen.prototype.styles.push(shared);
+      });
+    });
+    const css = output.writes.get(shared) as string;
+    const roots = `${ROOT}, ${webRoot}`;
+    assert.ok(css.includes(`:where(${roots}) .panel { margin: 0; }`), css);
+    assert.ok(css.includes(`:where(${roots}, ${ROOT} *, ${webRoot} *).shell { margin: 0; }`), css);
+    assert.equal(secondRunIsUpToDate, true);
+  });
+
   it('leaves a selector of a reusable when another source uses its class', async () => {
     const { output } = await migrateAfter(async project => {
       await project.home('<div class="shared"></div>');
