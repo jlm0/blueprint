@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "3.0.0",
+  "schemaVersion": "3.1.0",
   "project": {
     "id": "mira-ai",
     "name": "Mira",
@@ -56,5 +56,6 @@
     ],
     "network": "deny",
     "scripts": "none"
-  }
+  },
+  "baseSheet": ""
 }

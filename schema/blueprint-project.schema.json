@@ -561,6 +561,7 @@
         "states",
         "unsupported",
         "slots",
+        "params",
         "prototype",
         "tokenGroupIds",
         "tokenRoles",
@@ -608,7 +609,7 @@
       "properties": {
         "schemaVersion": {
           "type": "string",
-          "const": "3.0.0"
+          "const": "3.1.0"
         },
         "projectId": {
           "type": "string"
@@ -777,7 +778,7 @@
       "properties": {
         "schemaVersion": {
           "type": "string",
-          "const": "3.0.0"
+          "const": "3.1.0"
         },
         "projectId": {
           "type": "string"
@@ -1106,7 +1107,7 @@
       "properties": {
         "schemaVersion": {
           "type": "string",
-          "const": "3.0.0"
+          "const": "3.1.0"
         },
         "projectId": {
           "type": "string"
@@ -1268,7 +1269,7 @@
       "properties": {
         "schemaVersion": {
           "type": "string",
-          "const": "3.0.0"
+          "const": "3.1.0"
         },
         "handoffContractVersion": {
           "type": "string"
@@ -1304,7 +1305,8 @@
         "defaultBoardId",
         "boards",
         "framePresets",
-        "prototypeHost"
+        "prototypeHost",
+        "baseSheet"
       ]
     },
     "primitive": {
@@ -1316,7 +1318,7 @@
       "properties": {
         "schemaVersion": {
           "type": "string",
-          "const": "3.0.0"
+          "const": "3.1.0"
         },
         "projectId": {
           "type": "string"
@@ -1723,7 +1725,7 @@
       "properties": {
         "schemaVersion": {
           "type": "string",
-          "const": "3.0.0"
+          "const": "3.1.0"
         },
         "projectId": {
           "type": "string"
@@ -1910,7 +1912,7 @@
       "properties": {
         "schemaVersion": {
           "type": "string",
-          "const": "3.0.0"
+          "const": "3.1.0"
         },
         "projectId": {
           "type": "string"
@@ -2022,7 +2024,7 @@
       "properties": {
         "schemaVersion": {
           "type": "string",
-          "const": "3.0.0"
+          "const": "3.1.0"
         },
         "projectId": {
           "type": "string"
@@ -2140,7 +2142,7 @@
       "properties": {
         "schemaVersion": {
           "type": "string",
-          "const": "3.0.0"
+          "const": "3.1.0"
         },
         "projectId": {
           "type": "string"

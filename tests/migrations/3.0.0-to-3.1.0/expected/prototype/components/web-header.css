@@ -1,0 +1,55 @@
+[data-blueprint-component="web-header"] {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: stretch;
+  gap: var(--app-space-10);
+  height: 64px;
+  padding: 0 var(--app-space-8);
+  border-bottom: 1px solid var(--app-color-border);
+  background: var(--app-color-background);
+}
+
+.web-header__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--app-color-foreground);
+  text-decoration: none;
+}
+
+.web-header__globe {
+  height: 26px;
+}
+
+.web-header__wordmark {
+  height: 20px;
+}
+
+[data-blueprint-component="web-header"] .web-header__tabs {
+  align-self: stretch;
+}
+
+[data-blueprint-component="web-header"][data-blueprint-state="overview"] .web-header__tabs--transactions,
+[data-blueprint-component="web-header"][data-blueprint-state="transactions"] .web-header__tabs--overview {
+  display: none;
+}
+
+.web-header__actions {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-3);
+}
+
+[data-blueprint-component="web-header"] .web-header__search {
+  width: 248px;
+}
+
+.web-header__kbd {
+  position: absolute;
+  left: 204px;
+  color: var(--app-color-muted);
+  font: var(--app-type-code);
+  font-size: var(--app-text-11);
+}

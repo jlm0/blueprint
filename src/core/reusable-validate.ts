@@ -23,7 +23,6 @@ import {
   REUSABLE_LIMITS,
   REUSABLE_PROTOTYPE_FIELDS,
   REUSABLE_SLOT_FIELDS,
-  REUSABLE_OPTIONAL_FIELDS,
   REUSABLE_PARAM_FIELDS,
   PARAM_TYPES,
   REUSABLE_VARIANT_OPTIONAL_FIELDS,
@@ -101,7 +100,7 @@ function validateReusable(context: ReusableContext, kind: ReusableKind, item: un
     return;
   }
   const reusable = item as ReusableDefinition;
-  checkClosedObject(errors, label, item, REUSABLE_FIELDS, REUSABLE_OPTIONAL_FIELDS);
+  checkClosedObject(errors, label, item, REUSABLE_FIELDS);
   const contract = kind === 'primitive' ? basePrimitive(reusable.id) : undefined;
 
   checkId(errors, label, reusable.id);

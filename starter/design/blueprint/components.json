@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "3.0.0",
+  "schemaVersion": "3.1.0",
   "projectId": "starter-app",
   "groups": [
     {
@@ -67,6 +67,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/components/action-cluster.html",
         "styles": [

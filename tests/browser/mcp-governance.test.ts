@@ -12,6 +12,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import type { BlueprintProjectSnapshot, BlueprintProjectSnapshotDelta } from '../../src/core/activity';
 import { applyProjectBundleDelta } from '../../src/core/bundle-delta';
 import { loadProjectFromFs } from '../../src/core/load';
+import { BLUEPRINT_SCHEMA_VERSION } from '../../src/core/schema-version';
 import type { BlueprintProjectBundle, LinkedProjectBundle } from '../../src/core/types';
 import { serveBlueprint, type BlueprintServeHandle } from '../../src/mcp/operations';
 import { loadValidatedProject } from '../../src/mcp/project-validation';
@@ -1036,7 +1037,7 @@ describe('Blueprint MCP and template governance', () => {
         assertToolError(await session.client.callTool({ name: 'index', arguments: { project: projectCopy } }), /manifest\.json is on schema "1\.0\.0".*Fix: run the migrate tool/);
         const validation = structured(await session.client.callTool({ name: 'validate', arguments: { project: projectCopy } }));
         assert.deepEqual(validation.errors, [
-          'manifest.json is on schema "1.0.0", and Blueprint now reads "3.0.0". Fix: run the migrate tool on this project, then fix each error that it returns.'
+          `manifest.json is on schema "1.0.0", and Blueprint now reads "${BLUEPRINT_SCHEMA_VERSION}". Fix: run the migrate tool on this project, then fix each error that it returns.`
         ]);
 
         const served = await call(session, 'serve', { project: projectCopy, port: 0 });
@@ -1051,7 +1052,7 @@ describe('Blueprint MCP and template governance', () => {
         assert.match((await refusedPrototype.json() as { detail: string }).detail, /manifest\.json is on schema "1\.0\.0"/);
 
         const migrated = await call(session, 'migrate', { project: projectCopy });
-        assert.deepEqual([migrated.fromVersion, migrated.toVersion, migrated.files], ['1.0.0', '3.0.0', ['manifest.json']]);
+        assert.deepEqual([migrated.fromVersion, migrated.toVersion, migrated.files], ['1.0.0', BLUEPRINT_SCHEMA_VERSION, ['manifest.json']]);
         assert.equal((migrated.validation as { ok: boolean }).ok, true);
         await assertEventually(async () => (await (await fetch(served.url as string)).text()).includes('__BLUEPRINT_PROJECT_BUNDLE__'));
         assert.equal((await fetch(snapshotUrl, { method: 'HEAD', signal: AbortSignal.timeout(750) })).status, 200);
@@ -1595,7 +1596,7 @@ describe('Blueprint MCP and template governance', () => {
         await writeFile(path.join(out, 'inspo', 'ref-1.png'), png);
         await symlink(path.join(out, 'manifest.json'), path.join(out, 'inspo', 'leak.png'));
         await writeFile(path.join(out, 'inspo.json'), `${JSON.stringify({
-          schemaVersion: '3.0.0',
+          schemaVersion: BLUEPRINT_SCHEMA_VERSION,
           projectId: 'app-i',
           entries: [{ id: 'ref-1', sourceUrl: 'https://images.example.com/a.png', image: 'inspo/ref-1.png', aspects: ['mark'], stance: 'like', note: 'this mark', reading: '' }],
           directions: []

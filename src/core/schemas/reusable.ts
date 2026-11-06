@@ -87,7 +87,7 @@ export const reusableSchema = named('reusable', z.strictObject({
   states: reusableAxisSchema,
   unsupported: z.array(reusableUnsupportedCombinationSchema),
   slots: z.array(reusableSlotSchema),
-  params: z.array(reusableParamSchema).optional(),
+  params: z.array(reusableParamSchema),
   prototype: reusablePrototypeSourceSchema,
   tokenGroupIds: z.array(z.string()).min(1),
   /** Token reference to reusable visual role mapping. */

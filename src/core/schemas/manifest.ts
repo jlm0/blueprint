@@ -48,7 +48,7 @@ export const manifestSchema = named('manifest', z.object({
   boards: z.array(boardSchema),
   framePresets: z.array(framePresetSchema),
   prototypeHost: prototypeHostPolicySchema,
-  baseSheet: z.string().optional()
+  baseSheet: z.string()
 }));
 
 export type BoardKind = z.infer<typeof boardKindSchema>;

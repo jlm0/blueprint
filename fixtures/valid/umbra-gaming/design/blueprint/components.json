@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "3.0.0",
+  "schemaVersion": "3.1.0",
   "projectId": "umbra-gaming",
   "groups": [
     {
@@ -104,6 +104,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/components/pass-track.html",
         "styles": [
@@ -242,6 +243,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/components/event-card.html",
         "styles": [
@@ -383,6 +385,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/components/challenge-row.html",
         "styles": [
@@ -534,6 +537,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/components/squad-member.html",
         "styles": [
@@ -680,6 +684,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/components/stat-meter.html",
         "styles": [
@@ -832,6 +837,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/components/edition-card.html",
         "styles": [
@@ -963,6 +969,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/components/mode-tile.html",
         "styles": [
@@ -1085,6 +1092,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/components/rank-emblem.html",
         "styles": [

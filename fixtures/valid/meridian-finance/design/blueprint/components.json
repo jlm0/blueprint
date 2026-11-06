@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "3.0.0",
+  "schemaVersion": "3.1.0",
   "projectId": "meridian-finance",
   "groups": [
     {
@@ -91,6 +91,7 @@
       },
       "unsupported": [],
       "slots": [],
+      "params": [],
       "prototype": {
         "source": "prototype/components/web-header.html",
         "styles": [
@@ -255,6 +256,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/components/balance-card.html",
         "styles": [
@@ -388,6 +390,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/components/cashflow-chart.html",
         "styles": [
@@ -542,6 +545,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/components/transaction-row.html",
         "styles": [
@@ -700,6 +704,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/components/account-tile.html",
         "styles": [
@@ -846,6 +851,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/components/amount-field.html",
         "styles": [
@@ -990,6 +996,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/components/upcoming-payment.html",
         "styles": [
@@ -1149,6 +1156,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/components/transfer-summary.html",
         "styles": [

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "3.0.0",
+  "schemaVersion": "3.1.0",
   "projectId": "mira-ai",
   "groups": [
     {
@@ -86,6 +86,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/components/composer.html",
         "styles": [
@@ -216,6 +217,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/components/insight-chart.html",
         "styles": [
@@ -341,6 +343,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/components/prompt-card.html",
         "styles": [
@@ -472,6 +475,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/components/source-item.html",
         "styles": [

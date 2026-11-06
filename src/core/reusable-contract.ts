@@ -51,6 +51,7 @@ export const REUSABLE_FIELDS = [
   'states',
   'unsupported',
   'slots',
+  'params',
   'prototype',
   'tokenGroupIds',
   'tokenRoles',
@@ -68,7 +69,6 @@ export const REUSABLE_AXIS_FIELDS = ['default', 'values'] as const;
 export const REUSABLE_AXIS_VALUE_FIELDS = ['id', 'name', 'description'] as const;
 export const REUSABLE_VARIANT_OPTIONAL_FIELDS = ['canvas'] as const;
 export const REUSABLE_SLOT_FIELDS = ['id', 'name', 'description', 'accepts'] as const;
-export const REUSABLE_OPTIONAL_FIELDS = ['params'] as const;
 export const REUSABLE_PARAM_FIELDS = ['id', 'name', 'description', 'type'] as const;
 export const PARAM_TYPES = ['length', 'percentage', 'number', 'angle', 'color'] as const;
 export const PARAM_ATTRIBUTE_PREFIX = 'param-';

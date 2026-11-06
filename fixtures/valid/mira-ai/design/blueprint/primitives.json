@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "3.0.0",
+  "schemaVersion": "3.1.0",
   "projectId": "mira-ai",
   "primitives": [
     {
@@ -152,6 +152,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/primitives/button.html",
         "styles": [
@@ -306,6 +307,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/primitives/input.html",
         "styles": [
@@ -421,6 +423,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/primitives/checkbox.html",
         "styles": [
@@ -530,6 +533,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/primitives/switch.html",
         "styles": [
@@ -619,6 +623,7 @@
       },
       "unsupported": [],
       "slots": [],
+      "params": [],
       "prototype": {
         "source": "prototype/primitives/otp-input.html",
         "styles": [
@@ -715,6 +720,7 @@
       },
       "unsupported": [],
       "slots": [],
+      "params": [],
       "prototype": {
         "source": "prototype/primitives/slider.html",
         "styles": [
@@ -822,6 +828,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/primitives/surface.html",
         "styles": [
@@ -928,6 +935,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/primitives/card.html",
         "styles": [
@@ -1034,6 +1042,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/primitives/nav-bar.html",
         "styles": [
@@ -1121,6 +1130,7 @@
       },
       "unsupported": [],
       "slots": [],
+      "params": [],
       "prototype": {
         "source": "prototype/primitives/back-button.html",
         "styles": [
@@ -1207,6 +1217,7 @@
       },
       "unsupported": [],
       "slots": [],
+      "params": [],
       "prototype": {
         "source": "prototype/primitives/separator.html",
         "styles": [
@@ -1278,6 +1289,7 @@
       },
       "unsupported": [],
       "slots": [],
+      "params": [],
       "prototype": {
         "source": "prototype/primitives/list.html",
         "styles": [
@@ -1380,6 +1392,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/primitives/pressable-row.html",
         "styles": [
@@ -1470,6 +1483,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/primitives/row-layout.html",
         "styles": [
@@ -1552,6 +1566,7 @@
       },
       "unsupported": [],
       "slots": [],
+      "params": [],
       "prototype": {
         "source": "prototype/primitives/loading-mark.html",
         "styles": [
@@ -1677,6 +1692,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/primitives/badge.html",
         "styles": [
@@ -1775,6 +1791,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/primitives/icon.html",
         "styles": [
@@ -1850,6 +1867,7 @@
       },
       "unsupported": [],
       "slots": [],
+      "params": [],
       "prototype": {
         "source": "prototype/primitives/skeleton.html",
         "styles": [
@@ -1944,6 +1962,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/primitives/alert-dialog.html",
         "styles": [
@@ -2036,6 +2055,7 @@
       },
       "unsupported": [],
       "slots": [],
+      "params": [],
       "prototype": {
         "source": "prototype/primitives/context-menu.html",
         "styles": [
@@ -2135,6 +2155,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/primitives/bottom-sheet.html",
         "styles": [
@@ -2242,6 +2263,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/primitives/text.html",
         "styles": [
@@ -2347,6 +2369,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/primitives/radio.html",
         "styles": [
@@ -2463,6 +2486,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/primitives/select.html",
         "styles": [
@@ -2566,6 +2590,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/primitives/tabs.html",
         "styles": [
@@ -2671,6 +2696,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/primitives/toast.html",
         "styles": [
@@ -2795,6 +2821,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/primitives/textarea.html",
         "styles": [
@@ -2911,6 +2938,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/primitives/avatar.html",
         "styles": [
@@ -3011,6 +3039,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/primitives/progress.html",
         "styles": [
@@ -3102,6 +3131,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/primitives/tooltip.html",
         "styles": [
@@ -3209,6 +3239,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/primitives/inline-alert.html",
         "styles": [
@@ -3306,6 +3337,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/primitives/segmented-control.html",
         "styles": [
@@ -3404,6 +3436,7 @@
           ]
         }
       ],
+      "params": [],
       "prototype": {
         "source": "prototype/primitives/table-row.html",
         "styles": [
