@@ -133,6 +133,17 @@ describe('local style value lint', () => {
     assert.deepEqual(collectStyleRuleIssues(bundle).filter(issue => issue.rule === 'unnamed-owner'), []);
   });
 
+  it('checks a nested selector once for each parent selector and reports the first copy that fails', async () => {
+    const bundle = await loadProjectFromFs(meridianRoot);
+    const root = '[data-blueprint-screen="transactions"]';
+    bundle.prototypeSourceContents[screenCss] += `\n:where(${root}), ${root}.alt { :not(&) { margin: 0; } .x:not(&) { margin: 0; } }\n.stray, ${root} { & .y { margin: 0; } }`;
+    assert.deepEqual(collectStyleRuleIssues(bundle).filter(issue => issue.location === screenCss).map(issue => `${issue.rule} ${issue.message.split(' does not')[0]}`), [
+      `selector-root selector ":not(&)" nested in ":where(${root})"`,
+      `selector-root selector ".x:not(&)" nested in ":where(${root})"`,
+      'selector-root selector ".stray"'
+    ]);
+  });
+
   it('holds canonical primitive CSS to the same token-only rule', async () => {
     const bundle = await loadProjectFromFs(starterRoot);
     assert.deepEqual(lintLocalStyleValues(bundle), []);

@@ -370,7 +370,29 @@ export function compoundStartsAt(compound: CssCompound | undefined, owners: read
   if (!compound) return false;
   return compound.attributes.some(match => owners.some(owner => isRootAttribute(match, owner)))
     || compound.classes.some(name => owners.some(owner => isOwnClass(name, owner)))
-    || compound.alternatives.some(branches => branches.length > 0 && branches.every(branch => compoundStartsAt(branch.compounds[0], owners)));
+    || compound.alternatives.some(branches => branches.length > 0 && branches.every(branch => selectorStartsAt(branch, owners)));
+}
+
+const SIBLING_COMBINATORS: ReadonlySet<string> = new Set(['+', '~']);
+
+/**
+ * True when the compound can only be the root of an owner, directly or in each branch of one `:is()` or `:where()`.
+ * A class with `:where(&, & *)` names an element that the boundary places, so its sibling stays inside the boundary.
+ */
+function isOwnerRoot(compound: CssCompound | undefined, owners: readonly BoundaryRoot[]): boolean {
+  if (!compound) return false;
+  return compound.attributes.some(match => owners.some(owner => isRootAttribute(match, owner)))
+    || compound.alternatives.some(branches => branches.length > 0 && branches.every(branch => isOwnerRoot(branch.compounds.at(-1), owners)));
+}
+
+/** The sibling of a root is outside the boundary, unless it is a root of an owner too, as in a separator between two rows. */
+function leavesRootAsSibling(selector: CssSelector, owners: readonly BoundaryRoot[]): boolean {
+  if (!SIBLING_COMBINATORS.has(selector.combinators[0]) || !isOwnerRoot(selector.compounds[0], owners)) return false;
+  return !selectorStartsAt({ text: selector.text, compounds: selector.compounds.slice(1), combinators: selector.combinators.slice(1) }, owners);
+}
+
+function selectorStartsAt(selector: CssSelector, owners: readonly BoundaryRoot[]): boolean {
+  return compoundStartsAt(selector.compounds[0], owners) && !leavesRootAsSibling(selector, owners);
 }
 
 function forEachRule(context: StyleContext, visit: (rule: CssRule, styleRef: string, owners: Boundary[]) => void): void {
@@ -379,35 +401,49 @@ function forEachRule(context: StyleContext, visit: (rule: CssRule, styleRef: str
   });
 }
 
+/** A nested selector has one copy for each parent selector, so a check reports only the first copy of it that fails. */
+function forEachSelector(rule: CssRule, report: (selector: CssSelector) => boolean): void {
+  const reported = new Set<number>();
+  for (const selector of rule.selectors) {
+    if (selector.nested && reported.has(selector.nested.index)) continue;
+    if (report(selector) && selector.nested) reported.add(selector.nested.index);
+  }
+}
+
+function quoted(selector: CssSelector): string {
+  return selector.nested ? `selector "${selector.text}" nested in "${selector.nested.parent.text}"` : `selector "${selector.text}"`;
+}
+
 const SELECTOR_ROOTS_LISTED = 3;
 
-function selectorRootMessage(selector: string, owners: Boundary[], styleRef: string): string {
+function selectorRootMessage(selector: CssSelector, owners: Boundary[], styleRef: string): string {
   const rootOf = ({ kind, id }: Boundary): string => `[data-blueprint-${kind}="${id}"]`;
   const moveRule = 'move this rule to the stylesheet of the boundary that it styles.';
+  const [owner] = owners;
+  const ownerText = owners.length === 1 ? `${owner.kind} "${owner.id}"` : `any of the ${owners.length} boundaries that use ${styleRef}`;
+  if (leavesRootAsSibling(selector, owners)) {
+    return `${quoted(selector)} leaves the root of ${ownerText} through a sibling combinator. Fix: put a descendant or a child combinator after ${selector.nested ? '&' : 'the root'} in ${styleRef}, or ${moveRule}`;
+  }
+  if (selector.nested) {
+    return `${quoted(selector)} does not start at the root of ${ownerText}. Fix: start this nested selector with & in ${styleRef}, so that it starts at its parent rule. Or ${moveRule}`;
+  }
   if (owners.length === 1) {
-    const [owner] = owners;
-    return `selector "${selector}" does not start at the root of ${owner.kind} "${owner.id}". Fix: start this selector with ${rootOf(owner)} in ${styleRef}, or ${moveRule}`;
+    return `${quoted(selector)} does not start at the root of ${ownerText}. Fix: start this selector with ${rootOf(owner)} in ${styleRef}, or ${moveRule}`;
   }
   const unlisted = owners.length - SELECTOR_ROOTS_LISTED;
   const roots = owners.slice(0, SELECTOR_ROOTS_LISTED).map(rootOf).join(', ');
   const more = unlisted > 0 ? `, with the roots of ${unlisted} more ${unlisted === 1 ? 'boundary' : 'boundaries'} that ${unlisted === 1 ? 'lists' : 'list'} this stylesheet` : '';
-  return `selector "${selector}" does not start at the root of any of the ${owners.length} boundaries that use ${styleRef}. Fix: start this selector with one :where() that lists the root of each boundary that it styles, as in ":where(${roots}) ${selector}", in ${styleRef}${more}. Or nest this rule in a rule whose selector is that :where(). Or ${moveRule}`;
+  return `${quoted(selector)} does not start at the root of ${ownerText}. Fix: start this selector with one :where() that lists the root of each boundary that it styles, as in ":where(${roots}) ${selector.text}", in ${styleRef}${more}. Or nest this rule in a rule whose selector is that :where(). Or ${moveRule}`;
 }
 
+/** A nested copy of a parent that does not start at the root fails with its parent, so only the parent reports it. */
 function checkSelectorRoots(context: StyleContext): StyleRuleIssue[] {
   const issues: StyleRuleIssue[] = [];
-  forEachRule(context, (rule, styleRef, owners) => {
-    if (rule.nested) return;
-    for (const selector of rule.selectors) {
-      if (compoundStartsAt(selector.compounds[0], owners)) continue;
-      issues.push({
-        rule: 'selector-root',
-        boundary: owners[0].label,
-        location: styleRef,
-        message: selectorRootMessage(selector.text, owners, styleRef)
-      });
-    }
-  });
+  forEachRule(context, (rule, styleRef, owners) => forEachSelector(rule, selector => {
+    if (selectorStartsAt(selector, owners) || (selector.nested && !selectorStartsAt(selector.nested.parent, owners))) return false;
+    issues.push({ rule: 'selector-root', boundary: owners[0].label, location: styleRef, message: selectorRootMessage(selector, owners, styleRef) });
+    return true;
+  }));
   return issues;
 }
 
@@ -516,23 +552,22 @@ function passedThrough(compound: CssCompound, context: StyleContext, owners: Bou
 
 function checkReachThrough(context: StyleContext): StyleRuleIssue[] {
   const issues: StyleRuleIssue[] = [];
-  forEachRule(context, (rule, styleRef, owners) => {
-    for (const selector of rule.selectors) {
-      const subject = selector.compounds.at(-1);
-      if (!subject || foreignRoots(subject, owners).length > 0 || foreignParts(subject, context, owners).length > 0 || selectsOwnClass(subject, owners)) continue;
-      const passed = contextCompounds(selector).map(compound => passedThrough(compound, context, owners)).find(Boolean);
-      if (passed === undefined) continue;
-      const owner = owners.find(candidate => subject.attributes.some(match => isRootAttribute(match, candidate)));
-      issues.push({
-        rule: 'reach-through',
-        boundary: owners[0].label,
-        location: styleRef,
-        message: owner
-          ? `selector "${selector.text}" styles the root of ${owner.kind} "${owner.id}" inside ${passed}. Fix: delete this rule from ${styleRef}, add a variant with its declarations to ${owner.kind} "${owner.id}" in its own stylesheet, and set that variant on each placement of "${owner.id}" inside ${passed}.`
-          : `selector "${selector.text}" reaches inside ${passed}. Fix: delete this rule from ${styleRef}, and add a variant to that reusable in its own stylesheet.`
-      });
-    }
-  });
+  forEachRule(context, (rule, styleRef, owners) => forEachSelector(rule, selector => {
+    const subject = selector.compounds.at(-1);
+    if (!subject || foreignRoots(subject, owners).length > 0 || foreignParts(subject, context, owners).length > 0 || selectsOwnClass(subject, owners)) return false;
+    const passed = contextCompounds(selector).map(compound => passedThrough(compound, context, owners)).find(Boolean);
+    if (passed === undefined) return false;
+    const owner = owners.find(candidate => subject.attributes.some(match => isRootAttribute(match, candidate)));
+    issues.push({
+      rule: 'reach-through',
+      boundary: owners[0].label,
+      location: styleRef,
+      message: owner
+        ? `${quoted(selector)} styles the root of ${owner.kind} "${owner.id}" inside ${passed}. Fix: delete this rule from ${styleRef}, add a variant with its declarations to ${owner.kind} "${owner.id}" in its own stylesheet, and set that variant on each placement of "${owner.id}" inside ${passed}.`
+        : `${quoted(selector)} reaches inside ${passed}. Fix: delete this rule from ${styleRef}, and add a variant to that reusable in its own stylesheet.`
+    });
+    return true;
+  }));
   return issues;
 }
 
@@ -544,35 +579,33 @@ function readsClassAttribute(compound: CssCompound): boolean {
 /** The reach rules read class names, so a class attribute match would pass each of them. */
 function checkClassAttributes(context: StyleContext): StyleRuleIssue[] {
   const issues: StyleRuleIssue[] = [];
-  forEachRule(context, (rule, styleRef, owners) => {
-    for (const selector of rule.selectors) {
-      if (!selector.compounds.some(readsClassAttribute)) continue;
-      issues.push({
-        rule: 'class-attribute-selector',
-        boundary: owners[0].label,
-        location: styleRef,
-        message: `selector "${selector.text}" reads the class attribute, so the reach rules cannot read this class. Fix: select this class with a dot, as ".name", in ${styleRef}.`
-      });
-    }
-  });
+  forEachRule(context, (rule, styleRef, owners) => forEachSelector(rule, selector => {
+    if (!selector.compounds.some(readsClassAttribute)) return false;
+    issues.push({
+      rule: 'class-attribute-selector',
+      boundary: owners[0].label,
+      location: styleRef,
+      message: `${quoted(selector)} reads the class attribute, so the reach rules cannot read this class. Fix: select this class with a dot, as ".name", in ${styleRef}.`
+    });
+    return true;
+  }));
   return issues;
 }
 
 function checkForeignParts(context: StyleContext): StyleRuleIssue[] {
   const issues: StyleRuleIssue[] = [];
-  forEachRule(context, (rule, styleRef, owners) => {
-    for (const selector of rule.selectors) {
-      const subject = selector.compounds.at(-1);
-      const part = subject && foreignParts(subject, context, owners)[0];
-      if (!part) continue;
-      issues.push({
-        rule: 'reach-foreign-part',
-        boundary: owners[0].label,
-        location: styleRef,
-        message: `selector "${selector.text}" selects the class "${part.name}" in the namespace of ${part.owner.kind} "${part.owner.id}". Fix: delete this rule from ${styleRef}, and add a variant to that reusable in its own stylesheet.`
-      });
-    }
-  });
+  forEachRule(context, (rule, styleRef, owners) => forEachSelector(rule, selector => {
+    const subject = selector.compounds.at(-1);
+    const part = subject && foreignParts(subject, context, owners)[0];
+    if (!part) return false;
+    issues.push({
+      rule: 'reach-foreign-part',
+      boundary: owners[0].label,
+      location: styleRef,
+      message: `${quoted(selector)} selects the class "${part.name}" in the namespace of ${part.owner.kind} "${part.owner.id}". Fix: delete this rule from ${styleRef}, and add a variant to that reusable in its own stylesheet.`
+    });
+    return true;
+  }));
   return issues;
 }
 
@@ -657,25 +690,28 @@ function classSetsOf(compound: CssCompound): ReadonlyArray<readonly string[]> | 
   return sets;
 }
 
-/** The selector with a child combinator in place of the descendant combinator that crosses, when that combinator is not in a branch. */
-function childCombinatorForm(selector: CssSelector, nestedType: boolean): string | undefined {
-  if (nestedType) return `> ${selector.text}`;
+/**
+ * The selector with a child combinator in place of the descendant combinator that crosses, when that combinator is not in a branch.
+ * A nested selector without `&` starts with the `:is()` of its parent, so the form leaves that compound out.
+ */
+function childCombinatorForm(selector: CssSelector): string | undefined {
   const walk = walkToAnchor(selector);
-  if (typeof walk !== 'object' || walk.selector !== selector) return undefined;
-  return selector.compounds.map((compound, index) => {
+  if (typeof walk !== 'object' || walk.selector !== selector || (selector.nested && selector.text.includes('&'))) return undefined;
+  const form = selector.compounds.map((compound, index) => {
     if (index === 0) return compound.text;
     const combinator = index - 1 === walk.combinator ? '>' : selector.combinators[index - 1];
     return `${combinator === ' ' ? ' ' : ` ${combinator} `}${compound.text}`;
   }).join('').trim();
+  return selector.nested ? form.slice(selector.compounds[0].text.length).trim() : form;
 }
 
-function reachDescendantMessage(selector: CssSelector, nestedType: boolean, styleRef: string): string {
+function reachDescendantMessage(selector: CssSelector, styleRef: string): string {
   const subject = selector.compounds.at(-1);
-  const childForm = childCombinatorForm(selector, nestedType);
+  const childForm = childCombinatorForm(selector);
   const fix = childForm === undefined
     ? `use a child combinator from an element that this boundary owns, such as ".part > ${subject?.elements[0] ?? subject?.text ?? '*'}", in place of the descendant combinator in ${styleRef}`
     : `write "${childForm}" in place of this selector in ${styleRef}, so that the subject is a child of an element that this boundary owns`;
-  return `selector "${selector.text}" has a type or universal subject after a descendant combinator, and the element before that combinator can hold a reusable that this boundary places. Blueprint does not read the source of a placed reusable, so it cannot tell that the subject stays outside it. Fix: ${fix}. Or select a class of this boundary.`;
+  return `${quoted(selector)} has a type or universal subject after a descendant combinator, and the element before that combinator can hold a reusable that this boundary places. Blueprint does not read the source of a placed reusable, so it cannot tell that the subject stays outside it. Fix: ${fix}. Or select a class of this boundary.`;
 }
 
 /** A descendant combinator from an element that holds no `<blueprint-use>` cannot cross into a reusable. */
@@ -697,18 +733,13 @@ function checkDescendantSubjects(context: StyleContext): StyleRuleIssue[] {
     const placing = owners.filter(owner => owner.placesReusable);
     if (placing.length === 0) return;
     const reset = isBoxSizingReset(rule);
-    for (const selector of rule.selectors) {
-      const nestedType = rule.nested && selector.compounds.length === 1 && selector.compounds[0].elements.length > 0;
-      if (!nestedType && !canCrossIntoReusable(selector, context, placing)) continue;
-      if (reset && selector.compounds.at(-1)?.elements.includes('*')) continue;
-      if (contextCompounds(selector).some(compound => passedThrough(compound, context, owners))) continue;
-      issues.push({
-        rule: 'reach-descendant',
-        boundary: owners[0].label,
-        location: styleRef,
-        message: reachDescendantMessage(selector, nestedType, styleRef)
-      });
-    }
+    forEachSelector(rule, selector => {
+      if (!canCrossIntoReusable(selector, context, placing)) return false;
+      if (reset && selector.compounds.at(-1)?.elements.includes('*')) return false;
+      if (contextCompounds(selector).some(compound => passedThrough(compound, context, owners))) return false;
+      issues.push({ rule: 'reach-descendant', boundary: owners[0].label, location: styleRef, message: reachDescendantMessage(selector, styleRef) });
+      return true;
+    });
   });
   return issues;
 }
@@ -723,17 +754,18 @@ function checkReachIntoRoots(context: StyleContext): StyleRuleIssue[] {
   forEachRule(context, (rule, styleRef, owners) => {
     const painted = [...new Set(rule.declarations.filter(declaration => !placesTheElement(declaration)).map(declaration => declaration.property))];
     if (painted.length === 0) return;
-    for (const selector of rule.selectors) {
+    forEachSelector(rule, selector => {
       const subject = selector.compounds.at(-1);
       const reached = subject && foreignRoots(subject, owners)[0];
-      if (reached === undefined) continue;
+      if (reached === undefined) return false;
       issues.push({
         rule: 'reach-root',
         boundary: owners[0].label,
         location: styleRef,
-        message: `selector "${selector.text}" reaches the root of ${reached} and sets ${painted.join(', ')}. Fix: delete ${painted.join(', ')} from this rule in ${styleRef}, and add a variant with them to that reusable. A rule on another root sets only margin, size, flex and grid placement, order, self alignment, and display: none.`
+        message: `${quoted(selector)} reaches the root of ${reached} and sets ${painted.join(', ')}. Fix: delete ${painted.join(', ')} from this rule in ${styleRef}, and add a variant with them to that reusable. A rule on another root sets only margin, size, flex and grid placement, order, self alignment, and display: none.`
       });
-    }
+      return true;
+    });
   });
   return issues;
 }
@@ -743,18 +775,19 @@ function checkForwardedClasses(context: StyleContext): StyleRuleIssue[] {
   forEachRule(context, (rule, styleRef, owners) => {
     const painted = [...new Set(rule.declarations.filter(declaration => !placesTheElement(declaration)).map(declaration => declaration.property))];
     if (painted.length === 0) return;
-    for (const selector of rule.selectors) {
+    forEachSelector(rule, selector => {
       const subject = selector.compounds.at(-1);
-      if (!subject || foreignParts(subject, context, owners).length > 0) continue;
+      if (!subject || foreignParts(subject, context, owners).length > 0) return false;
       const forwarded = forwardedClassesIn(subject, owners)[0];
-      if (forwarded === undefined) continue;
+      if (forwarded === undefined) return false;
       issues.push({
         rule: 'reach-forwarded',
         boundary: owners[0].label,
         location: styleRef,
-        message: `selector "${selector.text}" reaches the root that <blueprint-use class="${forwarded}"> places, and sets ${painted.join(', ')}. Fix: delete ${painted.join(', ')} from this rule in ${styleRef}, and add a variant with them to that reusable in its own stylesheet.`
+        message: `${quoted(selector)} reaches the root that <blueprint-use class="${forwarded}"> places, and sets ${painted.join(', ')}. Fix: delete ${painted.join(', ')} from this rule in ${styleRef}, and add a variant with them to that reusable in its own stylesheet.`
       });
-    }
+      return true;
+    });
   });
   return issues;
 }

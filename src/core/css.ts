@@ -45,17 +45,25 @@ export interface CssCompound {
 }
 
 export interface CssSelector {
+  /** As written, so that a finding quotes text that the sheet holds. */
   text: string;
   /** Empty when the selector does not parse. */
   compounds: CssCompound[];
   /** `combinators[i]` joins `compounds[i]` and `compounds[i + 1]`. A descendant combinator is one space. */
   combinators: string[];
+  /** In a nested rule, the compounds read this selector with `:is(<parent>)` in place of `&`, or before it when it has no `&`. */
+  nested?: {
+    parent: CssSelector;
+    /** The place of the written selector in its rule, because each parent selector gives one copy of it. */
+    index: number;
+  };
 }
 
 export interface CssRule {
+  /** A nested rule holds one copy of each selector for each selector of its parent. */
   selectors: CssSelector[];
-  /** A nested rule starts at its parent, so only a rule that is not nested must start at the boundary. */
   nested: boolean;
+  /** Also each declaration in an at-rule inside this rule, because it applies to the selectors of this rule. */
   declarations: CssDeclaration[];
 }
 
@@ -372,25 +380,66 @@ export function listCssRules(css: string): readonly CssRule[] | null {
   return sheet.rules;
 }
 
+interface SelectorCopy {
+  selector: CssSelector;
+  /** The selector with each parent in place, which a nested rule inside it reads as its parent. */
+  resolved: string;
+}
+
 function parsedRules(root: Root): CssRule[] {
   const rules: CssRule[] = [];
+  const copies = new Map<Rule, SelectorCopy[]>();
   root.walkRules(rule => {
     const parent = rule.parent as ChildNode | Root;
     if (parent.type === 'atrule' && (parent as AtRule).name.toLowerCase().endsWith('keyframes')) return;
-    rules.push({
-      selectors: rule.selectors.map(readSelector),
-      nested: isNestedRule(rule),
-      declarations: (rule.nodes ?? []).filter((node): node is Declaration => node.type === 'decl').map(node => describeDeclaration(node.prop, `${node.value}${node.important ? ' !important' : ''}`))
-    });
+    const outer = enclosingRule(rule);
+    const own: SelectorCopy[] = outer === undefined
+      ? rule.selectors.map(text => ({ selector: readSelector(text), resolved: text }))
+      : (copies.get(outer) ?? []).flatMap(parentCopy => rule.selectors.map((text, index) => {
+          const resolved = withParent(text, parentCopy.resolved);
+          return { selector: { ...readSelector(resolved), text: collapseCssWhitespace(text.trim()), nested: { parent: parentCopy.selector, index } }, resolved };
+        }));
+    copies.set(rule, own);
+    rules.push({ selectors: own.map(copy => copy.selector), nested: outer !== undefined, declarations: ruleDeclarations(rule) });
   });
   return rules;
 }
 
-function isNestedRule(rule: Rule): boolean {
+function ruleDeclarations(container: Rule | AtRule): CssDeclaration[] {
+  return (container.nodes ?? []).flatMap(node => {
+    if (node.type === 'decl') return [describeDeclaration(node.prop, `${node.value}${node.important ? ' !important' : ''}`)];
+    return node.type === 'atrule' && !node.name.toLowerCase().endsWith('keyframes') ? ruleDeclarations(node) : [];
+  });
+}
+
+function enclosingRule(rule: Rule): Rule | undefined {
   for (let parent = rule.parent as ChildNode | Root | undefined; parent; parent = parent.parent as ChildNode | Root | undefined) {
-    if (parent.type === 'rule') return true;
+    if (parent.type === 'rule') return parent;
   }
-  return false;
+  return undefined;
+}
+
+function isNestedRule(rule: Rule): boolean {
+  return enclosingRule(rule) !== undefined;
+}
+
+/** The selector with `:is(<parent>)` in place of each `&`. A selector without `&` reads as a descendant of its parent. */
+function withParent(text: string, parent: string): string {
+  let nests = false;
+  try {
+    const resolved = selectorParser(selectors => {
+      selectors.walkNesting(node => {
+        nests = true;
+        const pseudo = selectorParser.pseudo({ value: ':is' });
+        for (const selector of selectorParser().astSync(parent).nodes) pseudo.append(selector);
+        node.replaceWith(pseudo);
+      });
+    }).processSync(text);
+    if (nests) return resolved;
+  } catch {
+    return text;
+  }
+  return `:is(${parent}) ${text.trim()}`;
 }
 
 function readSelector(text: string): CssSelector {
