@@ -25,7 +25,9 @@ import {
 } from '../prototype/host-policy';
 import {
   compilePrototypeReview,
+  parsePrototypeCaptureRequest,
   parsePrototypeReviewRequest,
+  type PrototypeReviewRequest,
   type PrototypeReviewSelection,
   resolvePrototypeReviewSelection
 } from '../prototype/review';
@@ -380,16 +382,20 @@ function sendPrototypeAsset({ state, request, response, pathname }: ServeExchang
   response.end(request.method === 'HEAD' ? undefined : Buffer.from(asset.base64, 'base64'));
 }
 
-interface ResolvedReview {
+interface ResolvedReview<Request extends PrototypeReviewRequest> {
+  request: Request;
   bundle: BlueprintProjectBundle;
   selection: PrototypeReviewSelection;
 }
 
 /** Answers the problem and returns undefined when the request does not name a review condition that the current project declares. */
-async function resolveReviewRequest({ state, response, requestUrl }: ServeExchange): Promise<ResolvedReview | undefined> {
-  let reviewRequest: ReturnType<typeof parsePrototypeReviewRequest>;
+async function resolveReviewRequest<Request extends PrototypeReviewRequest>(
+  { state, response, requestUrl }: ServeExchange,
+  parseRequest: (requestUrl: URL) => Request
+): Promise<ResolvedReview<Request> | undefined> {
+  let reviewRequest: Request;
   try {
-    reviewRequest = parsePrototypeReviewRequest(requestUrl);
+    reviewRequest = parseRequest(requestUrl);
   } catch (error) {
     writePrototypeRouteError(response, 400, error);
     return undefined;
@@ -400,7 +406,7 @@ async function resolveReviewRequest({ state, response, requestUrl }: ServeExchan
     if (!snapshot.bundle || snapshot.error !== undefined) {
       throw new Error(snapshot.error ?? 'Blueprint project is unavailable. Fix: call validate on this project, then apply the Fix line of each error.');
     }
-    return { bundle: snapshot.bundle, selection: resolvePrototypeReviewSelection(snapshot.bundle, reviewRequest) };
+    return { request: reviewRequest, bundle: snapshot.bundle, selection: resolvePrototypeReviewSelection(snapshot.bundle, reviewRequest) };
   } catch (error) {
     const status = error instanceof Error && error.message.startsWith('Screen not found:') ? 404 : 422;
     writePrototypeRouteError(response, status, error);
@@ -418,7 +424,7 @@ function reviewHeaders(selection: PrototypeReviewSelection): Record<string, stri
 }
 
 async function sendPrototypeReview(exchange: ServeExchange): Promise<void> {
-  const review = await resolveReviewRequest(exchange);
+  const review = await resolveReviewRequest(exchange, parsePrototypeReviewRequest);
   if (!review) return;
   const { request, response } = exchange;
   let html: string;
@@ -444,10 +450,10 @@ async function sendScreenCapture(exchange: ServeExchange): Promise<void> {
   }
   const abandoned = new AbortController();
   response.once('close', () => abandoned.abort());
-  const review = await resolveReviewRequest(exchange);
+  const review = await resolveReviewRequest(exchange, parsePrototypeCaptureRequest);
   if (!review) return;
   try {
-    const { png } = await captureScreenReview(review.bundle, review.selection, abandoned.signal);
+    const { png } = await captureScreenReview(review.bundle, review.selection, { scale: review.request.scale, signal: abandoned.signal });
     response.writeHead(200, createBlueprintResponseHeaders({ contentType: 'image/png', additionalHeaders: reviewHeaders(review.selection) }));
     response.end(png);
   } catch (error) {

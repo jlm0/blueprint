@@ -11,7 +11,7 @@ import { assertChromiumExecutableAvailable, createChromiumDependencyError } from
 import { compilePrototypeDocument } from '../prototype/compiler';
 import { createPrototypeAssetResponseHeaders, PROTOTYPE_ASSET_PATH_PREFIX } from '../prototype/host-policy';
 import { installPrototypeNetworkGuard, type PrototypeServedResponse } from '../prototype/network-guard';
-import { compilePrototypeReview, type PrototypeReviewSelection, resolvePrototypeReviewSelection } from '../prototype/review';
+import { compilePrototypeReview, type PrototypeCaptureScale, type PrototypeReviewSelection, resolvePrototypeReviewSelection } from '../prototype/review';
 import { normalize, throwIfAborted, withAbort } from './operation-support';
 import { loadCurrentProject } from './project-files';
 import { captureOutputSchema, type CaptureInput, type CaptureOutput } from './schemas';
@@ -40,7 +40,7 @@ export async function captureBlueprint(input: CaptureInput, signal?: AbortSignal
       state: input.state,
       viewport: input.viewport
     });
-    const { png, observedBoundaryIds } = await captureScreenReview(bundle, selection, signal);
+    const { png, observedBoundaryIds } = await captureScreenReview(bundle, selection, { signal });
     await writeCapture(resolvedOut, png);
     return captureOutputSchema.parse({
       ...base,
@@ -74,8 +74,7 @@ export async function captureBlueprint(input: CaptureInput, signal?: AbortSignal
     compiled.html,
     assets,
     { width, height: preset?.height ?? REUSABLE_CAPTURE_HEIGHT },
-    compiled.targetBoundaryId,
-    signal
+    { cropToBoundaryId: compiled.targetBoundaryId, signal }
   );
   await writeCapture(resolvedOut, png);
   return captureOutputSchema.parse({
@@ -94,11 +93,11 @@ export async function captureBlueprint(input: CaptureInput, signal?: AbortSignal
 export async function captureScreenReview(
   bundle: BlueprintProjectBundle,
   selection: PrototypeReviewSelection,
-  signal?: AbortSignal
+  { scale, signal }: { scale?: PrototypeCaptureScale; signal?: AbortSignal } = {}
 ): Promise<{ png: Buffer; observedBoundaryIds: string[] }> {
   const assets = linkCaptureAssets(bundle);
   const compiled = compilePrototypeReview(assets.bundle, selection, CAPTURE_ASSET_ORIGIN);
-  const { png } = await capturePrototypeDocument(compiled.html, assets, { width: selection.width, height: selection.height }, undefined, signal);
+  const { png } = await capturePrototypeDocument(compiled.html, assets, { width: selection.width, height: selection.height }, { scale, signal });
   return { png, observedBoundaryIds: compiled.observedBoundaryIds };
 }
 
@@ -172,8 +171,7 @@ async function capturePrototypeDocument(
   html: string,
   assets: CaptureAssets,
   viewport: { width: number; height: number },
-  cropToBoundaryId: string | undefined,
-  signal?: AbortSignal
+  { cropToBoundaryId, scale = 1, signal }: { cropToBoundaryId?: string; scale?: PrototypeCaptureScale; signal?: AbortSignal }
 ): Promise<{ png: Buffer; dimensions: { width: number; height: number } }> {
   const chromium = await preflightChromium();
   let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
@@ -185,7 +183,7 @@ async function capturePrototypeDocument(
     browser = await withAbort(chromium.launch({ args: CAPTURE_BROWSER_ARGS }), signal);
     const page = await browser.newPage({
       viewport,
-      deviceScaleFactor: 1,
+      deviceScaleFactor: scale,
       // Ambient app animation is authored under prefers-reduced-motion: no-preference,
       // so emulating reduce keeps capture bytes deterministic across runs.
       reducedMotion: 'reduce'
@@ -239,7 +237,7 @@ async function capturePrototypeDocument(
       ...(clip ? { clip } : {}),
       animations: 'disabled',
       caret: 'hide',
-      scale: 'css'
+      scale: 'device'
     }), signal);
     return { png, dimensions: clip ? { width: clip.width, height: clip.height } : viewport };
   } finally {

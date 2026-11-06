@@ -114,20 +114,29 @@ describe('the copy button of a canvas frame', () => {
     });
   }
 
-  it('answers a declared frame on the capture route with the PNG that the capture tool makes', { timeout: 120_000 }, async () => {
+  async function captureOnRoute(query: string): Promise<Buffer> {
     const canvasToken = /"canvasToken":"([^"]+)"/.exec(await (await fetch(served.url)).text())?.[1];
     assert.ok(canvasToken, 'The canvas page must hold the canvas token, or this test proves nothing.');
     const started = Date.now();
-    const response = await fetch(new URL('/__blueprint/capture?screen=hub&state=default&viewport=phone', served.url), { headers: { 'X-Blueprint-Canvas-Token': canvasToken } });
+    const response = await fetch(new URL(`/__blueprint/capture?${query}`, served.url), { headers: { 'X-Blueprint-Canvas-Token': canvasToken } });
     const elapsedMs = Date.now() - started;
     assert.equal(response.status, 200, await response.clone().text());
     assert.equal(response.headers.get('content-type'), 'image/png');
     assert.ok(elapsedMs < ROUTE_LIMIT_MS, `The route took ${elapsedMs} ms.`);
-    const png = Buffer.from(await response.arrayBuffer());
+    return Buffer.from(await response.arrayBuffer());
+  }
+
+  it('answers a declared frame on the capture route with the PNG that the capture tool makes', { timeout: 120_000 }, async () => {
+    const png = await captureOnRoute('screen=hub&state=default&viewport=phone');
     const out = path.join(root, 'hub.png');
     await captureBlueprint({ project, boundary: 'screen:hub', state: 'default', viewport: 'phone', out }, AbortSignal.timeout(ROUTE_LIMIT_MS));
     assert.deepEqual(pngSize(png), [393, 852]);
     assert.ok(png.equals(await readFile(out)), 'The route must answer the bytes that the capture tool writes.');
+    assert.ok((await captureOnRoute('screen=hub&state=default&viewport=phone&scale=1')).equals(png), 'Scale 1 must answer the bytes of the default capture.');
+  });
+
+  it('answers scale 2 with a PNG of twice the frame size', { timeout: 120_000 }, async () => {
+    assert.deepEqual(pngSize(await captureOnRoute('screen=hub&state=default&viewport=phone&scale=2')), [786, 1704]);
   });
 
   it('copies a frame that places one large asset in many images through serve, in a set time and with no large document', { timeout: 120_000 }, async () => {
@@ -137,7 +146,7 @@ describe('the copy button of a canvas frame', () => {
       assert.ok(result.largest < FRAME_THUMBNAIL_DOCUMENT_LIMIT, `The canvas built a document of ${result.largest} characters: ${JSON.stringify(result)}`);
       assert.deepEqual([result.outcome, result.label], ['done', 'Copied']);
       assert.equal(result.captureRequests, 1);
-      assert.deepEqual(await clipboardImageSize(canvas.page), [393, 852]);
+      assert.deepEqual(await clipboardImageSize(canvas.page), [786, 1704]);
     } finally {
       await canvas.page.context().close();
     }

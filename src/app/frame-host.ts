@@ -110,7 +110,7 @@ export async function captureServedScreenFrame(frame: ScreenFrame): Promise<Blob
   const runtime = window.__BLUEPRINT_LIVE_RUNTIME__;
   if (frame.failed || !runtime?.capturePath || !runtime.canvasToken) return undefined;
   const { screen, preset, selection } = frame.source;
-  const query = new URLSearchParams({ screen: screen.id, state: selection.state, viewport: preset.id });
+  const query = new URLSearchParams({ screen: screen.id, state: selection.state, viewport: preset.id, scale: '2' });
   const response = await fetch(`${runtime.capturePath}?${query}`, { headers: { 'X-Blueprint-Canvas-Token': runtime.canvasToken } });
   if (response.status === SERVE_HAS_NO_CAPTURE_BROWSER) return undefined;
   if (!response.ok) throw new Error(`Blueprint could not capture ${screen.id}: ${response.status}.`);

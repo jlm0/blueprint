@@ -119,10 +119,36 @@ export function compilePrototypeReview(
  * @throws {Error} When parameters are missing, duplicated, empty, or unsupported.
  */
 export function parsePrototypeReviewRequest(requestUrl: URL): PrototypeReviewRequest {
-  const allowed = new Set(['screen', 'state', 'viewport']);
+  return parseRouteRequest(requestUrl, ['screen', 'state', 'viewport']);
+}
+
+/** Device pixels for each CSS pixel of a capture. */
+export type PrototypeCaptureScale = 1 | 2;
+
+export interface PrototypeCaptureRequest extends PrototypeReviewRequest {
+  scale?: PrototypeCaptureScale;
+}
+
+/**
+ * Parses the review parameters and the optional scale of the capture route.
+ *
+ * @throws {Error} When a parameter is missing, duplicated, empty, or unsupported, or the scale is not 1 or 2.
+ */
+export function parsePrototypeCaptureRequest(requestUrl: URL): PrototypeCaptureRequest {
+  const request = parseRouteRequest(requestUrl, ['screen', 'state', 'viewport', 'scale']);
+  const scale = requestUrl.searchParams.get('scale');
+  if (scale === null) return request;
+  if (scale !== '1' && scale !== '2') {
+    throw new Error(`Capture parameter "scale" must be 1 or 2, not "${scale}". Fix: set scale=1 or scale=2 in the URL, or remove scale.`);
+  }
+  return { ...request, scale: scale === '1' ? 1 : 2 };
+}
+
+function parseRouteRequest(requestUrl: URL, parameters: readonly string[]): PrototypeReviewRequest {
+  const allowed = new Set(parameters);
   for (const key of requestUrl.searchParams.keys()) {
     if (!allowed.has(key)) {
-      throw new Error(`Unsupported prototype review parameter "${key}". Fix: remove "${key}" from the URL. The route takes screen, state, and viewport.`);
+      throw new Error(`Unsupported prototype review parameter "${key}". Fix: remove "${key}" from the URL. The route takes ${parameters.slice(0, -1).join(', ')}, and ${parameters.at(-1)}.`);
     }
     if (requestUrl.searchParams.getAll(key).length !== 1) {
       throw new Error(`Prototype review parameter "${key}" must appear exactly once. Fix: keep one "${key}" parameter in the URL.`);

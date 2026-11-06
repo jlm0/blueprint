@@ -391,7 +391,7 @@ describe('serve routes on a valid project', () => {
     });
 
     it('answers a bad review request with 400 and a problem body', async () => {
-      for (const query of ['', '?unsupported=true', '?screen=launch&screen=hub', '?screen=']) {
+      for (const query of ['', '?unsupported=true', '?screen=launch&screen=hub', '?screen=', '?screen=launch&scale=2']) {
         const detail = thrownMessage(() => parsePrototypeReviewRequest(new URL(`http://127.0.0.1/__blueprint/prototype${query}`)));
         assertRoute(await send({ path: `/__blueprint/prototype${query}` }), {
           status: 400,
@@ -438,10 +438,30 @@ describe('serve routes on a valid project', () => {
     });
 
     it('answers a bad capture request with 400 and a problem body', async () => {
-      for (const query of ['', '?unsupported=true', '?screen=launch&screen=hub', '?screen=']) {
+      for (const query of ['', '?screen=launch&screen=hub', '?screen=']) {
         const detail = thrownMessage(() => parsePrototypeReviewRequest(new URL(`http://127.0.0.1/__blueprint/capture${query}`)));
         assertRoute(await capture(query), { status: 400, headers: PROBLEM_HEADERS, text: problemBody(400, detail) });
       }
+      assertRoute(await capture('?screen=hub&unsupported=true'), {
+        status: 400,
+        headers: PROBLEM_HEADERS,
+        text: problemBody(400, 'Unsupported prototype review parameter "unsupported". Fix: remove "unsupported" from the URL. The route takes screen, state, viewport, and scale.')
+      });
+    });
+
+    it('answers a scale other than 1 or 2 with 400 and a problem body', async () => {
+      for (const scale of ['3', '0', '1.5', '', 'x']) {
+        assertRoute(await capture(`?screen=hub&scale=${scale}`), {
+          status: 400,
+          headers: PROBLEM_HEADERS,
+          text: problemBody(400, `Capture parameter "scale" must be 1 or 2, not "${scale}". Fix: set scale=1 or scale=2 in the URL, or remove scale.`)
+        });
+      }
+      assertRoute(await capture('?screen=hub&scale=1&scale=2'), {
+        status: 400,
+        headers: PROBLEM_HEADERS,
+        text: problemBody(400, 'Prototype review parameter "scale" must appear exactly once. Fix: keep one "scale" parameter in the URL.')
+      });
     });
 
     it('answers a screen that the sidecar does not declare with 404', async () => {

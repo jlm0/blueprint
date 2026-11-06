@@ -1785,11 +1785,11 @@ describe('Blueprint MCP and template governance', () => {
           await frame.locator('xpath=..').locator('.frame-save').first().click();
           const saved = await download;
           assert.equal(saved.suggestedFilename(), 'hub.png');
-          assert.deepEqual(captureRequests, ['?screen=hub&state=default&viewport=phone']);
+          assert.deepEqual(captureRequests, ['?screen=hub&state=default&viewport=phone&scale=2']);
           const captured = await page.evaluate(() => (window as Window & { __CAPTURED_DOCUMENTS__?: string[] }).__CAPTURED_DOCUMENTS__!);
           assert.deepEqual(captured, [], 'Under serve, the save button must ask the capture route and build no document.');
           const png = await readFile(await saved.path());
-          assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [393, 852]);
+          assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [786, 1704]);
         } finally {
           await browser.close();
         }
