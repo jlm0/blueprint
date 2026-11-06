@@ -33,7 +33,10 @@ export function withAbort<T>(operation: Promise<T>, signal?: AbortSignal): Promi
   if (!signal) {
     return operation;
   }
-  throwIfAborted(signal);
+  if (signal.aborted) {
+    operation.catch(() => undefined);
+    throw abortError(signal);
+  }
   return new Promise<T>((resolve, reject) => {
     const onAbort = (): void => {
       reject(abortError(signal));

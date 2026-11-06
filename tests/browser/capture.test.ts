@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { describe, it } from 'node:test';
-import { chromium } from 'playwright';
+import { describe, it, type TestContext } from 'node:test';
+import { type Browser, chromium, type Page } from 'playwright';
 import { captureBlueprint, waitForPrototypeCaptureReadiness } from '../../src/mcp/capture';
 import { addHubAsset, appendToHub, placeLargeAssetInHub, withProjectCopy } from '../support/project-copies';
 
@@ -76,6 +76,89 @@ describe('capture readiness', () => {
     } finally {
       await browser.close();
     }
+  });
+});
+
+describe('capture cleanup', () => {
+  function recordLaunches(t: TestContext, onLaunched: (browser: Browser) => void = () => undefined): Browser[] {
+    const browsers: Browser[] = [];
+    const launch = chromium.launch.bind(chromium);
+    t.mock.method(chromium, 'launch', async (options?: Parameters<typeof launch>[0]) => {
+      const browser = await launch(options);
+      browsers.push(browser);
+      onLaunched(browser);
+      return browser;
+    });
+    return browsers;
+  }
+
+  async function closeOpenBrowsers(browsers: Browser[]): Promise<number> {
+    const open = browsers.filter(browser => browser.isConnected());
+    await Promise.all(open.map(browser => browser.close()));
+    return open.length;
+  }
+
+  function captureHub(project: string, signal: AbortSignal): Promise<unknown> {
+    return captureBlueprint({ project, boundary: 'screen:hub', viewport: 'phone', out: path.join(project, '..', 'hub.png') }, signal);
+  }
+
+  it('closes the browser of a capture that aborts while the launch is pending', async t => {
+    await withProjectCopy(async project => {
+      const capture = new AbortController();
+      const browsers = recordLaunches(t, () => capture.abort());
+      await assert.rejects(captureHub(project, capture.signal), { name: 'AbortError' });
+      assert.equal(browsers.length, 1);
+      assert.equal(await closeOpenBrowsers(browsers), 0, 'The capture left its browser open.');
+    });
+  });
+
+  function onNewPage(t: TestContext, browser: Browser, opened: (page: Page) => void): void {
+    const newPage = browser.newPage.bind(browser);
+    t.mock.method(browser, 'newPage', async (options?: Parameters<typeof newPage>[0]) => {
+      const page = await newPage(options);
+      opened(page);
+      return page;
+    });
+  }
+
+  it('closes the browser of a capture that aborts while the page opens, and leaves no load unhandled', async t => {
+    await withProjectCopy(async project => {
+      const capture = new AbortController();
+      const browsers = recordLaunches(t, browser => onNewPage(t, browser, () => capture.abort()));
+      await assert.rejects(captureHub(project, capture.signal), { name: 'AbortError' });
+      assert.equal(browsers.length, 1);
+      assert.equal(await closeOpenBrowsers(browsers), 0, 'The capture left its browser open.');
+    });
+  });
+
+  it('closes the browser of a capture that aborts while the page loads', async t => {
+    await withProjectCopy(async project => {
+      const capture = new AbortController();
+      const browsers = recordLaunches(t, browser => onNewPage(t, browser, page => {
+        const goto = page.goto.bind(page);
+        t.mock.method(page, 'goto', (url: string, options?: Parameters<typeof goto>[1]) => {
+          setImmediate(() => capture.abort());
+          return goto(url, options);
+        });
+      }));
+      await assert.rejects(captureHub(project, capture.signal), { name: 'AbortError' });
+      assert.equal(browsers.length, 1);
+      assert.equal(await closeOpenBrowsers(browsers), 0, 'The capture left its browser open.');
+    });
+  });
+
+  it('closes the browser of a capture that fails after its page opens', async t => {
+    await withProjectCopy(async project => {
+      const css = path.join(project, 'prototype/primitives/icon.css');
+      await writeFile(css, `${await readFile(css, 'utf8')}\n[data-blueprint-primitive="icon"][data-blueprint-variant~="inherit"] svg { display: none; }\n`);
+      const browsers = recordLaunches(t);
+      await assert.rejects(
+        captureBlueprint({ project, boundary: 'primitive:icon', variant: 'inherit', out: path.join(project, '..', 'icon.png') }, AbortSignal.timeout(CAPTURE_LIMIT_MS)),
+        /display: contents/
+      );
+      assert.equal(browsers.length, 1);
+      assert.equal(await closeOpenBrowsers(browsers), 0, 'The capture left its browser open.');
+    });
   });
 });
 

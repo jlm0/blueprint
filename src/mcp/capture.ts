@@ -181,7 +181,9 @@ async function capturePrototypeDocument(
     const documentPath = path.join(documentDirectory, 'document.html');
     await writeFile(documentPath, html, 'utf8');
     const documentUrl = pathToFileURL(documentPath).href;
-    browser = await withAbort(chromium.launch({ args: CAPTURE_BROWSER_ARGS }), signal);
+    throwIfAborted(signal);
+    browser = await chromium.launch({ args: CAPTURE_BROWSER_ARGS });
+    throwIfAborted(signal);
     const page = await browser.newPage({
       viewport,
       deviceScaleFactor: scale,
