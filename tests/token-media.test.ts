@@ -59,6 +59,15 @@ describe('responsive token values', () => {
     });
   }
 
+  it('does not name a token with media values as the token that a literal restates', async () => {
+    await withMedia({ 'space-4': [{ query: WIDE, value: '24px' }] }, async root => {
+      const sheet = path.join(root, 'prototype/screens/home.css');
+      await writeFile(sheet, `${await readFile(sheet, 'utf8')}\n[data-blueprint-screen="home"] { padding: 16px; }\n`);
+      const errors = validateProject(await loadProjectFromFs(root)).errors;
+      assert.deepEqual(errors.filter(error => error.includes('--app-space-4')), []);
+    });
+  });
+
   it('refuses a media entry with another field', async () => {
     await withMedia({ 'space-4': [{ query: WIDE, value: '24px', note: 'wide' }] }, async root => {
       await assert.rejects(loadProjectFromFs(root), (error: Error) => /media/.test(error.message) && /note/.test(error.message) && /Fix: /.test(error.message));

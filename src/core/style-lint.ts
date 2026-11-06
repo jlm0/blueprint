@@ -77,7 +77,7 @@ export function readLengthTokens(bundle: BlueprintProjectBundle<PrototypeAsset>)
       const value = token.value.trim().toLowerCase();
       const category = tokenLengthCategory[token.type];
       const key = `${category}:${value}`;
-      if (category && isCssLengthLiteral(value) && Number.parseFloat(value) !== 0 && !lengthTokens.has(key)) {
+      if (category && isCssLengthLiteral(value) && Number.parseFloat(value) !== 0 && !lengthTokens.has(key) && (token.media ?? []).length === 0) {
         lengthTokens.set(key, token.styleRef);
       }
     }
