@@ -57,7 +57,8 @@ export const CONTRACT_RULES = [
   'icon-label',
   'base-sheet',
   'variant-canvas',
-  'param-value'
+  'param-value',
+  'token-media'
 ] as const;
 
 export type ContractRule = typeof CONTRACT_RULES[number];

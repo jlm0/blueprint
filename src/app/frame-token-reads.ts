@@ -43,8 +43,12 @@ function sheetIsUnreadable(css: string): boolean {
   return listCssRules(css) === null || css.toLowerCase().includes('style(');
 }
 
+/** A media value changes the frame as the base value does, and a comment keeps each query in the text without a read. */
 function tokenList(bundle: CanvasProjectBundle): Array<{ styleRef: string; value: string }> {
-  return bundle.tokens.tokenGroups.flatMap(group => group.tokens);
+  return bundle.tokens.tokenGroups.flatMap(group => group.tokens.map(token => ({
+    styleRef: token.styleRef,
+    value: [token.value, ...(token.media ?? []).flatMap(entry => [`/*${entry.query}*/`, entry.value])].join(' ')
+  })));
 }
 
 export function changedTokenRefs(previous: CanvasProjectBundle, next: CanvasProjectBundle): Set<string> {

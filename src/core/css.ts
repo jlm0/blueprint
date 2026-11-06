@@ -942,6 +942,29 @@ export function splitReducedMotionBlocks(css: string): { rest: string; motion: s
   return { rest: root.toString(), motion };
 }
 
+const MEDIA_QUERY_WORDS: ReadonlySet<string> = new Set(['all', 'and', 'not', 'only', 'or', 'print', 'screen']);
+
+/** A media query list whose conditions sit in parentheses, such as `(min-width: 600px)` or `screen and (orientation: landscape)`. */
+export function isCssMediaQuery(query: string): boolean {
+  const text = query.trim();
+  if (!text.includes('(') || /[{};]|<\/|\/\*|\*\//.test(text)) return false;
+  let depth = 0;
+  let outside = '';
+  for (const character of text) {
+    if (character === '(') depth += 1;
+    else if (character === ')') depth -= 1;
+    else if (depth === 0) outside += character;
+    if (depth < 0) return false;
+  }
+  if (depth !== 0 || !outside.split(/[\s,]+/).filter(Boolean).every(word => MEDIA_QUERY_WORDS.has(word.toLowerCase()))) return false;
+  try {
+    const parsed = parse(`@media ${text}{}`, { map: false }) as Root;
+    return parsed.nodes.length === 1 && parsed.nodes[0].type === 'atrule';
+  } catch {
+    return false;
+  }
+}
+
 export function cssHasImport(css: string): boolean {
   return REFERENCE_TEXT.test(css) && readReferences(css).hasImport;
 }

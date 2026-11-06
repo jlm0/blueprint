@@ -3,13 +3,19 @@ import { TOKEN_TYPES } from '../token-contract';
 import { schemaVersionSchema, stringListSchema } from './common';
 import { named } from './registry';
 
+export const tokenMediaSchema = named('tokenMedia', z.strictObject({
+  query: z.string(),
+  value: z.string()
+}));
+
 export const designTokenSchema = named('designToken', z.strictObject({
   id: z.string(),
   name: z.string(),
   type: z.enum(TOKEN_TYPES),
   value: z.string(),
   description: z.string(),
-  styleRef: z.string()
+  styleRef: z.string(),
+  media: z.array(tokenMediaSchema).optional()
 }));
 
 export const tokenGroupSchema = named('tokenGroup', z.strictObject({

@@ -169,6 +169,7 @@ export interface ResolvedToken {
   value: string;
   description: string;
   styleRef: string;
+  media?: DesignToken['media'];
 }
 
 export interface TraversalCycle {

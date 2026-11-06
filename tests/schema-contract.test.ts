@@ -62,7 +62,7 @@ import {
   screenSchema,
   screenSectionSchema
 } from '../src/core/schemas/screens';
-import { designTokenSchema, tokenFileSchema, tokenGroupSchema } from '../src/core/schemas/tokens';
+import { designTokenSchema, tokenFileSchema, tokenGroupSchema, tokenMediaSchema } from '../src/core/schemas/tokens';
 import {
   PAGE_FIELDS,
   PRODUCTION_RELATIONSHIP_FIELDS,
@@ -76,7 +76,7 @@ import {
   SECTION_USE_FIELDS,
   SECTION_USE_OPTIONAL_FIELDS
 } from '../src/core/screen-contract';
-import { TOKEN_FIELDS, TOKEN_FILE_FIELDS, TOKEN_GROUP_FIELDS } from '../src/core/token-contract';
+import { TOKEN_FIELDS, TOKEN_FILE_FIELDS, TOKEN_GROUP_FIELDS, TOKEN_MEDIA_FIELDS, TOKEN_OPTIONAL_FIELDS } from '../src/core/token-contract';
 import { validateProject, validateProjectReadiness } from '../src/prototype/validate-project';
 
 const SCHEMA_FILE = 'schema/blueprint-project.schema.json';
@@ -259,7 +259,8 @@ describe('types come from the schemas', () => {
       ['screen prototype', screenPrototypeSourceSchema, SCREEN_PROTOTYPE_FIELDS, SCREEN_PROTOTYPE_OPTIONAL_FIELDS],
       ['token file', tokenFileSchema, TOKEN_FILE_FIELDS, []],
       ['token group', tokenGroupSchema, TOKEN_GROUP_FIELDS, []],
-      ['token', designTokenSchema, TOKEN_FIELDS, []],
+      ['token', designTokenSchema, TOKEN_FIELDS, TOKEN_OPTIONAL_FIELDS],
+      ['token media', tokenMediaSchema, TOKEN_MEDIA_FIELDS, []],
       ['primitive file', primitiveFileSchema, PRIMITIVE_FILE_FIELDS, []],
       ['component file', componentFileSchema, COMPONENT_FILE_FIELDS, []],
       ['reusable', reusableSchema, REUSABLE_FIELDS, REUSABLE_OPTIONAL_FIELDS],

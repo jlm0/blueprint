@@ -1173,11 +1173,18 @@ function resolveRelativeRef(sourceRef: string, value: string): string {
 
 /** The compiler reads a token value only in `createTokenCss`, so two bundles with equal output of this function compile to the same output apart from that sheet. */
 export function tokensWithoutValues(tokens: TokenFile): TokenFile {
-  return { ...tokens, tokenGroups: tokens.tokenGroups.map(group => ({ ...group, tokens: group.tokens.map(token => ({ ...token, value: '' })) })) };
+  return {
+    ...tokens,
+    tokenGroups: tokens.tokenGroups.map(group => ({
+      ...group,
+      tokens: group.tokens.map(token => ({ ...token, value: '', ...(token.media ? { media: token.media.map(entry => ({ ...entry, value: '' })) } : {}) }))
+    }))
+  };
 }
 
 export function createTokenCss(bundle: Pick<CanvasProjectBundle, 'tokens'>): string {
   const declarations: string[] = [];
+  const media = new Map<string, string[]>();
   const seen = new Set<string>();
   for (const group of bundle.tokens.tokenGroups) {
     for (const token of group.tokens) {
@@ -1187,14 +1194,21 @@ export function createTokenCss(bundle: Pick<CanvasProjectBundle, 'tokens'>): str
       if (seen.has(token.styleRef)) {
         throw new Error(`Token CSS custom property "${token.styleRef}" is declared more than once. Fix: set styleRef of token "${group.id}.${token.id}" in tokens.json to a name that no other token uses.`);
       }
-      if (/[;{}]|<\/style/i.test(token.value)) {
-        throw new Error(`Token "${group.id}.${token.id}" contains an unsafe CSS value. Fix: remove each ";", "{", "}", and "</style" from the value of this token in tokens.json.`);
+      if ([token.value, ...(token.media ?? []).flatMap(entry => [entry.query, entry.value])].some(text => /[;{}]|<\/style/i.test(text))) {
+        throw new Error(`Token "${group.id}.${token.id}" contains an unsafe CSS value. Fix: remove each ";", "{", "}", and "</style" from the value and the media of this token in tokens.json.`);
       }
       seen.add(token.styleRef);
       declarations.push(`  ${token.styleRef}: ${token.value};`);
+      for (const entry of token.media ?? []) {
+        const query = entry.query.trim();
+        media.set(query, [...(media.get(query) ?? []), `    ${token.styleRef}: ${entry.value};`]);
+      }
     }
   }
-  return `:root {\n${declarations.join('\n')}\n}`;
+  return [
+    `:root {\n${declarations.join('\n')}\n}`,
+    ...[...media].map(([query, lines]) => `@media ${query} {\n  :root {\n${lines.join('\n')}\n  }\n}`)
+  ].join('\n');
 }
 
 function applySlots(template: string, invocationChildren: string, boundary: SourceBoundary, label: string): string {

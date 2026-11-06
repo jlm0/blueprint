@@ -2037,6 +2037,22 @@
         "entry"
       ]
     },
+    "tokenMedia": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "query",
+        "value"
+      ],
+      "additionalProperties": false
+    },
     "designToken": {
       "type": "object",
       "properties": {
@@ -2066,6 +2082,12 @@
         },
         "styleRef": {
           "type": "string"
+        },
+        "media": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/tokenMedia"
+          }
         }
       },
       "required": [

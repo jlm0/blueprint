@@ -121,6 +121,19 @@ describe('style cascade of a compiled document', () => {
     }, 'starter/design/blueprint');
   });
 
+  it('applies a media value of a token only when its query matches', async () => {
+    await withProjectCopy(async project => {
+      const file = path.join(project, 'tokens.json');
+      const tokens = JSON.parse(await readFile(file, 'utf8'));
+      const token = (id: string) => tokens.tokenGroups.flatMap((group: { tokens: Array<{ id: string }> }) => group.tokens).find((candidate: { id: string }) => candidate.id === id);
+      token('space-4').media = [{ query: '(min-width: 600px)', value: '24px' }];
+      token('space-6').media = [{ query: '(max-width: 599px)', value: '4px' }];
+      await writeFile(file, `${JSON.stringify(tokens, null, 2)}\n`);
+      const read = (ref: string) => readStyle(project, { kind: 'screen', id: 'home' }, 'html', ref);
+      assert.deepEqual({ wide: await read('--app-space-4'), narrow: await read('--app-space-6') }, { wide: '24px', narrow: '24px' });
+    }, 'starter/design/blueprint');
+  });
+
   it('keeps the document and specimen canvas defaults under each sheet rule', async () => {
     await withProjectCopy(async project => {
       await appendCss(project, 'prototype/components/pass-track.css', ':where(body) { padding: 3px; }');

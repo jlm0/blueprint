@@ -382,7 +382,8 @@ function resolvedToken(groupId: string, token: DesignToken): ResolvedToken {
     type: token.type,
     value: token.value,
     description: token.description,
-    styleRef: token.styleRef
+    styleRef: token.styleRef,
+    ...(token.media ? { media: token.media } : {})
   };
 }
 

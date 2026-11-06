@@ -651,6 +651,17 @@ const RULE_CASES: readonly RuleCase[] = [
     mustFail: project => project.placeClusterWithGap('wide'),
     error: 'Prototype source graph starter-app/screen/home state "default" cannot compile: component "action-cluster" received param-gap="wide", which is not a length. Fix: set param-gap to a length, such as "12px".',
     control: project => project.placeClusterWithGap('12px')
+  },
+  {
+    rule: 'token-media',
+    stopsCanvas: true,
+    mustFail: project => project.token('space-1', token => {
+      token.media = [{ query: 'min-width: 600px', value: '8px' }];
+    }),
+    error: 'tokenGroup.space.token.space-1.media[0].query "min-width: 600px" is not a media query. Fix: write the conditions in parentheses, such as "(min-width: 600px)".',
+    control: project => project.token('space-1', token => {
+      token.media = [{ query: '(min-width: 600px)', value: '8px' }];
+    })
   }
 ];
 

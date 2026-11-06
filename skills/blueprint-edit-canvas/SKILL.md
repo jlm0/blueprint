@@ -79,6 +79,7 @@ Screens, sections, pages, token groups, and tokens have fixed shapes too, and va
 - A screen and a section carry every field. Write `[]` or `false` when a field has nothing to record. Only `version` and `productionRelationship` are optional on a screen.
 - A production relationship carries `kind`, `notes`, and the route fields its kind needs.
 - Each section use is `{ "kind", "id", "reason" }` plus an optional `binding`.
+- A token can carry `media` values as `{ "query", "value" }`, such as `{ "query": "(min-width: 600px)", "value": "24px" }`. Each value must parse as the type of the token.
 - Names are sentence case. Screen, section, and token names are at most 32 characters; page and token group names at most 24.
 - A path in a hint does not say what the file holds. Record implementation files in `implementationTargets`, or write a sentence around the path.
 
