@@ -17,6 +17,8 @@ const GLYPH = '<svg viewBox="0 0 1 1"></svg>';
 const ROOT = '[data-blueprint-screen="home"]';
 const HOME_HTML = 'prototype/screens/home.html';
 const HOME_CSS = 'prototype/screens/home.css';
+const CLUSTER_CSS = 'prototype/components/action-cluster.css';
+const CLUSTER_ROOT = '[data-blueprint-component="action-cluster"]';
 
 type JsonEdit = (value: any) => void;
 
@@ -660,6 +662,17 @@ const EXTRA_CASES: readonly ExtraCase[] = [
   { name: 'a subject with a class of no namespace fails through another root', edit: project => project.css(`${ROOT} [data-blueprint-primitive="button"] .stray { margin: 0; }`), error: 'reaches inside primitive "button"' },
   { name: 'a subject with a class of another boundary fails through another root', edit: project => project.css(`${ROOT} [data-blueprint-primitive="button"] .button__label { margin: 0; }`), error: 'in the namespace of primitive "button"' },
   { name: 'a subject with a class of this boundary stays legal through another root', edit: project => project.css(`${ROOT} [data-blueprint-primitive="button"] .home__label { margin: 0; }`) },
+  { name: 'the own root inside another root fails as a reach through it, and the fix names a variant of the owner', edit: project => project.css(
+    `${CLUSTER_ROOT}:is([data-blueprint-primitive="button"] *) { padding-inline: 0; }`,
+    CLUSTER_CSS
+  ), error: `component.action-cluster ${CLUSTER_CSS} selector "${CLUSTER_ROOT}:is([data-blueprint-primitive="button"] *)" styles the root of component "action-cluster" inside primitive "button". Fix: delete this rule from ${CLUSTER_CSS}, add a variant with its declarations to component "action-cluster" in its own stylesheet, and set that variant on each placement of "action-cluster" inside primitive "button".` },
+  { name: 'the own root inside each screen fails as a reach through the screen root', edit: project => project.css(
+    '[data-blueprint-primitive="icon"]:is([data-blueprint-screen] *) { color: var(--app-color-foreground); }',
+    'prototype/primitives/icon.css'
+  ), error: 'styles the root of primitive "icon" inside each screen. Fix: ' },
+  { name: 'another root before the subject of a branch fails as a reach through it', edit: project => project.css(
+    `${ROOT} > .home__list > :is([data-blueprint-primitive="button"] > span) { color: var(--app-color-foreground); }`
+  ), error: 'reaches inside primitive "button". Fix: ' },
   { name: 'a type subject fails through a forwarded class', edit: async project => {
     await project.useIconInHome(GLYPH, ' class="home__glyph"');
     await project.css(`${ROOT} .home__glyph > svg { display: block; }`);

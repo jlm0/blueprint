@@ -409,7 +409,7 @@ function checkSelectorRoots(context: StyleContext): StyleRuleIssue[] {
   return issues;
 }
 
-/** Each other boundary root that a compound selects, directly or in a branch of `:is()` or `:where()`. */
+/** Each other boundary root that a compound selects, directly or in the subject of a branch of `:is()` or `:where()`. */
 function foreignRoots(compound: CssCompound, owners: Boundary[]): string[] {
   const roots: string[] = [];
   for (const match of compound.attributes) {
@@ -418,12 +418,24 @@ function foreignRoots(compound: CssCompound, owners: Boundary[]): string[] {
       roots.push(match.value === undefined ? `each ${kind}` : `${kind} "${match.value}"`);
     }
   }
-  for (const branches of compound.alternatives) {
-    for (const branch of branches) {
-      for (const inner of branch.compounds) roots.push(...foreignRoots(inner, owners));
-    }
+  for (const branch of compound.alternatives.flat()) {
+    const subject = branch.compounds.at(-1);
+    if (subject) roots.push(...foreignRoots(subject, owners));
   }
   return roots;
+}
+
+function compoundsWithin(compound: CssCompound): CssCompound[] {
+  return [compound, ...compound.alternatives.flat().flatMap(branch => branch.compounds.flatMap(compoundsWithin))];
+}
+
+/** Each compound before the subject, with its branches, and each compound before the subject of a branch of the subject. */
+function contextCompounds(selector: CssSelector): CssCompound[] {
+  const subject = selector.compounds.at(-1);
+  return [
+    ...selector.compounds.slice(0, -1).flatMap(compoundsWithin),
+    ...(subject?.alternatives.flat().flatMap(contextCompounds) ?? [])
+  ];
 }
 
 /** Each forwarded class that a compound selects, directly or in the subject of a branch of `:is()` or `:where()`. */
@@ -475,13 +487,16 @@ function checkReachThrough(context: StyleContext): StyleRuleIssue[] {
     for (const selector of rule.selectors) {
       const subject = selector.compounds.at(-1);
       if (!subject || foreignRoots(subject, owners).length > 0 || foreignParts(subject, context, owners).length > 0 || selectsOwnClass(subject, owners)) continue;
-      const passed = selector.compounds.slice(0, -1).map(compound => passedThrough(compound, context, owners)).find(Boolean);
+      const passed = contextCompounds(selector).map(compound => passedThrough(compound, context, owners)).find(Boolean);
       if (passed === undefined) continue;
+      const owner = owners.find(candidate => subject.attributes.some(match => isRootAttribute(match, candidate)));
       issues.push({
         rule: 'reach-through',
         boundary: owners[0].label,
         location: styleRef,
-        message: `selector "${selector.text}" reaches inside ${passed}. Fix: delete this rule from ${styleRef}, and add a variant to that reusable in its own stylesheet.`
+        message: owner
+          ? `selector "${selector.text}" styles the root of ${owner.kind} "${owner.id}" inside ${passed}. Fix: delete this rule from ${styleRef}, add a variant with its declarations to ${owner.kind} "${owner.id}" in its own stylesheet, and set that variant on each placement of "${owner.id}" inside ${passed}.`
+          : `selector "${selector.text}" reaches inside ${passed}. Fix: delete this rule from ${styleRef}, and add a variant to that reusable in its own stylesheet.`
       });
     }
   });
@@ -625,7 +640,7 @@ function checkDescendantSubjects(context: StyleContext): StyleRuleIssue[] {
       const nestedType = rule.nested && selector.compounds.length === 1 && selector.compounds[0].elements.length > 0;
       if (!nestedType && !canCrossIntoReusable(selector, context, placing)) continue;
       if (reset && selector.compounds.at(-1)?.elements.includes('*')) continue;
-      if (selector.compounds.slice(0, -1).some(compound => passedThrough(compound, context, owners))) continue;
+      if (contextCompounds(selector).some(compound => passedThrough(compound, context, owners))) continue;
       issues.push({
         rule: 'reach-descendant',
         boundary: owners[0].label,
