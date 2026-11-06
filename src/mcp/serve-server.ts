@@ -14,7 +14,8 @@ import type { BlueprintOutdatedFile, BlueprintProjectLoadError } from '../core/a
 import { INSPO_IMAGE_DIRECTORY } from '../core/inspo-contract';
 import { BLUEPRINT_SCHEMA_VERSION } from '../core/schema-version';
 import { parseCanvasSelection, selectionSourceFiles, type BlueprintCanvasSelection } from '../core/selection';
-import type { LinkedProjectBundle } from '../core/types';
+import type { BlueprintProjectBundle, LinkedProjectBundle } from '../core/types';
+import { ChromiumDependencyError } from '../prototype/browser-preflight';
 import { PROTOTYPE_CONTENT_SECURITY_POLICY } from '../prototype/compiler';
 import {
   createBlueprintResponseHeaders,
@@ -25,6 +26,7 @@ import {
 import {
   compilePrototypeReview,
   parsePrototypeReviewRequest,
+  type PrototypeReviewSelection,
   resolvePrototypeReviewSelection
 } from '../prototype/review';
 import {
@@ -32,6 +34,7 @@ import {
   BLUEPRINT_ACTIVITY_STREAM_PATH,
   BLUEPRINT_ACTIVITY_TOKEN_HEADER,
   BLUEPRINT_CANVAS_TOKEN_HEADER,
+  BLUEPRINT_CAPTURE_PATH,
   BLUEPRINT_PROJECT_SNAPSHOT_PATH,
   BLUEPRINT_SELECTION_PATH,
   BlueprintActivityHub,
@@ -40,6 +43,7 @@ import {
   registerBlueprintActivityRuntime,
   type RegisteredBlueprintActivityRuntime
 } from './activity';
+import { captureScreenReview } from './capture';
 import { packageRoot } from './operation-support';
 import { isWatchedProjectPath, ProjectFilePoll } from './project-poll';
 import type { ProjectReader, ValidatedProject } from './project-validation';
@@ -115,6 +119,7 @@ const SERVE_ROUTES: readonly ServeRoute[] = [
   { matches: exactPath(BLUEPRINT_PROJECT_SNAPSHOT_PATH), methods: ['GET', 'HEAD'], handle: sendProjectSnapshot },
   { matches: pathname => pathname.startsWith(PROTOTYPE_ASSET_PATH_PREFIX), methods: ['GET', 'HEAD'], handle: sendPrototypeAsset },
   { matches: exactPath('/__blueprint/prototype'), methods: ['GET', 'HEAD'], handle: sendPrototypeReview },
+  { matches: exactPath(BLUEPRINT_CAPTURE_PATH), methods: ['GET'], handle: sendScreenCapture },
   { matches: pathname => INSPO_IMAGE_ROUTE.test(pathname), methods: ['GET', 'HEAD'], handle: sendInspoImage },
   { matches: exactPath('/index.html'), handle: sendCanvasPage },
   { matches: () => true, handle: sendSiteFile }
@@ -375,13 +380,19 @@ function sendPrototypeAsset({ state, request, response, pathname }: ServeExchang
   response.end(request.method === 'HEAD' ? undefined : Buffer.from(asset.base64, 'base64'));
 }
 
-async function sendPrototypeReview({ state, request, response, requestUrl }: ServeExchange): Promise<void> {
+interface ResolvedReview {
+  bundle: BlueprintProjectBundle;
+  selection: PrototypeReviewSelection;
+}
+
+/** Answers the problem and returns undefined when the request does not name a review condition that the current project declares. */
+async function resolveReviewRequest({ state, response, requestUrl }: ServeExchange): Promise<ResolvedReview | undefined> {
   let reviewRequest: ReturnType<typeof parsePrototypeReviewRequest>;
   try {
     reviewRequest = parsePrototypeReviewRequest(requestUrl);
   } catch (error) {
     writePrototypeRouteError(response, 400, error);
-    return;
+    return undefined;
   }
 
   try {
@@ -389,22 +400,59 @@ async function sendPrototypeReview({ state, request, response, requestUrl }: Ser
     if (!snapshot.bundle || snapshot.error !== undefined) {
       throw new Error(snapshot.error ?? 'Blueprint project is unavailable. Fix: call validate on this project, then apply the Fix line of each error.');
     }
-    const selection = resolvePrototypeReviewSelection(snapshot.bundle, reviewRequest);
-    const compiled = compilePrototypeReview(snapshot.bundle, selection);
-    response.writeHead(200, createBlueprintResponseHeaders({
-      contentType: 'text/html; charset=utf-8',
-      contentSecurityPolicy: PROTOTYPE_CONTENT_SECURITY_POLICY,
-      additionalHeaders: {
-        'X-Blueprint-Screen': selection.screenId,
-        'X-Blueprint-State': selection.state,
-        'X-Blueprint-Viewport': selection.framePresetId,
-        'X-Blueprint-Review-Condition': selection.conditionId
-      }
-    }));
-    response.end(request.method === 'HEAD' ? undefined : compiled.html);
+    return { bundle: snapshot.bundle, selection: resolvePrototypeReviewSelection(snapshot.bundle, reviewRequest) };
   } catch (error) {
     const status = error instanceof Error && error.message.startsWith('Screen not found:') ? 404 : 422;
     writePrototypeRouteError(response, status, error);
+    return undefined;
+  }
+}
+
+function reviewHeaders(selection: PrototypeReviewSelection): Record<string, string> {
+  return {
+    'X-Blueprint-Screen': selection.screenId,
+    'X-Blueprint-State': selection.state,
+    'X-Blueprint-Viewport': selection.framePresetId,
+    'X-Blueprint-Review-Condition': selection.conditionId
+  };
+}
+
+async function sendPrototypeReview(exchange: ServeExchange): Promise<void> {
+  const review = await resolveReviewRequest(exchange);
+  if (!review) return;
+  const { request, response } = exchange;
+  let html: string;
+  try {
+    html = compilePrototypeReview(review.bundle, review.selection).html;
+  } catch (error) {
+    writePrototypeRouteError(response, 422, error);
+    return;
+  }
+  response.writeHead(200, createBlueprintResponseHeaders({
+    contentType: 'text/html; charset=utf-8',
+    contentSecurityPolicy: PROTOTYPE_CONTENT_SECURITY_POLICY,
+    additionalHeaders: reviewHeaders(review.selection)
+  }));
+  response.end(request.method === 'HEAD' ? undefined : html);
+}
+
+async function sendScreenCapture(exchange: ServeExchange): Promise<void> {
+  const { state, request, response } = exchange;
+  if (request.headers[BLUEPRINT_CANVAS_TOKEN_HEADER] !== state.canvasToken) {
+    writePlainText(response, 403, 'Forbidden');
+    return;
+  }
+  const abandoned = new AbortController();
+  response.once('close', () => abandoned.abort());
+  const review = await resolveReviewRequest(exchange);
+  if (!review) return;
+  try {
+    const { png } = await captureScreenReview(review.bundle, review.selection, abandoned.signal);
+    response.writeHead(200, createBlueprintResponseHeaders({ contentType: 'image/png', additionalHeaders: reviewHeaders(review.selection) }));
+    response.end(png);
+  } catch (error) {
+    if (abandoned.signal.aborted) return;
+    writePrototypeRouteError(response, error instanceof ChromiumDependencyError ? 503 : 422, error);
   }
 }
 
@@ -464,6 +512,7 @@ function injectProjectBundle(
       eventsPath: BLUEPRINT_ACTIVITY_STREAM_PATH,
       snapshotPath: BLUEPRINT_PROJECT_SNAPSHOT_PATH,
       selectionPath: BLUEPRINT_SELECTION_PATH,
+      capturePath: BLUEPRINT_CAPTURE_PATH,
       revision,
       canvasToken
     })};`,

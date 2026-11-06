@@ -11,7 +11,7 @@ import { assertChromiumExecutableAvailable, createChromiumDependencyError } from
 import { compilePrototypeDocument } from '../prototype/compiler';
 import { createPrototypeAssetResponseHeaders, PROTOTYPE_ASSET_PATH_PREFIX } from '../prototype/host-policy';
 import { installPrototypeNetworkGuard, type PrototypeServedResponse } from '../prototype/network-guard';
-import { compilePrototypeReview, resolvePrototypeReviewSelection } from '../prototype/review';
+import { compilePrototypeReview, type PrototypeReviewSelection, resolvePrototypeReviewSelection } from '../prototype/review';
 import { normalize, throwIfAborted, withAbort } from './operation-support';
 import { loadCurrentProject } from './project-files';
 import { captureOutputSchema, type CaptureInput, type CaptureOutput } from './schemas';
@@ -22,7 +22,6 @@ export async function captureBlueprint(input: CaptureInput, signal?: AbortSignal
   const selector = parseBoundarySelector(boundary);
   const bundle = await loadCurrentProject(project);
   showBoundary(bundle, selector);
-  const assets = linkCaptureAssets(bundle);
   const resolvedOut = path.resolve(out);
   const base = {
     command: 'capture' as const,
@@ -41,8 +40,8 @@ export async function captureBlueprint(input: CaptureInput, signal?: AbortSignal
       state: input.state,
       viewport: input.viewport
     });
-    const compiled = compilePrototypeReview(assets.bundle, selection, CAPTURE_ASSET_ORIGIN);
-    await capturePrototypeDocument(compiled.html, assets, { width: selection.width, height: selection.height }, resolvedOut, undefined, signal);
+    const { png, observedBoundaryIds } = await captureScreenReview(bundle, selection, signal);
+    await writeCapture(resolvedOut, png);
     return captureOutputSchema.parse({
       ...base,
       boundary: selection.boundaryId,
@@ -50,7 +49,7 @@ export async function captureBlueprint(input: CaptureInput, signal?: AbortSignal
       viewport: selection.framePresetId,
       reviewCondition: selection.conditionId,
       dimensions: { width: selection.width, height: selection.height },
-      source: captureSource(compiled.observedBoundaryIds)
+      source: captureSource(observedBoundaryIds)
     });
   }
 
@@ -61,6 +60,7 @@ export async function captureBlueprint(input: CaptureInput, signal?: AbortSignal
   if (input.viewport && !preset) {
     throw new Error(`Frame preset "${input.viewport}" is not declared in manifest.json. Fix: pass one of these viewport ids: ${bundle.manifest.framePresets.map(candidate => candidate.id).join(', ')}. Or add "${input.viewport}" to framePresets in manifest.json.`);
   }
+  const assets = linkCaptureAssets(bundle);
   const compiled = compilePrototypeDocument({
     bundle: assets.bundle,
     assetOrigin: CAPTURE_ASSET_ORIGIN,
@@ -70,14 +70,14 @@ export async function captureBlueprint(input: CaptureInput, signal?: AbortSignal
     size: input.size
   });
   const width = preset?.width ?? REUSABLE_CAPTURE_WIDTH;
-  const dimensions = await capturePrototypeDocument(
+  const { png, dimensions } = await capturePrototypeDocument(
     compiled.html,
     assets,
     { width, height: preset?.height ?? REUSABLE_CAPTURE_HEIGHT },
-    resolvedOut,
     compiled.targetBoundaryId,
     signal
   );
+  await writeCapture(resolvedOut, png);
   return captureOutputSchema.parse({
     ...base,
     boundary: compiled.targetBoundaryId,
@@ -88,6 +88,23 @@ export async function captureBlueprint(input: CaptureInput, signal?: AbortSignal
     dimensions,
     source: captureSource([...new Set(compiled.observedUses.map(use => use.targetBoundaryId))])
   });
+}
+
+/** The capture tool and the capture route of serve share this function, so that the canvas copies the image that an agent captures. */
+export async function captureScreenReview(
+  bundle: BlueprintProjectBundle,
+  selection: PrototypeReviewSelection,
+  signal?: AbortSignal
+): Promise<{ png: Buffer; observedBoundaryIds: string[] }> {
+  const assets = linkCaptureAssets(bundle);
+  const compiled = compilePrototypeReview(assets.bundle, selection, CAPTURE_ASSET_ORIGIN);
+  const { png } = await capturePrototypeDocument(compiled.html, assets, { width: selection.width, height: selection.height }, undefined, signal);
+  return { png, observedBoundaryIds: compiled.observedBoundaryIds };
+}
+
+async function writeCapture(out: string, png: Buffer): Promise<void> {
+  await mkdir(path.dirname(out), { recursive: true });
+  await writeFile(out, png);
 }
 
 const REUSABLE_CAPTURE_WIDTH = 1280;
@@ -155,10 +172,9 @@ async function capturePrototypeDocument(
   html: string,
   assets: CaptureAssets,
   viewport: { width: number; height: number },
-  out: string,
   cropToBoundaryId: string | undefined,
   signal?: AbortSignal
-): Promise<{ width: number; height: number }> {
+): Promise<{ png: Buffer; dimensions: { width: number; height: number } }> {
   const chromium = await preflightChromium();
   let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
   const documentDirectory = await mkdtemp(path.join(tmpdir(), 'blueprint-capture-'));
@@ -217,9 +233,7 @@ async function capturePrototypeDocument(
       };
     }
 
-    await mkdir(path.dirname(out), { recursive: true });
-    await withAbort(page.screenshot({
-      path: out,
+    const png = await withAbort(page.screenshot({
       type: 'png',
       fullPage: Boolean(clip),
       ...(clip ? { clip } : {}),
@@ -227,7 +241,7 @@ async function capturePrototypeDocument(
       caret: 'hide',
       scale: 'css'
     }), signal);
-    return clip ? { width: clip.width, height: clip.height } : viewport;
+    return { png, dimensions: clip ? { width: clip.width, height: clip.height } : viewport };
   } finally {
     await browser?.close();
     await rm(documentDirectory, { recursive: true, force: true });

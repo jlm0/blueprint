@@ -104,6 +104,7 @@ describe('serve routes on a valid project', () => {
       { path: '/__blueprint/project', methods: ['POST', 'PUT', 'DELETE', 'OPTIONS'], allow: 'GET, HEAD' },
       { path: '/__blueprint/assets/not-a-hash', methods: ['POST', 'PUT', 'DELETE', 'OPTIONS'], allow: 'GET, HEAD' },
       { path: '/__blueprint/prototype?unsupported=true', methods: ['POST', 'PUT', 'DELETE', 'OPTIONS'], allow: 'GET, HEAD' },
+      { path: '/__blueprint/capture?screen=hub', methods: ['HEAD', 'POST', 'PUT', 'DELETE', 'OPTIONS'], allow: 'GET' },
       { path: '/__blueprint/inspo/missing.png', methods: ['POST', 'PUT', 'DELETE', 'OPTIONS'], allow: 'GET, HEAD' }
     ]) {
       for (const method of methods) {
@@ -423,6 +424,49 @@ describe('serve routes on a valid project', () => {
     });
   });
 
+  describe('screen capture', () => {
+    const capture = (query: string, token: string | undefined = target.canvasToken): Promise<RouteResponse> => send({
+      path: `/__blueprint/capture${query}`,
+      headers: token ? { 'x-blueprint-canvas-token': token } : {}
+    });
+
+    it('refuses a request without the canvas token with 403, before it reads the frame', async () => {
+      for (const query of ['?screen=hub', '?screen=missing', '?unsupported=true']) {
+        assertRoute(await capture(query, ''), { status: 403, headers: PLAIN_TEXT_HEADERS, text: 'Forbidden' });
+        assertRoute(await capture(query, target.activityToken), { status: 403, headers: PLAIN_TEXT_HEADERS, text: 'Forbidden' });
+      }
+    });
+
+    it('answers a bad capture request with 400 and a problem body', async () => {
+      for (const query of ['', '?unsupported=true', '?screen=launch&screen=hub', '?screen=']) {
+        const detail = thrownMessage(() => parsePrototypeReviewRequest(new URL(`http://127.0.0.1/__blueprint/capture${query}`)));
+        assertRoute(await capture(query), { status: 400, headers: PROBLEM_HEADERS, text: problemBody(400, detail) });
+      }
+    });
+
+    it('answers a screen that the sidecar does not declare with 404', async () => {
+      assertRoute(await capture('?screen=missing'), {
+        status: 404,
+        headers: PROBLEM_HEADERS,
+        text: problemBody(404, 'Screen not found: missing. Fix: pass one of these screen ids: launch, hub, match.')
+      });
+    });
+
+    it('answers a state or a frame preset that the screen does not declare with 422', async () => {
+      const bundle = await loadProjectFromFs(target.project);
+      const requests: Array<Record<string, string>> = [{ state: 'missing-state' }, { viewport: 'desktop-web-page' }, { state: 'loading', viewport: 'missing-preset' }];
+      for (const request of requests) {
+        const detail = thrownMessage(() => resolvePrototypeReviewSelection(bundle, { screenId: 'hub', ...request }));
+        const query = new URLSearchParams({ screen: 'hub', ...request });
+        assertRoute(await capture(`?${query}`), { status: 422, headers: PROBLEM_HEADERS, text: problemBody(422, detail) });
+      }
+    });
+
+    it('does not treat a longer path as the capture route', async () => {
+      assertRoute(await capture('/?screen=hub'), { status: 404, headers: PLAIN_TEXT_HEADERS, text: 'Not found' });
+    });
+  });
+
   describe('inspo images', () => {
     for (const [fileName, mediaType] of [
       ['ref-1.png', 'image/png'],
@@ -482,6 +526,7 @@ describe('serve routes on a valid project', () => {
           eventsPath: '/__blueprint/events',
           snapshotPath: '/__blueprint/project',
           selectionPath: '/__blueprint/selection',
+          capturePath: '/__blueprint/capture',
           revision: await currentRevision(target.port),
           canvasToken: target.canvasToken
         });
@@ -560,6 +605,11 @@ describe('serve routes after a live change', () => {
       assert.equal(review.status, 422);
       assert.deepEqual(review.headers, PROBLEM_HEADERS);
       assert.match((JSON.parse(review.text) as { detail: string }).detail, /schema "1\.0\.0"/);
+
+      const capture = await sendRoute(target.port, { path: '/__blueprint/capture?screen=launch', headers: { 'x-blueprint-canvas-token': target.canvasToken } });
+      assert.equal(capture.status, 422);
+      assert.deepEqual(capture.headers, PROBLEM_HEADERS);
+      assert.match((JSON.parse(capture.text) as { detail: string }).detail, /schema "1\.0\.0"/);
 
       const postedAt = await postCompleted(target, 'tool-invalid');
       const [event] = await stream.waitForEvents('agent-activity', item => item.toolUseId === 'tool-invalid');
