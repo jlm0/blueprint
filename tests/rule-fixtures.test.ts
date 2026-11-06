@@ -738,6 +738,22 @@ const EXTRA_CASES: readonly ExtraCase[] = [
     await project.useIconInHome(GLYPH);
     await project.css(`${ROOT} :is(svg, .home__art) { display: block; }`);
   }, error: 'has a type or universal subject' },
+  { name: 'a type subject stays legal when another :is() group pins a class of this boundary', edit: async project => {
+    await project.useIconInHome(GLYPH);
+    await project.css(`${ROOT} :is(svg, span):is(.home__art) { display: block; }`);
+  } },
+  { name: 'a type subject stays legal when its own :is() pins a class of this boundary', edit: async project => {
+    await project.useIconInHome(GLYPH);
+    await project.css(`${ROOT} svg:is(.home__art) { display: block; }`);
+  } },
+  { name: 'a child combinator inside a branch of :is() stays legal', edit: async project => {
+    await project.useIconInHome(GLYPH);
+    await project.css(`${ROOT} :is(.home__art > svg) { display: block; }`);
+  } },
+  { name: 'a type branch beside a child branch of :is() fails', edit: async project => {
+    await project.useIconInHome(GLYPH);
+    await project.css(`${ROOT} :is(.home__art > svg, svg) { display: block; }`);
+  }, error: 'has a type or universal subject' },
   { name: 'a child combinator from a class of this boundary stays legal', edit: async project => {
     await project.useIconInHome(GLYPH);
     await project.css(`${ROOT} .home__art > svg { display: block; }`);

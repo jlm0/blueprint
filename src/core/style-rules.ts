@@ -528,33 +528,39 @@ function checkForeignParts(context: StyleContext): StyleRuleIssue[] {
   return issues;
 }
 
-/** True when a compound has no class and no boundary attribute, so that any element of its type can match, in a reusable too. */
+/** True when a compound has no class and no boundary attribute, so that any element of its type can match, in a reusable too. One `:is()` whose every branch pins its subject pins the compound. */
 function selectsOnlyAnElement(compound: CssCompound): boolean {
   if (compound.classes.length > 0) return false;
   if (compound.attributes.some(match => ROOT_ATTRIBUTE_KINDS.some(kind => match.name === `data-blueprint-${kind}`))) return false;
-  if (compound.elements.length > 0) return true;
-  if (compound.attributes.length > 0) return false;
-  if (compound.alternatives.length === 0) return true;
-  return compound.alternatives.some(branches => branches.some(branch => {
+  if (compound.alternatives.some(branches => branches.length > 0 && branches.every(branch => {
     const subject = branch.compounds.at(-1);
-    return subject !== undefined && selectsOnlyAnElement(subject);
-  }));
+    return subject !== undefined && !selectsOnlyAnElement(subject);
+  }))) return false;
+  return compound.elements.length > 0 || compound.attributes.length === 0;
+}
+
+type AnchorWalk = { anchor: CssCompound | 'none' } | 'pinned' | 'open';
+
+/** From the subject to the left: a descendant combinator gives an anchor, a pinned element first gives `pinned`, and the start of the selector gives `open`. */
+function walkToAnchor(selector: CssSelector): AnchorWalk {
+  for (let index = selector.compounds.length - 1; index >= 0; index -= 1) {
+    const compound = selector.compounds[index];
+    if (!selectsOnlyAnElement(compound)) return 'pinned';
+    const groups = compound.alternatives.map(branches => branches.map(walkToAnchor));
+    const crossing = groups.flat().find((walk): walk is { anchor: CssCompound | 'none' } => typeof walk === 'object');
+    if (crossing) return crossing;
+    if (groups.some(walks => walks.length > 0 && walks.every(walk => walk === 'pinned'))) return 'pinned';
+    if (index > 0 && selector.combinators[index - 1] === ' ') {
+      return { anchor: selector.compounds.slice(0, index).reverse().find(earlier => !selectsOnlyAnElement(earlier)) ?? 'none' };
+    }
+  }
+  return 'open';
 }
 
 /** The element nearest the subject that the selector names by more than its type, after a descendant combinator that leaves the subject free. */
 export function descendantAnchor(selector: CssSelector): CssCompound | 'none' | undefined {
-  for (let index = selector.compounds.length - 1; index >= 0; index -= 1) {
-    const compound = selector.compounds[index];
-    if (!selectsOnlyAnElement(compound)) return undefined;
-    for (const branch of compound.alternatives.flat()) {
-      const anchor = descendantAnchor(branch);
-      if (anchor) return anchor;
-    }
-    if (index > 0 && selector.combinators[index - 1] === ' ') {
-      return selector.compounds.slice(0, index).reverse().find(earlier => !selectsOnlyAnElement(earlier)) ?? 'none';
-    }
-  }
-  return undefined;
+  const walk = walkToAnchor(selector);
+  return typeof walk === 'object' ? walk.anchor : undefined;
 }
 
 function classedElements(boundary: Boundary, context: StyleContext): readonly ClassedElement[] {
