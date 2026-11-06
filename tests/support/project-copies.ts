@@ -16,6 +16,28 @@ export async function withProjectCopy<T>(run: (project: string) => Promise<T>, f
   }
 }
 
+export async function addHubAsset(project: string, name: string, content: string): Promise<void> {
+  await writeFile(path.join(project, 'prototype/assets/art', name), content);
+  const screensPath = path.join(project, 'screens.json');
+  const screens = JSON.parse(await readFile(screensPath, 'utf8'));
+  screens.screens.find((screen: { id: string }) => screen.id === 'hub').prototype.assetRefs.push(`prototype/assets/art/${name}`);
+  await writeFile(screensPath, JSON.stringify(screens, null, 2));
+}
+
+export async function appendToHub(project: string, markup: string, css: string): Promise<void> {
+  const source = path.join(project, 'prototype/screens/hub.html');
+  const html = await readFile(source, 'utf8');
+  const close = html.lastIndexOf('</div>');
+  await writeFile(source, `${html.slice(0, close)}${markup}\n${html.slice(close)}`);
+  await writeFile(path.join(project, 'prototype/screens/hub.css'), `${await readFile(path.join(project, 'prototype/screens/hub.css'), 'utf8')}\n${css}\n`);
+}
+
+/** The hub screen places one SVG of about 2 MiB in 60 images, so a data URL in each image makes a document of more than 160 MB. */
+export async function placeLargeAssetInHub(project: string): Promise<void> {
+  await addHubAsset(project, 'large.svg', `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="#336699"/><!-- ${'x'.repeat(2 * 1024 * 1024)} --></svg>`);
+  await appendToHub(project, `<div class="hub__grid">${'<img class="hub__tile" src="../assets/art/large.svg" alt="" width="40" height="40">'.repeat(60)}</div>`, '');
+}
+
 /** An id cannot end in a number, so the index of a grown screen reads as letters. */
 export function grownScreenId(index: number): string {
   const letters = index.toString(26).replace(/./g, digit => String.fromCharCode(97 + parseInt(digit, 26)));

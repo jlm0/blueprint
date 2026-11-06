@@ -5,7 +5,7 @@ import { designFindings, frameFindingBoundaryIds, openFindingsPanel } from './de
 import { mountDeviceChrome } from './device-chrome';
 import { createIconButton, el } from './dom';
 import { wireFrameCapture } from './frame-capture';
-import { captureScreenFrameDocument, createCanonicalPrototypeScreen, screenFrameDocument } from './frame-host';
+import { captureScreenFrameDocument, captureServedScreenFrame, createCanonicalPrototypeScreen, screenFrameDocument } from './frame-host';
 import type { FrameMounter } from './frame-mounting';
 import { prototypeUsesByHost } from './frame-uses';
 import { frameViewBySlot, openFrameViewer } from './frame-viewer';
@@ -133,6 +133,7 @@ export function createPrototypeFrame(
     shot,
     save,
     screenId: screen.id,
+    captureServed: screenFrame ? () => captureServedScreenFrame(screenFrame) : undefined,
     captureDocument: screenFrame ? () => captureScreenFrameDocument(screenFrame) : undefined
   });
   if (screenFrame) {

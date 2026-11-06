@@ -21,7 +21,6 @@ import {
   renderFrameThumbnail
 } from './frame-thumbnails';
 import { declaredFrameUses, prototypeUsesByHost } from './frame-uses';
-import { withAssetBytes } from './prototype-assets';
 import { PHONE_BEZEL, frameExtentHeight, liveFrameKey } from './screen-layout';
 
 let annotateMountedHost: (host: HTMLElement) => void;
@@ -102,16 +101,23 @@ export function compileScreenFrame({ bundle, screen, preset, selection }: Screen
   });
 }
 
-export async function captureScreenFrameDocument(frame: ScreenFrame): Promise<string | undefined> {
-  if (frame.failed) return undefined;
-  const { bundle, screen, preset, selection } = frame.source;
-  return compilePrototypeDocument({
-    bundle: await withAssetBytes(bundle, screen.prototype.assetRefs ?? [], location.origin),
-    target: { kind: 'screen', id: screen.id },
-    state: selection.state,
-    framePreset: preset
-  }).html;
+export function captureScreenFrameDocument(frame: ScreenFrame): string | undefined {
+  return frame.failed ? undefined : compileScreenFrame(frame.source).html;
 }
+
+/** The answer is undefined when serve offers no capture, so that the canvas renders the frame itself. */
+export async function captureServedScreenFrame(frame: ScreenFrame): Promise<Blob | undefined> {
+  const runtime = window.__BLUEPRINT_LIVE_RUNTIME__;
+  if (frame.failed || !runtime?.capturePath || !runtime.canvasToken) return undefined;
+  const { screen, preset, selection } = frame.source;
+  const query = new URLSearchParams({ screen: screen.id, state: selection.state, viewport: preset.id });
+  const response = await fetch(`${runtime.capturePath}?${query}`, { headers: { 'X-Blueprint-Canvas-Token': runtime.canvasToken } });
+  if (response.status === SERVE_HAS_NO_CAPTURE_BROWSER) return undefined;
+  if (!response.ok) throw new Error(`Blueprint could not capture ${screen.id}: ${response.status}.`);
+  return await response.blob();
+}
+
+const SERVE_HAS_NO_CAPTURE_BROWSER = 503;
 
 export function createCanonicalPrototypeIframe(compiled: CompiledPrototypeDocument, title: string): HTMLIFrameElement {
   const iframe = document.createElement('iframe');

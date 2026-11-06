@@ -5,25 +5,9 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { chromium } from 'playwright';
 import { captureBlueprint, waitForPrototypeCaptureReadiness } from '../../src/mcp/capture';
-import { withProjectCopy } from '../support/project-copies';
+import { addHubAsset, appendToHub, placeLargeAssetInHub, withProjectCopy } from '../support/project-copies';
 
 const CAPTURE_LIMIT_MS = 30_000;
-
-async function addHubAsset(project: string, name: string, content: string): Promise<void> {
-  await writeFile(path.join(project, 'prototype/assets/art', name), content);
-  const screensPath = path.join(project, 'screens.json');
-  const screens = JSON.parse(await readFile(screensPath, 'utf8'));
-  screens.screens.find((screen: { id: string }) => screen.id === 'hub').prototype.assetRefs.push(`prototype/assets/art/${name}`);
-  await writeFile(screensPath, JSON.stringify(screens, null, 2));
-}
-
-async function appendToHub(project: string, markup: string, css: string): Promise<void> {
-  const source = path.join(project, 'prototype/screens/hub.html');
-  const html = await readFile(source, 'utf8');
-  const close = html.lastIndexOf('</div>');
-  await writeFile(source, `${html.slice(0, close)}${markup}\n${html.slice(close)}`);
-  await writeFile(path.join(project, 'prototype/screens/hub.css'), `${await readFile(path.join(project, 'prototype/screens/hub.css'), 'utf8')}\n${css}\n`);
-}
 
 describe('capture readiness', () => {
   it('loads a lazy image that a phone frame hides', async () => {
@@ -42,8 +26,7 @@ describe('capture readiness', () => {
 
   it('captures a screen that places one large asset in many images', async () => {
     await withProjectCopy(async project => {
-      await addHubAsset(project, 'large.svg', `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="#336699"/><!-- ${'x'.repeat(2 * 1024 * 1024)} --></svg>`);
-      await appendToHub(project, `<div class="hub__grid">${'<img class="hub__tile" src="../assets/art/large.svg" alt="" width="40" height="40">'.repeat(60)}</div>`, '');
+      await placeLargeAssetInHub(project);
       const out = path.join(project, '..', 'hub.png');
       const result = await captureBlueprint({ project, boundary: 'screen:hub', viewport: 'phone', out }, AbortSignal.timeout(CAPTURE_LIMIT_MS));
       assert.deepEqual(result.dimensions, { width: 393, height: 852 });

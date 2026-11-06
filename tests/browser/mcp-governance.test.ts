@@ -18,7 +18,6 @@ import { loadValidatedProject } from '../../src/mcp/project-validation';
 import { hashProjectAssets } from '../../src/mcp/project-validation-worker';
 import { startServeServer } from '../../src/mcp/serve-server';
 import { linkProjectAssets } from '../../src/mcp/serve-snapshot';
-import { compilePrototypeDocument } from '../../src/prototype/compiler';
 
 const projectRoot = process.cwd();
 const mcpPath = path.join(projectRoot, 'dist/mcp/server.js');
@@ -1716,7 +1715,7 @@ describe('Blueprint MCP and template governance', () => {
       });
     });
 
-    it('loads frame images and fonts from the asset route and captures a self-contained document', async () => {
+    it('loads frame images and fonts from the asset route and saves the image of the capture route', async () => {
       await withServedAssetCopy(async (url, project) => {
         const bundle = await loadProjectFromFs(project);
         const hashes = hashProjectAssets(bundle);
@@ -1734,7 +1733,7 @@ describe('Blueprint MCP and template governance', () => {
           if (request.url().includes('/__blueprint/assets/')) failedAssets.push(request.url());
         });
         await page.addInitScript(() => {
-          // Thumbnail captures start in an idle callback, so without one only the save button captures the self-contained compile.
+          // Thumbnail captures start in an idle callback, so without one only the save button could build a document.
           window.requestIdleCallback = () => 0;
           const captured: string[] = [];
           (window as Window & { __CAPTURED_DOCUMENTS__?: string[] }).__CAPTURED_DOCUMENTS__ = captured;
@@ -1746,7 +1745,7 @@ describe('Blueprint MCP and template governance', () => {
               descriptor.set!.call(this, value);
             }
           });
-          // The save button renders a document within the size limit directly, and only a larger document reaches a capture iframe.
+          // The browser path renders a frame image from a parsed document.
           const parse = DOMParser.prototype.parseFromString;
           DOMParser.prototype.parseFromString = function (this: DOMParser, source: string, type: DOMParserSupportedType) {
             if (type === 'text/html') captured.push(source);
@@ -1778,16 +1777,19 @@ describe('Blueprint MCP and template governance', () => {
           await page.evaluate(() => {
             (window as Window & { __CAPTURED_DOCUMENTS__?: string[] }).__CAPTURED_DOCUMENTS__!.length = 0;
           });
-          const download = page.waitForEvent('download', { timeout: 15000 });
+          const captureRequests: string[] = [];
+          page.on('request', request => {
+            if (new URL(request.url()).pathname === '/__blueprint/capture') captureRequests.push(new URL(request.url()).search);
+          });
+          const download = page.waitForEvent('download', { timeout: 30000 });
           await frame.locator('xpath=..').locator('.frame-save').first().click();
           const saved = await download;
           assert.equal(saved.suggestedFilename(), 'hub.png');
+          assert.deepEqual(captureRequests, ['?screen=hub&state=default&viewport=phone']);
           const captured = await page.evaluate(() => (window as Window & { __CAPTURED_DOCUMENTS__?: string[] }).__CAPTURED_DOCUMENTS__!);
-          const preset = bundle.manifest.framePresets.find(candidate => candidate.id === bundle.screens.screens.find(screen => screen.id === 'hub')!.framePresetId)!;
-          const expected = compilePrototypeDocument({ bundle, target: { kind: 'screen', id: 'hub' }, state: 'default', framePreset: preset }).html;
-          const savedCaptures = captured.filter(document => document === expected);
-          assert.equal(savedCaptures.length, 1, 'The save button should capture the self-contained compile of the screen once');
-          assert.doesNotMatch(savedCaptures[0], /\/__blueprint\/assets\//);
+          assert.deepEqual(captured, [], 'Under serve, the save button must ask the capture route and build no document.');
+          const png = await readFile(await saved.path());
+          assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [393, 852]);
         } finally {
           await browser.close();
         }
