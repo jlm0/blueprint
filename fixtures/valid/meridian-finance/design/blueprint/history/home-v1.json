@@ -193,7 +193,7 @@
               "reason": "Send, request, deposit, and cards.",
               "binding": {
                 "slot": "actions",
-                "variant": "pill, pill-outline",
+                "variant": "pill pill-outline",
                 "layout": "icon"
               }
             }

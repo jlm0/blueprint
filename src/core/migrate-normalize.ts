@@ -235,20 +235,20 @@ function moveSizeValues(kind: 'primitive' | 'component', reusable: ReusableDefin
   return remap.state.size > 0 || remap.variant.size > 0 ? remap : undefined;
 }
 
-/** A list with an undeclared id can be prose, so it stays as written for validation to report. */
+/**
+ * A list with an undeclared id can be prose, so it stays as written for validation to report. A saved version takes the same
+ * repair, because restore makes it the canonical screen again. An exploration baseline stays, because its digest covers it.
+ */
 function normalizeBindingVariantLists(files: ReadonlyMap<string, string>, writes: Map<string, string>, changes: string[]): void {
-  const text = writes.get('screens.json') ?? files.get('screens.json');
-  if (text === undefined) return;
   const declared = new Map<string, string[]>();
   for (const [file, kind, list] of [['primitives.json', 'primitive', 'primitives'], ['components.json', 'component', 'components']] as const) {
     for (const reusable of asArray(currentJson(files, writes, file)[list]).map(asObject)) {
       declared.set(`${kind}:${String(reusable.id)}`, asArray(asObject(reusable.variants).values).map(value => String(asObject(value).id)));
     }
   }
-  const screens = asObject(JSON.parse(text));
-  let rewritten = 0;
-  for (const screen of asArray(screens.screens).map(asObject)) {
-    for (const section of asArray(screen.sections).map(asObject)) {
+  const rewriteScreens = (screens: unknown[]): number => {
+    let rewritten = 0;
+    for (const section of screens.map(asObject).flatMap(screen => asArray(screen.sections).map(asObject))) {
       for (const use of asArray(section.uses).map(asObject)) {
         const binding = asObject(use.binding);
         const ids = declared.get(`${String(use.kind)}:${String(use.id)}`);
@@ -259,10 +259,20 @@ function normalizeBindingVariantLists(files: ReadonlyMap<string, string>, writes
         rewritten += 1;
       }
     }
+    return rewritten;
+  };
+  const counts = { screens: 0, history: 0 };
+  const fileNames = [...new Set([...files.keys(), ...writes.keys()])].sort();
+  for (const file of fileNames.filter(name => name === 'screens.json' || (name.startsWith('history/') && isSavedRecordFile(name)))) {
+    const record = currentJson(files, writes, file);
+    const inScreens = file === 'screens.json';
+    const rewritten = rewriteScreens(inScreens ? asArray(record.screens) : [asObject(record.entry).screen]);
+    if (rewritten === 0) continue;
+    writes.set(file, serializeJson(record));
+    counts[inScreens ? 'screens' : 'history'] += rewritten;
   }
-  if (rewritten === 0) return;
-  writes.set('screens.json', serializeJson(screens));
-  changes.push(`screens.json: put one space between the variants of ${countPhrase(rewritten, 'section binding')}.`);
+  if (counts.screens > 0) changes.push(`screens.json: put one space between the variants of ${countPhrase(counts.screens, 'section binding')}.`);
+  if (counts.history > 0) changes.push(`history: put one space between the variants of ${countPhrase(counts.history, 'section binding')} in saved versions.`);
 }
 
 /** Rewrites placements, axis selectors, and screen section bindings for every remapped reusable. */

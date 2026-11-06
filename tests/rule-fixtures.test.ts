@@ -1146,6 +1146,22 @@ describe('migrate normalizers for the rules', () => {
     assert.equal(secondRunIsUpToDate, true);
   });
 
+  it('puts one space between the declared variants of a saved version, once, and leaves an exploration baseline', async () => {
+    const { output, secondRunIsUpToDate } = await migrateAfter(async project => {
+      await project.json('history/home-v1.json', record => {
+        bindingOf({ screens: [record.entry.screen] }, 'home', 'balance', 'button').variant = 'pill,  pill-outline';
+      });
+      await project.json('explorations/ledger-density.json', record => {
+        bindingOf({ screens: [record.exploration.target.baseline.screen] }, 'transactions', 'ledger', 'button').variant = 'ghost, outline';
+      });
+    }, MERIDIAN);
+    const record = JSON.parse(output.writes.get('history/home-v1.json') as string);
+    assert.equal(bindingOf({ screens: [record.entry.screen] }, 'home', 'balance', 'button').variant, 'pill pill-outline');
+    assert.equal(output.writes.has('explorations/ledger-density.json'), false);
+    assert.ok(output.changes.includes('history: put one space between the variants of 1 section binding in saved versions.'), output.changes.join('\n'));
+    assert.equal(secondRunIsUpToDate, true);
+  });
+
   it('starts a selector of a screen at its root with :where(), and leaves each legal selector alone', async () => {
     const { output, secondRunIsUpToDate } = await migrateAfter(async project => {
       await project.home('<div class="panel"><kbd>K</kbd></div>', ' class="shell"');
