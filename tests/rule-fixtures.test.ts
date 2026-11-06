@@ -1090,7 +1090,7 @@ async function readProjectFiles(root: string): Promise<Map<string, string>> {
   return files;
 }
 
-async function migrateAfter(edit: (project: Project) => Promise<void>) {
+async function migrateAfter(edit: (project: Project) => Promise<void>, fixture = STARTER) {
   return withProjectCopy(async root => {
     await edit(new Project(root));
     const starterFiles = await readProjectFiles(STARTER);
@@ -1098,7 +1098,12 @@ async function migrateAfter(edit: (project: Project) => Promise<void>) {
     const output = migrateProjectFiles({ files, starterFiles });
     const again = migrateProjectFiles({ files: new Map([...files, ...output.writes]), starterFiles });
     return { output, secondRunIsUpToDate: again.upToDate };
-  }, STARTER);
+  }, fixture);
+}
+
+function bindingOf(screens: any, screenId: string, sectionId: string, useId: string): Record<string, string> {
+  const section = screens.screens.find((screen: { id: string }) => screen.id === screenId).sections.find((candidate: { id: string }) => candidate.id === sectionId);
+  return section.uses.find((use: { id: string }) => use.id === useId).binding;
 }
 
 describe('migrate normalizers for the rules', () => {
@@ -1125,6 +1130,20 @@ describe('migrate normalizers for the rules', () => {
       brand.fonts = [{ family: 'Georgia', source: 'system', assets: [] }];
     }));
     assert.deepEqual(JSON.parse(output.writes.get('brand.json') as string).fonts[0], { family: 'Georgia', source: 'system', assets: [] });
+  });
+
+  it('puts one space between the declared variants of a section binding, once, and leaves a list with an undeclared variant', async () => {
+    const { output, secondRunIsUpToDate } = await migrateAfter(project => project.json('screens.json', screens => {
+      bindingOf(screens, 'overview', 'title', 'button').variant = 'pill-outline,  pill-wide';
+      bindingOf(screens, 'transactions', 'detail', 'button').variant = 'ghost-muted | outline';
+      bindingOf(screens, 'transactions', 'ledger', 'button').variant = 'ghost, glass';
+    }), MERIDIAN);
+    const screens = JSON.parse(output.writes.get('screens.json') as string);
+    assert.equal(bindingOf(screens, 'overview', 'title', 'button').variant, 'pill-outline pill-wide');
+    assert.equal(bindingOf(screens, 'transactions', 'detail', 'button').variant, 'ghost-muted outline');
+    assert.equal(bindingOf(screens, 'transactions', 'ledger', 'button').variant, 'ghost, glass');
+    assert.ok(output.changes.includes('screens.json: put one space between the variants of 2 section bindings.'), output.changes.join('\n'));
+    assert.equal(secondRunIsUpToDate, true);
   });
 
   it('starts a selector of a screen at its root with :where(), and leaves each legal selector alone', async () => {

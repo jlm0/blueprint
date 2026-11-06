@@ -264,6 +264,24 @@ describe('a section binding that a size move cannot place', () => {
     assert.deepEqual(conflicts, []);
   });
 
+  it('moves a size out of a variant list, and keeps the other variants in the list', () => {
+    const input = record({ variant: 'primary compact ghost' });
+    const { count, conflicts } = rewriteScreenRecordBindings(input, remaps);
+    assert.equal(count, 1);
+    assert.deepEqual(input.screens[0].sections[0].uses[0].binding, { variant: 'primary ghost', size: 'compact' });
+    assert.deepEqual(conflicts, []);
+  });
+
+  it('keeps a variant list whose size has no free axis, and reports the conflict', () => {
+    const input = record({ variant: 'primary compact', size: 'lg' });
+    const { count, conflicts } = rewriteScreenRecordBindings(input, remaps);
+    assert.equal(count, 0);
+    assert.deepEqual(input.screens[0].sections[0].uses[0].binding, { variant: 'primary compact', size: 'lg' });
+    assert.equal(conflicts.length, 1);
+    assert.match(conflicts[0], /binding has variant "primary compact" and size "lg", and "compact" is now a size/);
+    assert.match(conflicts[0], /Fix: /);
+  });
+
   it('reports the conflict in the change list of migrate', () => {
     const files = textFiles(meridianRoot);
     const primitives = JSON.parse(files.get('primitives.json')!) as Json;

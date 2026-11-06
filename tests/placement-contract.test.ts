@@ -4,6 +4,7 @@ import { BASE_PRIMITIVE_TEXT } from '../src/core/base-primitive-text';
 import { loadProjectFromFs } from '../src/core/load';
 import type { BlueprintProjectBundle, ReusableAxis, ReusableDefinition } from '../src/core/types';
 import { compilePrototypeDocument } from '../src/prototype/compiler';
+import { validateProject } from '../src/prototype/validate-project';
 
 const STARTER = 'starter/design/blueprint';
 const CLUSTER = { kind: 'component' as const, id: 'action-cluster' };
@@ -98,6 +99,15 @@ async function clusterPlacingButton(attributes: string): Promise<BlueprintProjec
 
 const BUTTON_VARIANTS = '"primary", "secondary", "outline", "ghost", "destructive", "link"';
 
+const SPACING_CASES: ReadonlyArray<[written: string, list: string]> = [
+  ['secondary  outline', 'secondary outline'],
+  [' secondary', 'secondary'],
+  ['secondary\toutline', 'secondary outline'],
+  ['secondary, outline', 'secondary outline'],
+  ['secondary,outline', 'secondary outline'],
+  ['secondary | outline', 'secondary outline']
+];
+
 describe('a list of variants on a placement', () => {
   it('stamps each variant on the root in the order of the list', async () => {
     const compiled = compilePrototypeDocument({ bundle: await clusterPlacingButton(' variant="outline secondary"'), target: CLUSTER });
@@ -122,11 +132,11 @@ describe('a list of variants on a placement', () => {
   });
 
   it('refuses a list that is not separated by one space', async () => {
-    for (const written of ['secondary  outline', ' secondary', 'secondary\toutline']) {
+    for (const [written, list] of SPACING_CASES) {
       const bundle = await clusterPlacingButton(` variant="${written}"`);
       assert.throws(
         () => compilePrototypeDocument({ bundle, target: CLUSTER }),
-        { message: `primitive "button" receives variant="${written}". Fix: separate the variants with one space, as variant="${written.trim().split(/\s+/).join(' ')}".` }
+        { message: `primitive "button" receives variant="${written}". Fix: separate the variants with one space, as variant="${list}".` }
       );
     }
   });
@@ -140,6 +150,49 @@ describe('a list of variants on a placement', () => {
       () => compilePrototypeDocument({ bundle, target: CLUSTER }),
       { message: 'primitive "button" does not support variant "link" in state "loading": A link shows no spinner. Fix: pass another variant or state, or remove this pair from unsupported on primitive "button".' }
     );
+  });
+});
+
+const MERIDIAN = 'fixtures/valid/meridian-finance/design/blueprint';
+const TITLE_BINDING = 'screen.overview.section.title.uses.primitive.button.binding';
+const MERIDIAN_BUTTON_VARIANTS = '"primary", "secondary", "outline", "ghost", "destructive", "link", "pill", "pill-wide", "pill-outline", "pill-ghost", "pill-reversed", "pill-reversed-outline", "ghost-muted", "ghost-reversed"';
+
+async function titleBindingErrors(variant: string): Promise<string[]> {
+  const bundle = await loadProjectFromFs(MERIDIAN);
+  const section = bundle.screens.screens.find(screen => screen.id === 'overview')?.sections.find(candidate => candidate.id === 'title');
+  const use = section?.uses.find(candidate => candidate.kind === 'primitive' && candidate.id === 'button');
+  assert.ok(use?.binding, 'expected a binding on the button of section overview/title');
+  use.binding.variant = variant;
+  return validateProject(bundle).contractErrors.filter(error => error.startsWith(TITLE_BINDING));
+}
+
+describe('a list of variants in a section binding', () => {
+  it('accepts declared variants with one space between them', async () => {
+    assert.deepEqual(await titleBindingErrors('pill-outline pill-wide'), []);
+    assert.deepEqual(await titleBindingErrors('pill'), []);
+  });
+
+  it('refuses a list that is not separated by one space', async () => {
+    for (const [written, list] of SPACING_CASES) {
+      assert.deepEqual(await titleBindingErrors(written), [
+        `${TITLE_BINDING}: primitive "button" receives "variant": "${written}". Fix: separate the variants with one space, as "variant": "${list}".`
+      ]);
+    }
+  });
+
+  it('refuses a variant that the list repeats', async () => {
+    assert.deepEqual(await titleBindingErrors('pill-wide pill-outline pill-wide'), [
+      `${TITLE_BINDING}: primitive "button" receives "variant": "pill-wide pill-outline pill-wide", which lists "pill-wide" twice. Fix: write each variant once in this list, as "variant": "pill-wide pill-outline".`
+    ]);
+  });
+
+  it('names each variant of the list that the reusable does not declare', async () => {
+    assert.deepEqual(await titleBindingErrors('pill glass halo'), [
+      `${TITLE_BINDING}: primitive "button" does not declare the variants "glass", "halo" of "variant": "pill glass halo"; it declares ${MERIDIAN_BUTTON_VARIANTS}. Fix: remove "glass", "halo" from this variant list, or add them to variants.values of primitive "button".`
+    ]);
+    assert.deepEqual(await titleBindingErrors('inherit'), [
+      `${TITLE_BINDING}: primitive "button" does not declare the variant "inherit" of "variant": "inherit"; it declares ${MERIDIAN_BUTTON_VARIANTS}. Fix: remove "inherit" from this variant list, or add it to variants.values of primitive "button".`
+    ]);
   });
 });
 

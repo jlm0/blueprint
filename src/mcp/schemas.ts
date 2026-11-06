@@ -158,7 +158,7 @@ export const captureInputSchema = z
     viewport: nonEmptyString.optional().describe(
       'Declared frame preset, or a review condition id of the screen. Screens render in that review condition. Components and primitives take the preset width instead of the 1280 px default.'
     ),
-    variant: nonEmptyString.optional().describe('Declared primitive or component variant. Defaults to its default variant. The capture paints the canvas token of the variant when the variant names one.'),
+    variant: nonEmptyString.optional().describe('One declared primitive or component variant, not a list. Defaults to its default variant. The capture paints the canvas token of the variant when the variant names one.'),
     size: nonEmptyString.optional().describe('Declared primitive or component size. Defaults to its default size.'),
     out: nonEmptyString.describe('PNG destination path. Existing files are overwritten.')
   })

@@ -3,7 +3,7 @@ import { BASE_PRIMITIVE_CONTRACT, basePrimitive, type BasePrimitiveText } from '
 import { countPhrase } from './count-phrase';
 import { renameSingleAxisValues } from './migrate-axes';
 import { normalizeScreenShapes, normalizeTokenShapes, reportNames, sentenceCaseName } from './migrate-shapes';
-import { normalizeBrandFonts, normalizeSelectorRoots, normalizeVariantSelectors } from './migrate-style';
+import { currentJson, normalizeBrandFonts, normalizeSelectorRoots, normalizeVariantSelectors } from './migrate-style';
 import { normalizeLiteralValues } from './migrate-values';
 import { rewriteAxisSelectors, rewritePlacements, rewriteScreenRecordBindings, type PlacementRemap } from './placement-remap';
 import { asArray, asObject, parseJsonFile, serializeJson, unique, type RawObject } from './raw-json';
@@ -13,6 +13,7 @@ import { unreadableFileErrors } from './schemas/issues';
 import { primitiveFileSchema } from './schemas/primitives';
 import { isSavedRecordFile } from './storage-records';
 import type { ComponentFile, PrimitiveFile, ReusableAxisName, ReusableDefinition } from './types';
+import { variantListIds } from './variant-list';
 
 export interface NormalizeInput {
   files: ReadonlyMap<string, string>;
@@ -24,6 +25,7 @@ const AXIS_NAMES: Record<'variants' | 'states', ReusableAxisName> = { variants: 
 export function normalizeCurrentFiles(input: NormalizeInput, writes: Map<string, string>, changes: string[]): void {
   normalizeReusables(input, writes, changes);
   normalizeScreenShapes(input.files, writes, changes);
+  normalizeBindingVariantLists(input.files, writes, changes);
   normalizeTokenShapes(input.files, writes, changes);
   normalizeBrandFonts(input.files, writes, changes);
   normalizeSelectorRoots(input.files, writes, changes);
@@ -231,6 +233,36 @@ function moveSizeValues(kind: 'primitive' | 'component', reusable: ReusableDefin
     }
   }
   return remap.state.size > 0 || remap.variant.size > 0 ? remap : undefined;
+}
+
+/** A list with an undeclared id can be prose, so it stays as written for validation to report. */
+function normalizeBindingVariantLists(files: ReadonlyMap<string, string>, writes: Map<string, string>, changes: string[]): void {
+  const text = writes.get('screens.json') ?? files.get('screens.json');
+  if (text === undefined) return;
+  const declared = new Map<string, string[]>();
+  for (const [file, kind, list] of [['primitives.json', 'primitive', 'primitives'], ['components.json', 'component', 'components']] as const) {
+    for (const reusable of asArray(currentJson(files, writes, file)[list]).map(asObject)) {
+      declared.set(`${kind}:${String(reusable.id)}`, asArray(asObject(reusable.variants).values).map(value => String(asObject(value).id)));
+    }
+  }
+  const screens = asObject(JSON.parse(text));
+  let rewritten = 0;
+  for (const screen of asArray(screens.screens).map(asObject)) {
+    for (const section of asArray(screen.sections).map(asObject)) {
+      for (const use of asArray(section.uses).map(asObject)) {
+        const binding = asObject(use.binding);
+        const ids = declared.get(`${String(use.kind)}:${String(use.id)}`);
+        if (typeof binding.variant !== 'string' || !ids) continue;
+        const listed = variantListIds(binding.variant);
+        if (listed.length === 0 || listed.join(' ') === binding.variant || !listed.every(id => ids.includes(id))) continue;
+        binding.variant = listed.join(' ');
+        rewritten += 1;
+      }
+    }
+  }
+  if (rewritten === 0) return;
+  writes.set('screens.json', serializeJson(screens));
+  changes.push(`screens.json: put one space between the variants of ${countPhrase(rewritten, 'section binding')}.`);
 }
 
 /** Rewrites placements, axis selectors, and screen section bindings for every remapped reusable. */

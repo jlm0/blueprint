@@ -184,7 +184,7 @@
               "reason": "New thread and collapse commands.",
               "binding": {
                 "slot": "actions",
-                "variant": "outline-split, quiet",
+                "variant": "outline-split quiet",
                 "copy": "New thread"
               }
             },
@@ -359,7 +359,7 @@
               "reason": "Answer actions and follow-up prompts.",
               "binding": {
                 "slot": "actions",
-                "variant": "quiet, pill-secondary"
+                "variant": "quiet pill-secondary"
               }
             },
             {
@@ -698,7 +698,7 @@
               "binding": {
                 "slot": "title",
                 "copy": "Q3 churn drivers",
-                "variant": "back-and-right-borderless, right-only-borderless"
+                "variant": "back-and-right-borderless right-only-borderless"
               }
             }
           ],

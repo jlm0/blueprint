@@ -39,6 +39,7 @@ import {
   type SectionTag,
   type UseElement
 } from '../core/markup';
+import { checkVariantList, hasVariantSeparator, variantListIds, variantListMessage } from '../core/variant-list';
 import { PROTOTYPE_ASSET_PATH_PREFIX } from './host-policy';
 
 /**
@@ -536,24 +537,13 @@ function declaredAxisValue(boundary: SourceBoundary, axis: 'variant' | 'size', v
 }
 
 function declaredVariantList(boundary: SourceBoundary, value: string | undefined): string | undefined {
-  if (value === undefined || !boundary.reusable || !/\s/.test(value)) return declaredAxisValue(boundary, 'variant', value);
-  const placed = `${boundary.kind} "${boundary.id}"`;
-  const ids = value.trim().split(/\s+/);
-  if (ids.join(' ') !== value) {
-    throw new Error(`${placed} receives variant="${value}". Fix: separate the variants with one space, as variant="${ids.join(' ')}".`);
-  }
-  const repeated = ids.find((id, index) => ids.indexOf(id) !== index);
-  if (repeated !== undefined) {
-    throw new Error(`${placed} receives variant="${value}", which lists "${repeated}" twice. Fix: write each variant once in this list, as variant="${[...new Set(ids)].join(' ')}".`);
-  }
+  if (value === undefined || !boundary.reusable || !hasVariantSeparator(value)) return declaredAxisValue(boundary, 'variant', value);
   const declared = axisIds(boundary.reusable.variants);
-  const undeclared = ids.filter(id => declaredCopy(declared, id) === undefined);
-  if (undeclared.length > 0) {
-    const named = undeclared.map(id => `"${id}"`).join(', ');
-    const declares = declared.length > 0 ? `it declares ${declared.map(id => `"${id}"`).join(', ')}` : 'it declares none';
-    throw new Error(`${placed} does not declare the variant${undeclared.length > 1 ? 's' : ''} ${named} of variant="${value}"; ${declares}. Fix: remove ${named} from this variant list, or add ${undeclared.length > 1 ? 'them' : 'it'} to variants.values of ${placed}.`);
+  const issue = checkVariantList(value, declared);
+  if (issue) {
+    throw new Error(variantListMessage(issue, value, declared, { placed: `${boundary.kind} "${boundary.id}"`, written: list => `variant="${list}"` }));
   }
-  return ids.map(id => declaredCopy(declared, id)).join(' ');
+  return variantListIds(value).map(id => declaredCopy(declared, id)).join(' ');
 }
 
 /**

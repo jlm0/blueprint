@@ -11,6 +11,7 @@ import type {
   ReadinessItem,
   ReadinessReport,
   ProductionRelationship,
+  ReusableDefinition,
   SavedScreen,
   ScreenDefinition,
   ScreenHistoryEntry,
@@ -25,6 +26,7 @@ import type {
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { BASE_PRIMITIVE_CONTRACT, BASE_PRIMITIVE_LOCK_REASON, primitiveOutsideSetMessage, primitivesOutsideSet } from './base-primitives';
+import { axisIds } from './reusable-contract';
 import { validateReusables } from './reusable-validate';
 import { validateScreenContract } from './screen-contract';
 import { schemaVersionErrors } from './schema-version';
@@ -43,6 +45,7 @@ import { screenRoutePath, screenVersionGroupKey } from './screen-naming';
 import { collectCandidateRuleErrors } from './candidate-rules';
 import { computeExplorationBaselineDigest } from './exploration';
 import { storageRecordSegment } from './storage-records';
+import { checkVariantList, variantListIds, variantListMessage } from './variant-list';
 
 const supportedHandoffContractVersion = '1.0.0';
 
@@ -135,6 +138,7 @@ export function validateProjectWithSourceGraph(
       }
     }
   }
+  validateBindingVariants(errors, bundle);
 
   validatePrototypeHost(errors, bundle.manifest.prototypeHost);
   validateBaseSheet(errors, bundle, options.fileExists ?? existsSync);
@@ -1122,6 +1126,27 @@ function validateDependency(
   }
   if (!map[dependency.kind].has(dependency.id)) {
     errors.push(`${path} references missing ${dependency.kind} "${String(dependency.id)}". Fix: use the id of a ${dependency.kind} the project declares, or remove the use.`);
+  }
+}
+
+function validateBindingVariants(errors: string[], bundle: BlueprintProjectBundle): void {
+  const reusables = new Map<string, ReusableDefinition>([
+    ...bundle.primitives.primitives.map(primitive => [`primitive:${primitive.id}`, primitive] as const),
+    ...bundle.components.components.map(component => [`component:${component.id}`, component] as const)
+  ]);
+  for (const screen of bundle.screens.screens) {
+    for (const section of screen.sections ?? []) {
+      for (const use of section.uses ?? []) {
+        const variant = use.binding?.variant;
+        const reusable = reusables.get(`${use.kind}:${use.id}`);
+        if (typeof variant !== 'string' || variantListIds(variant).length === 0 || !reusable) continue;
+        const declared = axisIds(reusable.variants);
+        const issue = checkVariantList(variant, declared);
+        if (!issue) continue;
+        const message = variantListMessage(issue, variant, declared, { placed: `${use.kind} "${use.id}"`, written: list => `"variant": "${list}"` });
+        errors.push(`screen.${screen.id}.section.${section.id}.uses.${use.kind}.${use.id}.binding: ${message}`);
+      }
+    }
   }
 }
 

@@ -203,7 +203,7 @@
               "reason": "Export and move-money commands.",
               "binding": {
                 "slot": "actions",
-                "variant": "pill-outline, pill-wide",
+                "variant": "pill-outline pill-wide",
                 "copy": "Export / Move money"
               }
             }
@@ -346,7 +346,7 @@
               "binding": {
                 "slot": "rows",
                 "state": "default, pending",
-                "variant": "default, borderless"
+                "variant": "default borderless"
               }
             }
           ],
@@ -970,7 +970,7 @@
               "reason": "More filters and export.",
               "binding": {
                 "slot": "actions",
-                "variant": "ghost, outline"
+                "variant": "ghost outline"
               }
             },
             {
@@ -1028,7 +1028,7 @@
               "reason": "Close, download, and report commands.",
               "binding": {
                 "slot": "actions",
-                "variant": "ghost-muted, outline, link"
+                "variant": "ghost-muted outline link"
               }
             },
             {
@@ -1333,7 +1333,7 @@
               "reason": "Change recipient, continue, and save draft.",
               "binding": {
                 "slot": "actions",
-                "variant": "link, primary, ghost",
+                "variant": "link primary ghost",
                 "state": "normal, disabled"
               }
             },
@@ -1441,7 +1441,7 @@
               "reason": "Send and back commands.",
               "binding": {
                 "slot": "actions",
-                "variant": "primary, ghost",
+                "variant": "primary ghost",
                 "copy": "Send $18,400.00"
               }
             }
@@ -1489,7 +1489,7 @@
               "reason": "Done and send another.",
               "binding": {
                 "slot": "actions",
-                "variant": "primary, outline"
+                "variant": "primary outline"
               }
             },
             {
@@ -1778,7 +1778,7 @@
               "reason": "Send, request, deposit, and cards.",
               "binding": {
                 "slot": "actions",
-                "variant": "pill-reversed, pill-reversed-outline",
+                "variant": "pill-reversed pill-reversed-outline",
                 "layout": "icon"
               }
             }
@@ -2297,7 +2297,7 @@
               "reason": "Done and share receipt.",
               "binding": {
                 "slot": "actions",
-                "variant": "pill, pill-ghost"
+                "variant": "pill pill-ghost"
               }
             },
             {

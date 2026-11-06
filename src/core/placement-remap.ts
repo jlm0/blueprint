@@ -1,6 +1,7 @@
 import { rewriteCssAttributeSelectors } from './css';
 import { applyMarkupEdits, listOpenTags, type MarkupEdit } from './markup';
 import { asArray, asObject, isObject, type RawObject } from './raw-json';
+import { variantListIds } from './variant-list';
 
 export type PlacementAttribute = 'variant' | 'size' | 'state';
 
@@ -121,8 +122,35 @@ export function rewriteScreenRecordBindings(record: RawObject, remaps: Map<strin
           if (to) binding[to] = values[from];
           count += 1;
         }
+        const listed = moveListedVariants(binding, remap);
+        if ('moved' in listed) count += listed.moved;
+        else conflicts.push(`screen ${String(screen.id)} section ${String(section.id)}: the ${String(use.kind)} ${String(use.id)} binding ${listed.conflict}`);
       }
     }
   }
   return { count, conflicts };
+}
+
+function moveListedVariants(binding: Record<string, string>, remap: PlacementRemap): { moved: number } | { conflict: string } {
+  const listed = typeof binding.variant === 'string' ? variantListIds(binding.variant) : [];
+  const moving = listed.length > 1 ? listed.filter(id => remap.variant.has(id)) : [];
+  if (moving.length === 0) return { moved: 0 };
+  const targets = moving.flatMap(id => {
+    const to = remap.variant.get(id);
+    return to ? [{ id, to }] : [];
+  });
+  const taken = targets.find(({ id, to }) => binding[to] !== undefined && binding[to] !== id);
+  if (taken) {
+    return { conflict: `has variant "${binding.variant}" and ${taken.to} "${binding[taken.to]}", and "${taken.id}" is now a ${taken.to}. Fix: remove "${taken.id}" from variant or remove ${taken.to} from this binding, then run migrate again.` };
+  }
+  const shared = targets.find(({ to }, index) => targets.findIndex(other => other.to === to) !== index);
+  if (shared) {
+    const both = targets.filter(({ to }) => to === shared.to).map(({ id }) => `"${id}"`).join(' and ');
+    return { conflict: `has variant "${binding.variant}", and ${both} are now each a ${shared.to}. Fix: keep one of them in variant, then run migrate again.` };
+  }
+  const kept = listed.filter(id => !remap.variant.has(id));
+  if (kept.length > 0) binding.variant = kept.join(' ');
+  else delete binding.variant;
+  for (const { id, to } of targets) binding[to] = id;
+  return { moved: moving.length };
 }

@@ -150,7 +150,7 @@
               "reason": "Sign in and play commands.",
               "binding": {
                 "slot": "actions",
-                "variant": "pill-ghost, pill",
+                "variant": "pill-ghost pill",
                 "copy": "Sign in, Play free"
               }
             },
@@ -206,7 +206,7 @@
               "reason": "Play and trailer commands.",
               "binding": {
                 "slot": "ctas",
-                "variant": "pill-glow, pill-glass",
+                "variant": "pill-glow pill-glass",
                 "copy": "Play free now, Watch trailer"
               }
             },
@@ -413,7 +413,7 @@
               "reason": "Change type per note.",
               "binding": {
                 "slot": "change",
-                "variant": "success, accent, destructive",
+                "variant": "success accent destructive",
                 "copy": "New, Buff, Nerf"
               }
             }
@@ -1339,7 +1339,7 @@
               "reason": "Requeue and share commands.",
               "binding": {
                 "slot": "actions",
-                "variant": "pill-glow-tight, pill-outline",
+                "variant": "pill-glow-tight pill-outline",
                 "copy": "Queue again"
               }
             }
