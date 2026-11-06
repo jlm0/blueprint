@@ -590,6 +590,11 @@ describe('the change highlight of the canvas', () => {
     await canvas.waitForFunction(() => document.querySelector<HTMLElement>('.bp-chrome-changes')?.dataset.marks !== 'pending', undefined, { timeout: 60_000 });
   }
 
+  /** A restore that the canvas applies after a dismiss starts a baseline that holds the edit, so this wait ends only when no change shows. */
+  async function waitForRestoredBaseline(): Promise<void> {
+    await canvas.locator('.bp-chrome-changes').waitFor({ state: 'hidden', timeout: 60_000 });
+  }
+
   async function applyRow(row: Row): Promise<void> {
     const filePath = path.join(project, row.file);
     const nextText = row.edit(await readFile(filePath, 'utf8'));
@@ -983,8 +988,7 @@ describe('the change highlight of the canvas', () => {
       await page.close();
       await writeFile(manifest, original, 'utf8');
     }
-    await waitForAppliedChange();
-    await dismissChanges();
+    await waitForRestoredBaseline();
   });
 
   it('marks only the frame that reads a safe area that changes', async () => {
@@ -1006,8 +1010,7 @@ describe('the change highlight of the canvas', () => {
       await page.close();
       await writeFile(manifest, original, 'utf8');
     }
-    await waitForAppliedChange();
-    await dismissChanges();
+    await waitForRestoredBaseline();
   });
 
   it('loads no document for a frame out of view, and marks that frame when the view reaches it', { timeout: 120_000 }, async () => {
@@ -1050,8 +1053,7 @@ describe('the change highlight of the canvas', () => {
       await page.close();
       await writeFile(css, original, 'utf8');
     }
-    await waitForAppliedChange();
-    await dismissChanges();
+    await waitForRestoredBaseline();
   });
 
   it('marks a frame of a page that opens after the edit', async () => {
@@ -1072,7 +1074,7 @@ describe('the change highlight of the canvas', () => {
     } finally {
       await page.close();
     }
-    await canvas.locator('.bp-chrome-changes').waitFor({ state: 'hidden', timeout: 20_000 });
+    await waitForRestoredBaseline();
   });
 
   it('rebuilds each frame in scope when the worker cannot load', async () => {

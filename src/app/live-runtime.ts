@@ -185,8 +185,8 @@ async function applyProjectChange(event: BlueprintProjectChangedEvent, snapshotP
       updates.push(replace('primitives'));
     }
     if (boardState.has('screens')) {
-      const reconciled = !advancedPastEvent && previousProjectId === project.manifest.project.id
-        ? await reconcileScreenFrames(changedPaths, previousProject)
+      const reconciled = !leftChangeBaseline && previousProjectId === project.manifest.project.id
+        ? await reconcileScreenFrames(previousProject)
         : false;
       if (!reconciled) updates.push(replace('screens'));
     }

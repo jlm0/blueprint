@@ -7,7 +7,7 @@ import { type ScreenFrame, rememberFrameThumbnail, slotScreenFrame } from './fra
 import { yieldToMain } from './frame-mounting';
 import { changedFrameOutputs } from './frame-output-client';
 import { framesInChangeScope } from './frame-output-service';
-import { rebuildScope } from './frame-rebuild';
+import { changedBundlePaths, rebuildScope } from './frame-rebuild';
 import { frameViewBySlot } from './frame-viewer';
 import { createPrototypeFrame } from './prototype-frame';
 import { refreshCanvasReviewState } from './review-state';
@@ -24,14 +24,22 @@ function keepFrame(frame: ScreenFrame, slot: HTMLElement): void {
   frame.onBundleChanged?.(project);
 }
 
-export async function reconcileScreenFrames(changedPaths: string[], previousBundle: CanvasProjectBundle): Promise<boolean> {
+function savedRecordsChanged(previous: CanvasProjectBundle, next: CanvasProjectBundle): boolean {
+  return (previous.explorations !== next.explorations || previous.history !== next.history)
+    && JSON.stringify([previous.explorations, previous.history]) !== JSON.stringify([next.explorations, next.history]);
+}
+
+/** A live event can name an older write or a directory, so this function compares the two bundles and ignores the paths of the event. */
+export async function reconcileScreenFrames(previousBundle: CanvasProjectBundle): Promise<boolean> {
   if (focusedReviewIsRequested()) return false;
   const state = boardState.get('screens');
   if (!state) return true;
+  if (savedRecordsChanged(previousBundle, project)) return false;
   const oldFrames = new Map(
     [...state.root.querySelectorAll<HTMLElement>('.frame-slot[data-live-frame-key]')]
       .map(frame => [frame.dataset.liveFrameKey ?? '', frame] as const)
   );
+  const changedPaths = changedBundlePaths(previousBundle, project);
   const scope = rebuildScope(changedPaths, previousBundle, project);
   const tokensChanged = changedPaths.includes('tokens.json');
   if (!scope || (!scope.all && !tokensChanged && scope.screenIds.size === 0 && scope.boundaryIds.size === 0)) return false;
