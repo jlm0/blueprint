@@ -95,6 +95,22 @@ const REUSABLE_CAPTURE_HEIGHT = 800;
 const SPECIMEN_CAPTURE_PADDING = 12;
 const CAPTURE_ASSET_ORIGIN = 'http://capture.blueprint.invalid';
 
+/**
+ * Reduced motion and the image animation policy reach the separate document of an SVG image, which page emulation does not.
+ * Chromium keeps only the last --blink-settings, so this list repeats the hover and pointer types that Playwright sets in headless mode.
+ */
+const CAPTURE_BROWSER_ARGS = [
+  '--force-prefers-reduced-motion',
+  '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4,imageAnimationPolicy=2',
+  '--disable-gpu',
+  '--disable-partial-raster',
+  '--disable-skia-runtime-opts',
+  '--font-render-hinting=none',
+  '--force-color-profile=srgb'
+];
+
+const SVG_MOTION_STOP = Buffer.from('<style>*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:0s!important;transition-delay:0s!important}</style>');
+
 interface CaptureAssets {
   bundle: LinkedProjectBundle;
   served: Map<string, PrototypeServedResponse>;
@@ -110,12 +126,18 @@ function linkCaptureAssets(bundle: BlueprintProjectBundle): CaptureAssets {
     const sha256 = createHash('sha256').update(body).digest('hex');
     const url = `${CAPTURE_ASSET_ORIGIN}${PROTOTYPE_ASSET_PATH_PREFIX}${sha256}`;
     if (!served.has(url)) {
-      served.set(url, { headers: createPrototypeAssetResponseHeaders(asset.mediaType), body });
+      served.set(url, { headers: createPrototypeAssetResponseHeaders(asset.mediaType), body: asset.mediaType === 'image/svg+xml' ? withoutSvgMotion(body) : body });
       refs.set(url, assetRef);
     }
     return [assetRef, { mediaType: asset.mediaType, sha256 }];
   }));
   return { bundle: { ...bundle, prototypeAssetContents }, served, refs };
+}
+
+/** The page animation clock does not reach the document of an SVG image, so capture ends each CSS animation in that document before its first frame. */
+function withoutSvgMotion(svg: Buffer): Buffer {
+  const close = svg.lastIndexOf('</svg>');
+  return close === -1 ? svg : Buffer.concat([svg.subarray(0, close), SVG_MOTION_STOP, svg.subarray(close)]);
 }
 
 function captureSource(observedBoundaryIds: string[]) {
@@ -144,7 +166,7 @@ async function capturePrototypeDocument(
     const documentPath = path.join(documentDirectory, 'document.html');
     await writeFile(documentPath, html, 'utf8');
     const documentUrl = pathToFileURL(documentPath).href;
-    browser = await withAbort(chromium.launch(), signal);
+    browser = await withAbort(chromium.launch({ args: CAPTURE_BROWSER_ARGS }), signal);
     const page = await browser.newPage({
       viewport,
       deviceScaleFactor: 1,
@@ -152,6 +174,9 @@ async function capturePrototypeDocument(
       // so emulating reduce keeps capture bytes deterministic across runs.
       reducedMotion: 'reduce'
     });
+    // A held page timeline keeps CSS animations and inline SMIL at time 0, so no frame depends on how long the load took.
+    const devtools = await page.context().newCDPSession(page);
+    await devtools.send('Animation.setPlaybackRate', { playbackRate: 0 });
     const networkGuard = await installPrototypeNetworkGuard({
       route: async handler => {
         await page.route('**/*', route => handler({
@@ -292,17 +317,12 @@ async function readPrototypeCaptureReadiness(timeLimitMs: number): Promise<Captu
   let stableFrames = 0;
   for (let frame = 0; frame < 7; frame += 1) {
     if (frame > 0) await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-    const bounds = document.body.getBoundingClientRect();
-    const current = [
-      document.documentElement.scrollWidth,
-      document.documentElement.scrollHeight,
-      document.body.scrollWidth,
-      document.body.scrollHeight,
-      bounds.x,
-      bounds.y,
-      bounds.width,
-      bounds.height
-    ].join('|');
+    const boxes: number[] = [document.documentElement.scrollWidth, document.documentElement.scrollHeight];
+    for (const element of Array.from(document.querySelectorAll('body, body *'))) {
+      const bounds = element.getBoundingClientRect();
+      boxes.push(bounds.x, bounds.y, bounds.width, bounds.height);
+    }
+    const current = `${document.fonts.status} ${boxes.join('|')}`;
     if (current === previous) {
       stableFrames += 1;
       if (stableFrames >= 2) return { fontsLate: false, images: [], stable: true };

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, it } from 'node:test';
@@ -61,6 +62,17 @@ describe('capture readiness', () => {
     });
   });
 
+  it('sees an element that moves inside a box of fixed size', async () => {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      await page.setContent('<!doctype html><style>@keyframes shift { to { translate: 200px; } } body { margin: 0; height: 100vh; overflow: hidden; } i { display: block; width: 10px; height: 10px; animation: shift 1s linear infinite; }</style><body><i></i></body>');
+      await assert.rejects(waitForPrototypeCaptureReadiness(page), /did not stabilize[^]*Fix: /);
+    } finally {
+      await browser.close();
+    }
+  });
+
   it('ends an image wait at its time limit with an error that names the image', async () => {
     const browser = await chromium.launch();
     try {
@@ -81,6 +93,77 @@ describe('capture readiness', () => {
     } finally {
       await browser.close();
     }
+  });
+});
+
+const MOTION_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40">
+<style>
+@keyframes motion-tint { from { fill: #000000; } to { fill: #ffffff; } }
+.gated { fill: #0000ff; }
+@media (prefers-reduced-motion: no-preference) { .gated { fill: #ff0000; } }
+.css { animation: motion-tint 1s linear infinite; }
+</style>
+<rect class="gated" width="40" height="40"/>
+<rect class="css" x="40" width="40" height="40"/>
+<rect x="80" width="40" height="40" fill="#000000"><animate attributeName="fill" from="#000000" to="#ffffff" dur="1s" repeatCount="indefinite"/></rect>
+</svg>`;
+
+async function addHubMotion(project: string): Promise<void> {
+  await addHubAsset(project, 'motion.svg', MOTION_SVG);
+  await appendToHub(
+    project,
+    '<img class="hub__motion" src="../assets/art/motion.svg" alt="" width="120" height="40"><div class="hub__pulse"></div><svg class="hub__smil" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" fill="#000000"><animate attributeName="fill" from="#000000" to="#ffffff" dur="1s" repeatCount="indefinite"/></rect></svg>',
+    [
+      '@keyframes hub-pulse { from { background: #000000; translate: 0; } to { background: #ffffff; translate: 200px; } }',
+      '[data-blueprint-screen="hub"] .hub__motion { position: absolute; top: 0; left: 0; z-index: 10; }',
+      '[data-blueprint-screen="hub"] .hub__pulse { position: absolute; top: 40px; left: 0; z-index: 10; width: 40px; height: 40px; animation: hub-pulse 1s linear infinite; }',
+      '[data-blueprint-screen="hub"] .hub__smil { position: absolute; top: 40px; left: 40px; z-index: 10; width: 40px; height: 40px; }'
+    ].join('\n')
+  );
+}
+
+async function readPixel(png: Buffer, x: number, y: number): Promise<number[]> {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    return await page.evaluate(async ({ uri, left, top }) => {
+      const image = new Image();
+      image.src = uri;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const context = canvas.getContext('2d') as CanvasRenderingContext2D;
+      context.drawImage(image, 0, 0);
+      return Array.from(context.getImageData(left, top, 1, 1).data.slice(0, 3));
+    }, { uri: `data:image/png;base64,${png.toString('base64')}`, left: x, top: y });
+  } finally {
+    await browser.close();
+  }
+}
+
+describe('capture determinism', () => {
+  it('gives the same pixels in 5 captures of a screen with motion in the page and in an SVG image', async () => {
+    await withProjectCopy(async project => {
+      await addHubMotion(project);
+      const hashes: string[] = [];
+      for (let run = 0; run < 5; run += 1) {
+        const out = path.join(project, '..', `hub-${run}.png`);
+        await captureBlueprint({ project, boundary: 'screen:hub', viewport: 'phone', out }, AbortSignal.timeout(CAPTURE_LIMIT_MS));
+        hashes.push(createHash('sha256').update(await readFile(out)).digest('hex'));
+        await new Promise(resolve => setTimeout(resolve, 150 * run));
+      }
+      assert.equal(new Set(hashes).size, 1, `5 captures of one source gave ${new Set(hashes).size} different images.`);
+    });
+  });
+
+  it('shows an SVG image as reduced motion shows it', async () => {
+    await withProjectCopy(async project => {
+      await addHubMotion(project);
+      const out = path.join(project, '..', 'hub.png');
+      await captureBlueprint({ project, boundary: 'screen:hub', viewport: 'phone', out }, AbortSignal.timeout(CAPTURE_LIMIT_MS));
+      assert.deepEqual(await readPixel(await readFile(out), 20, 20), [0, 0, 255]);
+    });
   });
 });
 
