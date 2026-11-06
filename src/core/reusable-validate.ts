@@ -1,4 +1,4 @@
-import { slotContentAccepts, sourceSlotContents } from './markup';
+import { listOpenTags, quotedAttribute, slotContentAccepts, sourceSlotContents } from './markup';
 import { basePrimitiveText } from './base-primitive-text';
 import {
   BASE_PRIMITIVE_LOCK_REASON,
@@ -117,6 +117,7 @@ function validateReusable(context: ReusableContext, kind: ReusableKind, item: un
   validateUnsupported(errors, label, reusable);
   validateSlots(context, kind, label, reusable, contract?.slots ?? []);
   validatePrototype(context, label, reusable.prototype);
+  validateForwardedAxes(context, kind, label, reusable);
   validateTokens(context, label, reusable);
   checkText(errors, `${label}.accessibility`, reusable.accessibility, REUSABLE_LIMITS.accessibility, 'say what role it has and how assistive technology announces it');
   for (const field of ['notes', 'implementationHints', 'styleRefs'] as const) {
@@ -479,6 +480,37 @@ function validatePrototype(context: ReusableContext, label: string, prototype: u
   const stamped = source ? rootAxisAttributes(source) : [];
   if (stamped.length > 0) {
     errors.push(`${label} root element in ${String(prototype.source)} sets ${quoteList(stamped)}. Fix: remove ${stamped.length > 1 ? 'them' : 'it'}; the compiler stamps each placement's variant, size, and state.`);
+  }
+}
+
+const FORWARDED_AXES = [
+  { name: 'size', key: 'sizes' },
+  { name: 'state', key: 'states' }
+] as const;
+
+/** A specimen compiles only at the default size, so this check reads each value that a placer can forward. */
+function validateForwardedAxes(context: ReusableContext, kind: ReusableKind, label: string, reusable: ReusableDefinition): void {
+  const sourceRef = reusable.prototype?.source;
+  const source = typeof sourceRef === 'string' ? context.bundle.prototypeSourceContents[sourceRef] : undefined;
+  if (source === undefined || (!source.includes('@size') && !source.includes('@state'))) return;
+  for (const tag of listOpenTags(source)) {
+    if (tag.name !== 'blueprint-use') continue;
+    const targetKind = quotedAttribute(tag, 'kind')?.value;
+    const targetId = quotedAttribute(tag, 'ref')?.value;
+    const target = context.reusables.get(`${targetKind}:${targetId}`);
+    if (!target) continue;
+    for (const axis of FORWARDED_AXES) {
+      if (quotedAttribute(tag, axis.name)?.value !== `@${axis.name}`) continue;
+      const declared = new Set(axisIds(target[axis.key]));
+      const missing = axisIds(reusable[axis.key]).filter(id => !declared.has(id));
+      if (missing.length === 0) continue;
+      const placed = `${targetKind} "${targetId}"`;
+      const line = source.slice(0, tag.start).split('\n').length;
+      context.errors.push(
+        `${label} ${sourceRef}:${line} forwards its ${axis.name} to ${placed} with ${axis.name}="@${axis.name}", and ${placed} does not declare the ${axis.name}${missing.length > 1 ? 's' : ''} ${quoteList(missing)}. ` +
+        `Fix: add ${quoteList(missing)} to ${axis.key}.values of ${placed}, or remove ${missing.length > 1 ? 'them' : 'it'} from ${axis.key}.values of ${kind} "${reusable.id}".`
+      );
+    }
   }
 }
 

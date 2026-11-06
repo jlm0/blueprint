@@ -618,10 +618,11 @@ function compileFragmentSource(
   }
 
   emit(context, { kind: 'styles', styleRefs: boundary.prototype.styles });
-  let fragment = prepareSource(context, boundary, currentBoundaryId);
+  const axes = resolveReusableAxes(boundary, state, invocationAttributes);
+  let fragment = resolveForwardedAxes(context.bundle, prepareSource(context, boundary, currentBoundaryId), boundary, { size: axes.size, state });
   fragment = applySlots(fragment, invocationChildren, boundary, currentBoundaryId);
   fragment = selectFragmentState(fragment, state);
-  fragment = applyInvocationAttributes(fragment, resolveReusableAxes(boundary, state, invocationAttributes), boundary);
+  fragment = applyInvocationAttributes(fragment, axes, boundary);
 
   const nextStack = [...stack, currentBoundaryId];
   const ownSections = listSectionTags(fragment);
@@ -665,6 +666,46 @@ function prepareSource(context: CompilerContext, boundary: SourceBoundary, curre
   markup = markSlotAuthor(markup, author);
   context.session.preparedSources.set(author, { source, markup, assetValues });
   return markup;
+}
+
+const FORWARDED_AXES = [
+  { name: 'size', key: 'sizes' },
+  { name: 'state', key: 'states' }
+] as const;
+
+type ForwardedAxis = typeof FORWARDED_AXES[number];
+
+function forwardedAxis(attribute: MarkupAttribute): ForwardedAxis | undefined {
+  return attribute.quote ? FORWARDED_AXES.find(axis => attribute.name === axis.name && attribute.value === `@${axis.name}`) : undefined;
+}
+
+/** This runs before the slot content of the placer moves in, so that `@size` and `@state` read the axes of the source that wrote them. */
+function resolveForwardedAxes(bundle: CanvasProjectBundle, markup: string, boundary: SourceBoundary, values: Record<ForwardedAxis['name'], string | undefined>): string {
+  if (!markup.includes('@size') && !markup.includes('@state')) return markup;
+  const edits: MarkupEdit[] = [];
+  for (const tag of listOpenTags(markup)) {
+    if (tag.name !== 'blueprint-use') continue;
+    for (const attribute of tag.attributes) {
+      const axis = forwardedAxis(attribute);
+      if (!axis) continue;
+      const value = values[axis.name];
+      if (!boundary.reusable || value === undefined) {
+        throw new Error(screenForwardingMessage(bundle, boundary, tag, axis));
+      }
+      edits.push({ start: attribute.valueStart, end: attribute.valueEnd, text: value });
+    }
+  }
+  return applyMarkupEdits(markup, edits);
+}
+
+function screenForwardingMessage(bundle: CanvasProjectBundle, boundary: SourceBoundary, tag: OpenTag, axis: ForwardedAxis): string {
+  const kind = quotedAttribute(tag, 'kind')?.value;
+  const ref = quotedAttribute(tag, 'ref')?.value;
+  const target = (kind === 'primitive' ? bundle.primitives.primitives : kind === 'component' ? bundle.components.components : []).find(candidate => candidate.id === ref);
+  const placed = target ? `${kind} "${ref}"` : 'a reusable';
+  const declared = target ? axisIds(target[axis.key]) : [];
+  const values = declared.length > 0 ? `: ${declared.map(id => `"${id}"`).join(', ')}` : '';
+  return `${boundary.kind} "${boundary.id}" places ${placed} with ${axis.name}="@${axis.name}", and only a primitive or a component can forward its ${axis.name}. Fix: set ${axis.name} on this <blueprint-use> in ${boundary.prototype.source} to a ${axis.name} that ${placed} declares${values}.`;
 }
 
 /** A tag inside a use moved into the fragment of that use, so only that fragment reports it. */

@@ -125,6 +125,17 @@ class Project {
     });
   }
 
+  /** The cluster takes these sizes and states, and places its button with these attributes. */
+  async clusterPlaces(placement: string, axes: { sizes?: string[]; states?: string[] }): Promise<void> {
+    const axisOf = (ids: string[]) => ({ default: ids[0], values: ids.map(id => ({ id, name: id === 'default' ? 'Default' : `Step ${id}`, description: `The ${id} step for the rule test.` })) });
+    await this.write('prototype/components/action-cluster.html', `<div data-blueprint-component="action-cluster" data-blueprint-slot="actions"><blueprint-use kind="primitive" ref="button"${placement}><span slot="label">Go</span></blueprint-use></div>\n`);
+    await this.json('components.json', value => {
+      const cluster = value.components.find((item: { id: string }) => item.id === 'action-cluster');
+      if (axes.sizes) cluster.sizes = axisOf(axes.sizes);
+      if (axes.states) cluster.states = axisOf(axes.states);
+    });
+  }
+
   /** Both starter screens list one more sheet, so that the sheet has two owners. */
   async shareHomeSheet(css: string): Promise<void> {
     await this.write(SHARED_CSS, `${css}\n`);
@@ -559,6 +570,13 @@ const RULE_CASES: readonly RuleCase[] = [
       await project.declareFont('Inter', 'prototype/assets/inter.woff2');
       await project.css('@font-face { font-family: "Inter"; src: url("../assets/inter.woff2"); }');
     }
+  },
+  {
+    rule: 'axis-forwarding',
+    stopsCanvas: true,
+    mustFail: project => project.clusterPlaces(' size="@size"', { sizes: ['md', 'xl', 'xxl'] }),
+    error: 'component.action-cluster prototype/components/action-cluster.html:1 forwards its size to primitive "button" with size="@size", and primitive "button" does not declare the sizes "xl", "xxl". Fix: add "xl", "xxl" to sizes.values of primitive "button", or remove them from sizes.values of component "action-cluster".',
+    control: project => project.clusterPlaces(' size="@size"', { sizes: ['md', 'lg'] })
   }
 ];
 
@@ -857,7 +875,10 @@ const EXTRA_CASES: readonly ExtraCase[] = [
   { name: 'a literal paint attribute fails in a primitive source too', edit: project => project.write('prototype/primitives/icon.html', svgIcon('<path d="M0 0" fill="#000"></path>')), error: 'has fill="#000" on <path>' },
   { name: 'a gradient reference and the CSS color keywords stay legal in a paint attribute', edit: project => project.useIconInHome('<svg viewBox="0 0 1 1" fill="url(#g)" stroke="transparent" color="inherit"></svg>') },
   { name: 'a color attribute outside an svg is not a paint attribute', edit: project => project.home('<div color="tomato"></div>') },
-  { name: 'a <source srcset> fails', edit: project => project.home('<picture><source srcset="x.png"><img src="" alt=""></picture>'), error: 'has srcset="x.png" on <source>' }
+  { name: 'a <source srcset> fails', edit: project => project.home('<picture><source srcset="x.png"><img src="" alt=""></picture>'), error: 'has srcset="x.png" on <source>' },
+  { name: 'a forwarded state names the one state that the placed reusable does not declare', edit: project => project.clusterPlaces(' state="@state"', { states: ['normal', 'busy'] }), error: 'forwards its state to primitive "button" with state="@state", and primitive "button" does not declare the state "busy". Fix: add "busy" to states.values of primitive "button", or remove it from states.values of component "action-cluster".' },
+  { name: 'a forwarded size and state stay legal when the placed reusable declares each value', edit: project => project.clusterPlaces(' size="@size" state="@state"', { sizes: ['sm', 'lg'], states: ['normal', 'hover'] }) },
+  { name: 'a forwarded axis in a screen fails', edit: project => project.useIconInHome(GLYPH, ' state="@state"'), error: 'screen "home" places primitive "icon" with state="@state", and only a primitive or a component can forward its state. Fix: set state on this <blueprint-use> in prototype/screens/home.html to a state that primitive "icon" declares: "default".' }
 ];
 
 describe('contract rule forms', () => {
