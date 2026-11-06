@@ -957,7 +957,10 @@ describe('Blueprint MCP and template governance', () => {
 
         const extractOut = path.join(tempDir, 'extract.json');
         const extractSummary = await session.client.callTool({ name: 'extract', arguments: { project: miraRoot, boundary: 'screen:workspace', mode: 'deep', out: extractOut } });
-        assert.ok(textContent(extractSummary).length < 400);
+        const extractText = textContent(extractSummary);
+        const extractProject = JSON.stringify(normalize(path.resolve(miraRoot)));
+        assert.ok(extractText.includes(extractProject), extractText);
+        assert.ok(extractText.replace(extractProject, '""').length < 400, extractText);
         assert.ok((await readFile(extractOut, 'utf8')).length > 4_000);
 
         for (const [name, args] of [
