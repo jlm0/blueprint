@@ -1,11 +1,14 @@
+import { createHash } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { Page } from 'playwright';
 import { parseBoundarySelector } from '../core/address';
 import { showBoundary } from '../core/query';
+import type { BlueprintProjectBundle, LinkedProjectBundle } from '../core/types';
 import { assertChromiumExecutableAvailable, createChromiumDependencyError } from '../prototype/browser-preflight';
 import { compilePrototypeDocument } from '../prototype/compiler';
-import { installPrototypeNetworkGuard } from '../prototype/network-guard';
+import { createPrototypeAssetResponseHeaders, PROTOTYPE_ASSET_PATH_PREFIX } from '../prototype/host-policy';
+import { installPrototypeNetworkGuard, type PrototypeServedResponse } from '../prototype/network-guard';
 import { compilePrototypeReview, resolvePrototypeReviewSelection } from '../prototype/review';
 import { normalize, throwIfAborted, withAbort } from './operation-support';
 import { loadCurrentProject } from './project-files';
@@ -17,6 +20,7 @@ export async function captureBlueprint(input: CaptureInput, signal?: AbortSignal
   const selector = parseBoundarySelector(boundary);
   const bundle = await loadCurrentProject(project);
   showBoundary(bundle, selector);
+  const assets = linkCaptureAssets(bundle);
   const resolvedOut = path.resolve(out);
   const base = {
     command: 'capture' as const,
@@ -35,8 +39,8 @@ export async function captureBlueprint(input: CaptureInput, signal?: AbortSignal
       state: input.state,
       viewport: input.viewport
     });
-    const compiled = compilePrototypeReview(bundle, selection);
-    await capturePrototypeDocument(compiled.html, { width: selection.width, height: selection.height }, resolvedOut, undefined, signal);
+    const compiled = compilePrototypeReview(assets.bundle, selection, CAPTURE_ASSET_ORIGIN);
+    await capturePrototypeDocument(compiled.html, assets, { width: selection.width, height: selection.height }, resolvedOut, undefined, signal);
     return captureOutputSchema.parse({
       ...base,
       boundary: selection.boundaryId,
@@ -56,7 +60,8 @@ export async function captureBlueprint(input: CaptureInput, signal?: AbortSignal
     throw new Error(`Frame preset "${input.viewport}" is not declared in manifest.json. Fix: pass one of these viewport ids: ${bundle.manifest.framePresets.map(candidate => candidate.id).join(', ')}. Or add "${input.viewport}" to framePresets in manifest.json.`);
   }
   const compiled = compilePrototypeDocument({
-    bundle,
+    bundle: assets.bundle,
+    assetOrigin: CAPTURE_ASSET_ORIGIN,
     target: { kind: selector.kind, id: selector.id },
     state: input.state,
     variant: input.variant,
@@ -65,6 +70,7 @@ export async function captureBlueprint(input: CaptureInput, signal?: AbortSignal
   const width = preset?.width ?? REUSABLE_CAPTURE_WIDTH;
   const dimensions = await capturePrototypeDocument(
     compiled.html,
+    assets,
     { width, height: preset?.height ?? REUSABLE_CAPTURE_HEIGHT },
     resolvedOut,
     compiled.targetBoundaryId,
@@ -85,6 +91,30 @@ export async function captureBlueprint(input: CaptureInput, signal?: AbortSignal
 const REUSABLE_CAPTURE_WIDTH = 1280;
 const REUSABLE_CAPTURE_HEIGHT = 800;
 const SPECIMEN_CAPTURE_PADDING = 12;
+const CAPTURE_ASSET_ORIGIN = 'http://capture.blueprint.invalid';
+
+interface CaptureAssets {
+  bundle: LinkedProjectBundle;
+  served: Map<string, PrototypeServedResponse>;
+  refs: Map<string, string>;
+}
+
+/** A data URL repeats the bytes of an asset for each image that shows it, so capture links each asset once by its hash and serves the bytes itself. */
+function linkCaptureAssets(bundle: BlueprintProjectBundle): CaptureAssets {
+  const served = new Map<string, PrototypeServedResponse>();
+  const refs = new Map<string, string>();
+  const prototypeAssetContents = Object.fromEntries(Object.entries(bundle.prototypeAssetContents).map(([assetRef, asset]) => {
+    const body = Buffer.from(asset.base64, 'base64');
+    const sha256 = createHash('sha256').update(body).digest('hex');
+    const url = `${CAPTURE_ASSET_ORIGIN}${PROTOTYPE_ASSET_PATH_PREFIX}${sha256}`;
+    if (!served.has(url)) {
+      served.set(url, { headers: createPrototypeAssetResponseHeaders(asset.mediaType), body });
+      refs.set(url, assetRef);
+    }
+    return [assetRef, { mediaType: asset.mediaType, sha256 }];
+  }));
+  return { bundle: { ...bundle, prototypeAssetContents }, served, refs };
+}
 
 function captureSource(observedBoundaryIds: string[]) {
   return {
@@ -99,6 +129,7 @@ function captureSource(observedBoundaryIds: string[]) {
 
 async function capturePrototypeDocument(
   html: string,
+  assets: CaptureAssets,
   viewport: { width: number; height: number },
   out: string,
   cropToBoundaryId: string | undefined,
@@ -120,9 +151,11 @@ async function capturePrototypeDocument(
         await page.route('**/*', route => handler({
           url: route.request().url(),
           continue: () => route.continue(),
-          abort: () => route.abort('blockedbyclient')
+          abort: () => route.abort('blockedbyclient'),
+          fulfill: response => route.fulfill({ status: 200, ...response })
         }));
       },
+      serve: url => assets.served.get(url),
       onFrameNavigated: handler => {
         page.on('framenavigated', frame => handler(frame.url(), frame === page.mainFrame()));
       },
@@ -130,7 +163,7 @@ async function capturePrototypeDocument(
     });
     await withAbort(page.setContent(html, { waitUntil: 'load' }), signal);
     networkGuard.assertClean();
-    await withAbort(waitForPrototypeCaptureReadiness(page), signal);
+    await withAbort(waitForPrototypeCaptureReadiness(page, { assetRefs: assets.refs }), signal);
     networkGuard.assertClean();
 
     let clip: { x: number; y: number; width: number; height: number } | undefined;
@@ -192,13 +225,16 @@ interface CaptureReadiness {
   stable: boolean;
 }
 
-export async function waitForPrototypeCaptureReadiness(page: Page, { timeLimitMs = CAPTURE_READINESS_TIME_LIMIT_MS } = {}): Promise<void> {
+export async function waitForPrototypeCaptureReadiness(
+  page: Page,
+  { timeLimitMs = CAPTURE_READINESS_TIME_LIMIT_MS, assetRefs = new Map<string, string>() }: { timeLimitMs?: number; assetRefs?: ReadonlyMap<string, string> } = {}
+): Promise<void> {
   const readiness = await page.evaluate(readPrototypeCaptureReadiness, timeLimitMs);
   const seconds = timeLimitMs / 1000;
   if (readiness.fontsLate) {
     throw new Error(`Capture stopped after ${seconds} s, because the fonts of this document did not load. Fix: replace each font file in prototype.assetRefs that a browser cannot load, or remove its @font-face rule.`);
   }
-  const image = readiness.images[0];
+  const image = readiness.images[0] && { ...readiness.images[0], src: assetRefs.get(readiness.images[0].src) ?? readiness.images[0].src };
   if (image?.problem === 'late') {
     throw new Error(`Capture stopped after ${seconds} s, because ${image.element} in ${image.boundary} did not load ${image.src}. Fix: replace ${image.src} with an image file that a browser can load, or remove this <img> from the source of ${image.boundary}.`);
   }

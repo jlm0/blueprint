@@ -1,6 +1,6 @@
 import { compilePrototypeDocument, selectPrototypeReviewCondition } from '../prototype/compiler';
 import { boundaryId } from '../core/address';
-import type { BlueprintProjectBundle } from '../core/types';
+import type { BlueprintProjectBundle, CanvasProjectBundle } from '../core/types';
 
 /** URL- or MCP-level intent for one declared browser-native screen review. */
 export interface PrototypeReviewRequest {
@@ -87,16 +87,21 @@ export function resolvePrototypeReviewSelection(
  *
  * @throws {Error} When governed source composition fails closed.
  */
+export function compilePrototypeReview(bundle: BlueprintProjectBundle, selection: PrototypeReviewSelection): CompiledPrototypeReview;
+export function compilePrototypeReview(bundle: CanvasProjectBundle, selection: PrototypeReviewSelection, assetOrigin: string): CompiledPrototypeReview;
 export function compilePrototypeReview(
-  bundle: BlueprintProjectBundle,
-  selection: PrototypeReviewSelection
+  bundle: BlueprintProjectBundle | CanvasProjectBundle,
+  selection: PrototypeReviewSelection,
+  assetOrigin?: string
 ): CompiledPrototypeReview {
-  const compiled = compilePrototypeDocument({
-    bundle,
-    target: { kind: 'screen', id: selection.screenId },
+  const options = {
+    target: { kind: 'screen' as const, id: selection.screenId },
     state: selection.state,
     framePreset: bundle.manifest.framePresets.find(preset => preset.id === selection.framePresetId)
-  });
+  };
+  const compiled = assetOrigin === undefined
+    ? compilePrototypeDocument({ ...options, bundle: bundle as BlueprintProjectBundle })
+    : compilePrototypeDocument({ ...options, bundle, assetOrigin });
   if (compiled.targetBoundaryId !== selection.boundaryId || compiled.state !== selection.state) {
     throw new Error(`Compiled screen review did not match the validated selection for "${selection.screenId}".`);
   }

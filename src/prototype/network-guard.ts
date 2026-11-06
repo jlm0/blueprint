@@ -1,13 +1,21 @@
+export interface PrototypeServedResponse {
+  headers: Record<string, string>;
+  body: Buffer;
+}
+
 export interface PrototypeNetworkGuardRoute {
   url: string;
   continue: () => Promise<void>;
   abort: () => Promise<void>;
+  fulfill: (response: PrototypeServedResponse) => Promise<void>;
 }
 
 export interface PrototypeNetworkGuardPage {
   route: (handler: (route: PrototypeNetworkGuardRoute) => Promise<void>) => Promise<void>;
   onFrameNavigated: (handler: (url: string, isMainFrame: boolean) => void) => void;
   currentUrl: () => string;
+  /** The response for each URL that the caller serves from the loaded project. */
+  serve?: (url: string) => PrototypeServedResponse | undefined;
 }
 
 /** URLs that a self-contained prototype document may use without leaving its isolated document. */
@@ -20,6 +28,11 @@ export async function installPrototypeNetworkGuard(page: PrototypeNetworkGuardPa
   const blocked = new Set<string>();
   await page.route(async route => {
     const url = route.url;
+    const served = page.serve?.(url);
+    if (served) {
+      await route.fulfill(served);
+      return;
+    }
     if (isAllowedPrototypeDocumentUrl(url)) {
       await route.continue();
       return;

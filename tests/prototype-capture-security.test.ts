@@ -50,7 +50,8 @@ describe('prototype capture network policy', () => {
       continue: async () => undefined,
       abort: async () => {
         aborted = true;
-      }
+      },
+      fulfill: async () => undefined
     });
     assert.equal(aborted, true);
     assert.throws(() => guard.assertClean(), /blocked undeclared network or navigation access.*example\.com/);
@@ -58,5 +59,40 @@ describe('prototype capture network policy', () => {
     currentUrl = 'https://example.com/replaced';
     navigationHandler?.(currentUrl, true);
     assert.throws(() => guard.assertClean(), /replaced/);
+  });
+
+  it('fulfills only the URLs that capture serves, and reports each other URL at that origin', async () => {
+    let routeHandler: ((route: PrototypeNetworkGuardRoute) => Promise<void>) | undefined;
+    const served = { headers: { 'Content-Type': 'image/svg+xml' }, body: Buffer.from('<svg/>') };
+    const servedUrl = 'http://capture.blueprint.invalid/__blueprint/assets/known';
+    const { installPrototypeNetworkGuard } = await import('../src/prototype/network-guard');
+    const guard = await installPrototypeNetworkGuard({
+      route: async handler => {
+        routeHandler = handler;
+      },
+      onFrameNavigated: () => undefined,
+      currentUrl: () => 'about:blank',
+      serve: url => (url === servedUrl ? served : undefined)
+    });
+    const outcomes: string[] = [];
+    for (const url of [servedUrl, 'http://capture.blueprint.invalid/__blueprint/assets/unknown']) {
+      await routeHandler?.({
+        url,
+        continue: async () => {
+          outcomes.push(`continue ${url}`);
+        },
+        abort: async () => {
+          outcomes.push(`abort ${url}`);
+        },
+        fulfill: async response => {
+          outcomes.push(`fulfill ${url} ${response.body.toString()}`);
+        }
+      });
+    }
+    assert.deepEqual(outcomes, [
+      `fulfill ${servedUrl} <svg/>`,
+      'abort http://capture.blueprint.invalid/__blueprint/assets/unknown'
+    ]);
+    assert.throws(() => guard.assertClean(), /assets\/unknown/);
   });
 });

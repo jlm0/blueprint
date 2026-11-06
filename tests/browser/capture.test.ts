@@ -39,6 +39,16 @@ describe('capture readiness', () => {
     });
   });
 
+  it('captures a screen that places one large asset in many images', async () => {
+    await withProjectCopy(async project => {
+      await addHubAsset(project, 'large.svg', `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="#336699"/><!-- ${'x'.repeat(2 * 1024 * 1024)} --></svg>`);
+      await appendToHub(project, `<div class="hub__grid">${'<img class="hub__tile" src="../assets/art/large.svg" alt="" width="40" height="40">'.repeat(60)}</div>`, '');
+      const out = path.join(project, '..', 'hub.png');
+      const result = await captureBlueprint({ project, boundary: 'screen:hub', viewport: 'phone', out }, AbortSignal.timeout(CAPTURE_LIMIT_MS));
+      assert.deepEqual(result.dimensions, { width: 393, height: 852 });
+    });
+  });
+
   it('ends an image wait at its time limit with an error that names the image', async () => {
     const browser = await chromium.launch();
     try {
