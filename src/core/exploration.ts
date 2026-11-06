@@ -80,6 +80,12 @@ export interface PromoteExplorationInput {
   expectedCandidateDigest: string;
 }
 
+export interface RebaseExplorationInput {
+  explorationId: string;
+  expectedBaseDigest: string;
+  expectedCurrentDigest: string;
+}
+
 export interface PromotionResult extends ExplorationMutationResult {
   screens: ScreenFile;
   history: ScreenHistoryFile;
@@ -327,6 +333,44 @@ export function archiveExploration(bundle: BlueprintProjectBundle, explorationId
     exploration: archived,
     prototypeSourceContents: { ...bundle.prototypeSourceContents },
     sourceWrites: []
+  };
+}
+
+export function rebaseExploration(bundle: BlueprintProjectBundle, input: RebaseExplorationInput): ExplorationMutationResult {
+  const exploration = requireExploration(bundle, input.explorationId);
+  const { screenId, state, framePresetId } = exploration.target;
+  if (exploration.lifecycle !== 'active') {
+    throw new Error(`Exploration "${exploration.id}" is ${exploration.lifecycle}, and only an active exploration takes a rebase. Fix: create a new exploration of screen "${screenId}" for state "${state}" at frame preset "${framePresetId}".`);
+  }
+  assertDigest('expectedBaseDigest', input.expectedBaseDigest, exploration.target.baseDigest);
+  const current = currentScreenForExploration(bundle, exploration);
+  const currentPrototype = screenPrototype(current);
+  const currentDigest = computeScreenDigest(bundle, current, currentPrototype);
+  assertDigest('expectedCurrentDigest', input.expectedCurrentDigest, currentDigest);
+  if (!currentPrototype.reviewConditions.some(condition => condition.state === state && condition.framePresetId === framePresetId)) {
+    throw new Error(`Canonical screen "${screenId}" does not declare review state "${state}" at frame preset "${framePresetId}", so exploration "${exploration.id}" cannot take its current state. Fix: add the pair to prototype.reviewConditions of screen "${screenId}" in screens.json, or archive exploration "${exploration.id}".`);
+  }
+
+  const baselinePrototype = snapshotPrototype(currentPrototype, `exploration-${exploration.id}-baseline`);
+  const rebased: ExplorationDefinition = {
+    ...structuredClone(exploration),
+    target: {
+      ...structuredClone(exploration.target),
+      baseDigest: currentDigest,
+      baseline: {
+        screen: structuredClone(current),
+        prototype: baselinePrototype
+      }
+    }
+  };
+  const prototypeSourceContents = { ...bundle.prototypeSourceContents };
+  const sourceWrites: TextSourceWrite[] = [];
+  copyPrototypeSources(bundle, currentPrototype, baselinePrototype, prototypeSourceContents, sourceWrites);
+  return {
+    explorations: replaceExploration(bundle.explorations, rebased),
+    exploration: rebased,
+    prototypeSourceContents,
+    sourceWrites
   };
 }
 

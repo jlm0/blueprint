@@ -88,6 +88,7 @@ export {
   listExplorations,
   listScreenHistory,
   promoteExploration,
+  rebaseExploration,
   restoreScreenHistory
 } from './core/exploration';
 export type {
@@ -97,6 +98,7 @@ export type {
   ExplorationSummary,
   PromoteExplorationInput,
   PromotionResult,
+  RebaseExplorationInput,
   RestoreHistoryInput,
   RestoreHistoryResult,
   ScreenHistoryInspection,

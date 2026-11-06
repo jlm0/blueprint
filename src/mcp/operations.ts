@@ -23,7 +23,9 @@ import {
   listExplorations,
   listScreenHistory,
   promoteExploration,
-  restoreScreenHistory
+  rebaseExploration,
+  restoreScreenHistory,
+  type ExplorationMutationResult
 } from '../core/exploration';
 import {
   explorationRecordFile,
@@ -318,19 +320,18 @@ export async function exploreBlueprint(
   assertBlueprintProjectPath(projectRoot);
   return withProjectMutation(projectRoot, signal, async () => {
     const bundle = await loadCurrentProject(projectRoot);
-    const result = input.operation.type === 'create'
-      ? createExplorationMetadata(bundle, input.operation)
-      : archiveExploration(bundle, input.operation.explorationId);
+    const { operation } = input;
+    const result = explorationMutation(bundle, operation);
     const projected = {
       ...bundle,
       explorations: result.explorations,
       prototypeSourceContents: result.prototypeSourceContents
     };
-    const gate: MutationGate = input.operation.type === 'create' ? 'all-errors' : { addedTo: bundle };
+    const gate: MutationGate = operation.type === 'archive' ? { addedTo: bundle } : 'all-errors';
     const check = await assertValidMutation(projected, validate, signal, gate);
     const output = exploreOutputSchema.parse({
       command: 'explore',
-      operation: input.operation.type,
+      operation: operation.type,
       project: normalize(projectRoot),
       projectId: bundle.manifest.project.id,
       exploration: result.exploration
@@ -342,6 +343,17 @@ export async function exploreBlueprint(
     ], check, validate, signal, gate);
     return output;
   });
+}
+
+function explorationMutation(bundle: BlueprintProjectBundle, operation: ExploreInput['operation']): ExplorationMutationResult {
+  switch (operation.type) {
+    case 'create':
+      return createExplorationMetadata(bundle, operation);
+    case 'archive':
+      return archiveExploration(bundle, operation.explorationId);
+    case 'rebase':
+      return rebaseExploration(bundle, operation);
+  }
 }
 
 const SERVE_STYLE_ERROR_LIMIT = 20;

@@ -204,10 +204,24 @@ const archiveExplorationOperationSchema = z
   })
   .strict();
 
+const sha256DigestSchema = z
+  .string()
+  .regex(/^[a-f0-9]{64}$/)
+  .describe('Lowercase hexadecimal SHA-256 digest returned by an exploration inspection query.');
+
+const rebaseExplorationOperationSchema = z
+  .object({
+    type: z.literal('rebase'),
+    explorationId: nonEmptyString,
+    expectedBaseDigest: sha256DigestSchema,
+    expectedCurrentDigest: sha256DigestSchema
+  })
+  .strict();
+
 export const exploreInputSchema = z
   .object({
     project: projectPathSchema,
-    operation: z.discriminatedUnion('type', [createExplorationOperationSchema, archiveExplorationOperationSchema])
+    operation: z.discriminatedUnion('type', [createExplorationOperationSchema, archiveExplorationOperationSchema, rebaseExplorationOperationSchema])
   })
   .strict();
 
@@ -243,11 +257,6 @@ export const inspoInputSchema = z
     ])
   })
   .strict();
-
-const sha256DigestSchema = z
-  .string()
-  .regex(/^[a-f0-9]{64}$/)
-  .describe('Lowercase hexadecimal SHA-256 digest returned by an exploration inspection query.');
 
 export const promoteInputSchema = z
   .object({
@@ -563,7 +572,7 @@ export const serveOutputSchema = z
     port: z.number().int().min(0).max(65535),
     url: z.string().url(),
     runtime: z.enum(['started', 'reused']),
-    styleErrorCount: z.number().int().nonnegative().describe('How many style errors the project has. A style error leaves the canvas open, and refuses validate, explore create, promote, and restore.'),
+    styleErrorCount: z.number().int().nonnegative().describe('How many style errors the project has. A style error leaves the canvas open, and refuses validate, explore create and rebase, promote, and restore.'),
     styleErrors: z.array(z.string()).describe('The first style errors, at most 20. Call validate to read each one.'),
     focus: z.string().optional(),
     selection: z
@@ -655,7 +664,7 @@ export const selectionOutputSchema = z
 export const exploreOutputSchema = z
   .object({
     command: z.literal('explore'),
-    operation: z.enum(['create', 'archive']),
+    operation: z.enum(['create', 'archive', 'rebase']),
     project: z.string(),
     projectId: z.string(),
     exploration: explorationOutputSchema

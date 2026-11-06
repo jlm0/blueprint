@@ -117,6 +117,7 @@ Screens, sections, pages, token groups, and tokens have fixed shapes too, and va
   Use 2–5 candidates. Edit only the returned candidate sources. Never add candidates to `screens.json`.
 - Review one: `serve` → `{"project":"<sidecar>","explorationId":"<id>"}`.
 - Archive one: `{"type":"archive","explorationId":"<id>"}`. Archiving keeps the baseline and candidates.
+- Rebase one after you change its canonical screen: `{"type":"rebase","explorationId":"<id>","expectedBaseDigest":"…","expectedCurrentDigest":"…"}`, with the digests from a fresh `exploration` query. A rebase copies the current screen into the baseline and keeps the candidates. Only an active exploration takes a rebase.
 - Promote one: `promote` only after the user picks a candidate, with `explorationId`, `candidateId`, `expectedBaseDigest`, `expectedCurrentDigest`, and `expectedCandidateDigest` from a fresh `exploration` query.
 - Restore a version: `restore` only after a `history-version` query, with `screenId`, `version`, `expectedCurrentDigest`, and `expectedVersionDigest`. Never guess digests. The restored screen stays on its current page.
 
