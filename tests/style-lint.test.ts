@@ -104,6 +104,35 @@ describe('local style value lint', () => {
     ]);
   });
 
+  it('reports each owner of a shared stylesheet that no selector starts at, unless no selector starts at any owner', async () => {
+    const rulesFor = async (css: string): Promise<string[]> => {
+      const bundle = await loadProjectFromFs(meridianRoot);
+      for (const screen of bundle.screens.screens.slice(0, 3)) {
+        assert.ok(screen.prototype);
+        screen.prototype.styles = ['prototype/shared.css'];
+      }
+      bundle.prototypeSourceContents['prototype/shared.css'] = css;
+      return collectStyleRuleIssues(bundle).filter(issue => issue.location === 'prototype/shared.css' || issue.location === 'prototype.styles').map(issue => `${issue.rule} ${issue.boundary}`);
+    };
+    const bundle = await loadProjectFromFs(meridianRoot);
+    const [first, second, third] = bundle.screens.screens.map(screen => screen.id);
+    assert.deepEqual(await rulesFor(`[data-blueprint-screen="${first}"] .part { margin: 0; }`), [`unnamed-owner screen.${second}`, `unnamed-owner screen.${third}`]);
+    assert.deepEqual(await rulesFor(`:where([data-blueprint-screen="${first}"], [data-blueprint-screen="${second}"]) .part { margin: 0; } [data-blueprint-screen="${third}"] { margin: 0; }`), []);
+    assert.deepEqual(await rulesFor('.stray { margin: 0; }'), [`selector-root screen.${first}`]);
+    assert.deepEqual(await rulesFor(`@font-face { font-family: "Inter"; } [data-blueprint-screen="${first}"] .part { margin: 0; }`), []);
+  });
+
+  it('counts an owner as named when a selector names another owner with the same source', async () => {
+    const bundle = await loadProjectFromFs(meridianRoot);
+    const [first, second] = bundle.screens.screens;
+    assert.ok(first.prototype && second.prototype);
+    first.prototype.styles = ['prototype/shared.css'];
+    second.prototype.styles = ['prototype/shared.css'];
+    second.prototype.source = first.prototype.source;
+    bundle.prototypeSourceContents['prototype/shared.css'] = `[data-blueprint-screen="${first.id}"] .part { margin: 0; }`;
+    assert.deepEqual(collectStyleRuleIssues(bundle).filter(issue => issue.rule === 'unnamed-owner'), []);
+  });
+
   it('holds canonical primitive CSS to the same token-only rule', async () => {
     const bundle = await loadProjectFromFs(starterRoot);
     assert.deepEqual(lintLocalStyleValues(bundle), []);

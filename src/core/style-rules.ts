@@ -1,4 +1,4 @@
-import { listCssDeclarations, listCssRules, readPaintValue, type CssCompound, type CssDeclaration, type CssRule, type CssSelector } from './css';
+import { listCssDeclarations, listCssFontFaces, listCssRules, readPaintValue, type CssCompound, type CssDeclaration, type CssRule, type CssSelector } from './css';
 import { elementCloseIndex, firstOpenTag, listMarkupTokens, listOpenTags, listSvgsOutsideSlots, listSvgTags } from './markup';
 import type { ContractRule } from './contract-rules';
 import type { BlueprintProjectBundle, LocalValueException, PrototypeAsset } from './types';
@@ -405,6 +405,37 @@ function checkSelectorRoots(context: StyleContext): StyleRuleIssue[] {
         boundary: owners[0].label,
         location: styleRef,
         message: selectorRootMessage(selector.text, owners, styleRef)
+      });
+    }
+  });
+  return issues;
+}
+
+/** A compound names an owner when it starts at that owner, or when one branch of its `:is()` or `:where()` does. */
+function namesOwner(compound: CssCompound | undefined, owner: BoundaryRoot): boolean {
+  return compoundStartsAt(compound, [owner])
+    || (compound?.alternatives.some(branches => branches.some(branch => namesOwner(branch.compounds[0], owner))) ?? false);
+}
+
+/**
+ * An owner that no selector names gets nothing from the sheet, so a new owner of a shared sheet is reported. A font face serves each document that loads it.
+ * A sheet that names no owner already fails selector-root on each selector. Two owners with one source render one root, so a selector of one names both.
+ */
+function checkUnnamedOwners(context: StyleContext): StyleRuleIssue[] {
+  const issues: StyleRuleIssue[] = [];
+  forEachStylesheet(context, (styleRef, css, owners) => {
+    if (owners.length < 2 || listCssFontFaces(css).length > 0) return;
+    const firsts = (listCssRules(css) ?? []).filter(rule => !rule.nested).flatMap(rule => rule.selectors.map(selector => selector.compounds[0]));
+    const named = owners.filter(owner => firsts.some(compound => namesOwner(compound, owner)));
+    const unnamed = owners.filter(owner => !named.some(other => other.source === owner.source));
+    if (unnamed.length === owners.length) return;
+    for (const owner of unnamed) {
+      const root = `[data-blueprint-${owner.kind}="${owner.id}"]`;
+      issues.push({
+        rule: 'unnamed-owner',
+        boundary: owner.label,
+        location: 'prototype.styles',
+        message: `lists ${styleRef}, but no selector in ${styleRef} starts at the root ${root}, so that sheet styles nothing of this ${owner.kind}. Fix: start each selector that must style this ${owner.kind} with ${root}, or with a :where() that lists it, in ${styleRef}. Or delete ${styleRef} from prototype.styles of ${owner.kind} "${owner.id}".`
       });
     }
   });
@@ -836,6 +867,7 @@ const STYLE_CHECKS: readonly StyleCheck[] = [
   checkUnmatchedExceptions,
   checkUnparsedStylesheets,
   checkSelectorRoots,
+  checkUnnamedOwners,
   checkReachIntoRoots,
   checkReachThrough,
   checkForeignParts,

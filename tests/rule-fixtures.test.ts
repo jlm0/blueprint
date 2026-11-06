@@ -17,6 +17,7 @@ const GLYPH = '<svg viewBox="0 0 1 1"></svg>';
 const ROOT = '[data-blueprint-screen="home"]';
 const HOME_HTML = 'prototype/screens/home.html';
 const HOME_CSS = 'prototype/screens/home.css';
+const SHARED_CSS = 'prototype/screens/shared.css';
 const CLUSTER_CSS = 'prototype/components/action-cluster.css';
 const CLUSTER_ROOT = '[data-blueprint-component="action-cluster"]';
 
@@ -113,6 +114,14 @@ class Project {
         implementationTargets: []
       });
       screen.prototype.renderedUses.push({ kind: 'primitive', id: 'icon' });
+    });
+  }
+
+  /** Both starter screens list one more sheet, so that the sheet has two owners. */
+  async shareHomeSheet(css: string): Promise<void> {
+    await this.write(SHARED_CSS, `${css}\n`);
+    await this.json('screens.json', value => {
+      for (const screen of value.screens) screen.prototype.styles.push(SHARED_CSS);
     });
   }
 
@@ -323,6 +332,12 @@ const RULE_CASES: readonly RuleCase[] = [
     mustFail: project => project.css('.stray { margin: 0; }'),
     error: 'screen.home prototype/screens/home.css selector ".stray" does not start at the root of screen "home". Fix: start this selector with [data-blueprint-screen="home"] in prototype/screens/home.css, or move this rule to the stylesheet of the boundary that it styles.',
     control: project => project.css(`${ROOT} .stray { margin: 0; } .home__part { margin: 0; } :where(${ROOT}) .other { margin: 0; }`)
+  },
+  {
+    rule: 'unnamed-owner',
+    mustFail: project => project.shareHomeSheet(`${ROOT} .home__part { margin: 0; }`),
+    error: `screen.web-home prototype.styles lists ${SHARED_CSS}, but no selector in ${SHARED_CSS} starts at the root [data-blueprint-screen="web-home"], so that sheet styles nothing of this screen. Fix: start each selector that must style this screen with [data-blueprint-screen="web-home"], or with a :where() that lists it, in ${SHARED_CSS}. Or delete ${SHARED_CSS} from prototype.styles of screen "web-home".`,
+    control: project => project.shareHomeSheet(`:where(${ROOT}, [data-blueprint-screen="web-home"]) .home__part { margin: 0; }`)
   },
   {
     rule: 'reach-root',
@@ -639,6 +654,8 @@ const EXTRA_CASES: readonly ExtraCase[] = [
   { name: '!important fails in a primitive sheet too', edit: project => project.css('[data-blueprint-primitive="icon"] { margin: 0 !important; }', 'prototype/primitives/icon.css'), error: 'uses !important' },
   { name: 'a selector of a primitive sheet starts at its root', edit: project => project.css('.stray { margin: 0; }', 'prototype/primitives/icon.css'), error: 'does not start at the root of primitive "icon"' },
   { name: 'a :where() branch outside the root fails', edit: project => project.css(`:where(${ROOT}, .stray) .part { margin: 0; }`), error: 'does not start at the root of screen "home"' },
+  { name: 'a shared sheet with no style rule stays legal for each owner', edit: project => project.shareHomeSheet('/* Shared notes. */') },
+  { name: 'a shared sheet with a font face serves each owner', edit: project => project.shareHomeSheet(`@font-face { font-family: "Inter"; }\n${ROOT} .home__part { margin: 0; }`) },
   { name: 'display: none on another root stays legal', edit: project => project.css(`${ROOT} [data-blueprint-component="x"] { display: none; }`) },
   { name: 'a placeholder TODO in a ref fails', edit: project => project.homeScreen(screen => {
     screen.styleRefs = ['TODO'];

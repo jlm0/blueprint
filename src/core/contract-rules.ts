@@ -23,6 +23,7 @@ export const CONTRACT_RULES = [
   'presentational-markup',
   'unparsed-stylesheet',
   'selector-root',
+  'unnamed-owner',
   'reach-root',
   'reach-through',
   'reach-forwarded',
