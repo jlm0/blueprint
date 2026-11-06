@@ -873,6 +873,59 @@ describe('contract rule forms', () => {
   }
 });
 
+const BUTTON_CSS = 'prototype/primitives/button.css';
+const BUTTON_ROOT = '[data-blueprint-primitive="button"]';
+
+const DOCUMENTED_FORMS: ReadonlyArray<{ name: string; directive: string; edit: (project: Project) => Promise<void> }> = [
+  {
+    name: 'a part hidden in each state but one',
+    directive: '`[data-blueprint-<kind>="<id>"]:not([data-blueprint-state="<state>"]) .<id>__<part> { display: none; }`',
+    edit: project => project.css(`${BUTTON_ROOT}:not([data-blueprint-state="loading"]) .button__spinner { display: none; }`, BUTTON_CSS)
+  },
+  {
+    name: 'an empty slot hidden',
+    directive: '`[data-blueprint-<kind>="<id>"] .<id>__<part>:empty { display: none; }`',
+    edit: project => project.css(`${BUTTON_ROOT} .button__icon:empty { display: none; }`, BUTTON_CSS)
+  },
+  {
+    name: 'a variant that changes at a breakpoint',
+    directive: '`[data-blueprint-<kind>="<id>"][data-blueprint-variant~="<variant>"]`',
+    edit: project => project.css(`@media (max-width: 600px) { ${BUTTON_ROOT}[data-blueprint-variant~="ghost"] { padding-inline: 0; } }`, BUTTON_CSS)
+  },
+  {
+    name: 'rows on the columns of a screen',
+    directive: '`grid-template-columns: subgrid`',
+    edit: async project => {
+      await project.css('[data-blueprint-primitive="table-row"] { display: grid; grid-template-columns: subgrid; }', 'prototype/primitives/table-row.css');
+      await project.css(`${ROOT} .home__table { display: grid; grid-template-columns: minmax(0, 1fr) auto; } ${ROOT} .home__table > [data-blueprint-primitive="table-row"] { grid-column: 1 / -1; }`);
+    }
+  },
+  {
+    name: 'a shared sheet that lists its owners in one :where()',
+    directive: '`:where([data-blueprint-screen="home"], [data-blueprint-screen="web-home"]) .home__part`',
+    edit: project => project.shareHomeSheet(`:where(${ROOT}, [data-blueprint-screen="web-home"]) .home__part { margin: 0; } :where(${ROOT}, [data-blueprint-screen="web-home"]) { .home__row { margin: 0; } }`)
+  },
+  {
+    name: 'a placed root and its state inside :has() and :not()',
+    directive: 'test its root and its `data-blueprint-state`, `data-blueprint-variant`, or `data-blueprint-size`',
+    edit: project => project.css(`${ROOT} .home__bar:has(> ${BUTTON_ROOT}[data-blueprint-state="loading"]) { opacity: 0.5; } ${ROOT} .home__bar:not(:has(${BUTTON_ROOT})) { display: none; }`)
+  },
+  {
+    name: 'positioning on a placed root',
+    directive: 'margin, size, position, inset, `z-index`, `translate`',
+    edit: project => project.css(`${ROOT} .home__bar { position: relative; } ${ROOT} .home__bar > ${BUTTON_ROOT} { position: absolute; inset: 0 0 auto auto; z-index: 1; translate: 0 -50%; }`)
+  }
+];
+
+describe('the forms that AGENTS.md documents', () => {
+  for (const form of DOCUMENTED_FORMS) {
+    it(`${form.name} passes each rule, and AGENTS.md names it`, async () => {
+      assert.ok((await readFile(path.join(STARTER, 'AGENTS.md'), 'utf8')).includes(form.directive), `AGENTS.md does not hold ${form.directive}.`);
+      assert.deepEqual(await baselineErrors(form.edit), []);
+    });
+  }
+});
+
 const TOKEN_VALUE_CASES: ReadonlyArray<{ id: string; type: string; bad: string; good: readonly string[] }> = [
   { id: 'background', type: 'color', bad: '12px', good: ['#fff', 'rgb(250 250 250)', 'hsl(0 0% 98%)', 'oklch(98% 0 0)', 'color(srgb 0.98 0.98 0.98)', 'color-mix(in srgb, white 98%, black)'] },
   { id: 'space-1', type: 'space', bad: 'red', good: ['4px', '0', '0.25rem', '50%', 'calc(2px + 2px)'] },
