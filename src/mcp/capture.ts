@@ -200,8 +200,11 @@ async function capturePrototypeDocument(
 
     let clip: { x: number; y: number; width: number; height: number } | undefined;
     if (cropToBoundaryId) {
-      const bounds = await page.locator(`[data-blueprint-boundary-id="${cropToBoundaryId}"]`).first().boundingBox();
-      if (!bounds || bounds.width === 0 || bounds.height === 0) {
+      const { contents, bounds } = await page.evaluate(readBoundaryBox, cropToBoundaryId);
+      if (!bounds && contents) {
+        throw new Error(`${cropToBoundaryId} has display: contents on its root, and no element inside that root rendered a visible box to capture. Fix: give an element inside the root of ${cropToBoundaryId} a visible width and height in this variant, size, and state, or pass another variant, size, or state.`);
+      }
+      if (!bounds) {
         throw new Error(`${cropToBoundaryId} rendered no visible box to capture. Fix: give the root element of ${cropToBoundaryId} a visible width and height in this state, or pass another state.`);
       }
       const x = Math.max(0, Math.floor(bounds.x - SPECIMEN_CAPTURE_PADDING));
@@ -229,6 +232,45 @@ async function capturePrototypeDocument(
     await browser?.close();
     await rm(documentDirectory, { recursive: true, force: true });
   }
+}
+
+interface BoundaryBox {
+  contents: boolean;
+  bounds?: { x: number; y: number; width: number; height: number };
+}
+
+/** A root with display: contents has no box of its own, so its crop is the union of the boxes that it holds. Playwright sends this function to the page as text, so it must not hold a named inner function. */
+function readBoundaryBox(boundaryId: string): BoundaryBox {
+  const root = Array.from(document.querySelectorAll('[data-blueprint-boundary-id]')).find(element => element.getAttribute('data-blueprint-boundary-id') === boundaryId);
+  if (!root) return { contents: false };
+  const contents = getComputedStyle(root).display === 'contents';
+  const rects: DOMRect[] = [];
+  const pending: Node[] = contents ? Array.from(root.childNodes) : [root];
+  while (pending.length > 0) {
+    const node = pending.pop() as Node;
+    if (node instanceof Element && getComputedStyle(node).display === 'contents') {
+      pending.push(...Array.from(node.childNodes));
+    } else if (node instanceof Element) {
+      rects.push(node.getBoundingClientRect());
+    } else if (node.nodeType === Node.TEXT_NODE) {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      rects.push(range.getBoundingClientRect());
+    }
+  }
+  const visible = rects.filter(rect => rect.width > 0 && rect.height > 0);
+  if (visible.length === 0) return { contents };
+  const left = Math.min(...visible.map(rect => rect.left));
+  const top = Math.min(...visible.map(rect => rect.top));
+  return {
+    contents,
+    bounds: {
+      x: left,
+      y: top,
+      width: Math.max(...visible.map(rect => rect.right)) - left,
+      height: Math.max(...visible.map(rect => rect.bottom)) - top
+    }
+  };
 }
 
 async function preflightChromium(): Promise<(typeof import('playwright'))['chromium']> {

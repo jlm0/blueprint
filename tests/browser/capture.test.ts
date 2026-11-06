@@ -96,6 +96,33 @@ describe('capture readiness', () => {
   });
 });
 
+describe('capture crop', () => {
+  it('crops a reusable whose root has display: contents to the boxes inside it', async () => {
+    await withProjectCopy(async project => {
+      const out = path.join(project, '..', 'icon.png');
+      const result = await captureBlueprint({ project, boundary: 'primitive:icon', variant: 'inherit', out }, AbortSignal.timeout(CAPTURE_LIMIT_MS));
+      const png = await readFile(out);
+      assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [result.dimensions.width, result.dimensions.height]);
+      assert.ok(result.dimensions.width > 24 && result.dimensions.width < 80, `The crop should hold the glyph and its padding, got ${JSON.stringify(result.dimensions)}.`);
+    });
+  });
+
+  it('asks for a box inside a display: contents root that shows nothing', async () => {
+    await withProjectCopy(async project => {
+      const css = path.join(project, 'prototype/primitives/icon.css');
+      await writeFile(css, `${await readFile(css, 'utf8')}\n[data-blueprint-primitive="icon"][data-blueprint-variant="inherit"] svg { display: none; }\n`);
+      await assert.rejects(
+        captureBlueprint({ project, boundary: 'primitive:icon', variant: 'inherit', out: path.join(project, '..', 'icon.png') }, AbortSignal.timeout(CAPTURE_LIMIT_MS)),
+        (error: Error) => {
+          assert.match(error.message, /display: contents/);
+          assert.match(error.message, /Fix: give an element inside the root of umbra-gaming\/primitive\/icon a visible width and height/);
+          return true;
+        }
+      );
+    });
+  });
+});
+
 const MOTION_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40">
 <style>
 @keyframes motion-tint { from { fill: #000000; } to { fill: #ffffff; } }
