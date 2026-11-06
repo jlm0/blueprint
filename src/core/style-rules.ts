@@ -59,6 +59,7 @@ const COMPILER_VARIABLES: ReadonlySet<string> = new Set([
 const LAYOUT_PROPERTIES: ReadonlySet<string> = new Set([
   'align-self',
   'block-size',
+  'bottom',
   'flex',
   'flex-basis',
   'flex-grow',
@@ -72,7 +73,15 @@ const LAYOUT_PROPERTIES: ReadonlySet<string> = new Set([
   'grid-row-start',
   'height',
   'inline-size',
+  'inset',
+  'inset-block',
+  'inset-block-end',
+  'inset-block-start',
+  'inset-inline',
+  'inset-inline-end',
+  'inset-inline-start',
   'justify-self',
+  'left',
   'margin',
   'margin-block',
   'margin-block-end',
@@ -94,7 +103,12 @@ const LAYOUT_PROPERTIES: ReadonlySet<string> = new Set([
   'min-width',
   'order',
   'place-self',
-  'width'
+  'position',
+  'right',
+  'top',
+  'translate',
+  'width',
+  'z-index'
 ]);
 export const SVG_PAINT_ATTRIBUTES: ReadonlySet<string> = new Set(['fill', 'stroke', 'stop-color', 'flood-color', 'lighting-color', 'color']);
 const COLOR_ATTRIBUTES: ReadonlySet<string> = new Set(['bgcolor', 'bordercolor']);
@@ -887,7 +901,7 @@ function checkReachIntoRoots(context: StyleContext): StyleRuleIssue[] {
         rule: 'reach-root',
         boundary: owners[0].label,
         location: styleRef,
-        message: `${quoted(selector)} reaches the root of ${reached} and sets ${painted.join(', ')}. Fix: delete ${painted.join(', ')} from this rule in ${styleRef}, and add a variant with them to that reusable. A rule on another root sets only margin, size, flex and grid placement, order, self alignment, and display: none.`
+        message: `${quoted(selector)} reaches the root of ${reached} and sets ${painted.join(', ')}. Fix: delete ${painted.join(', ')} from this rule in ${styleRef}, and add a variant with them to that reusable. A rule on another root sets only margin, size, position, inset, z-index, translate, flex and grid placement, order, self alignment, and display: none.`
       });
       return true;
     });

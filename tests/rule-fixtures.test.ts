@@ -350,7 +350,7 @@ const RULE_CASES: readonly RuleCase[] = [
   {
     rule: 'reach-root',
     mustFail: project => project.css(`${ROOT} [data-blueprint-primitive="button"] { color: var(--app-color-foreground); }`),
-    error: 'screen.home prototype/screens/home.css selector "[data-blueprint-screen="home"] [data-blueprint-primitive="button"]" reaches the root of primitive "button" and sets color. Fix: delete color from this rule in prototype/screens/home.css, and add a variant with them to that reusable. A rule on another root sets only margin, size, flex and grid placement, order, self alignment, and display: none.',
+    error: 'screen.home prototype/screens/home.css selector "[data-blueprint-screen="home"] [data-blueprint-primitive="button"]" reaches the root of primitive "button" and sets color. Fix: delete color from this rule in prototype/screens/home.css, and add a variant with them to that reusable. A rule on another root sets only margin, size, position, inset, z-index, translate, flex and grid placement, order, self alignment, and display: none.',
     control: project => project.css(`${ROOT} [data-blueprint-primitive="button"] { margin-top: var(--app-space-2); align-self: end; order: 1; }`)
   },
   {
@@ -706,6 +706,7 @@ const EXTRA_CASES: readonly ExtraCase[] = [
     await project.css('[data-blueprint-primitive="button"] .cluster-label { margin: 0; }', 'prototype/primitives/button.css');
   } },
   { name: 'display: none on another root stays legal', edit: project => project.css(`${ROOT} [data-blueprint-component="x"] { display: none; }`) },
+  { name: 'positioning on another root stays legal', edit: project => project.css(`${ROOT} { position: relative; } ${ROOT} [data-blueprint-primitive="button"] { position: absolute; inset: auto 0 0 auto; top: 0; inset-inline-start: 0; z-index: 1; translate: 0 -50%; }`) },
   { name: 'a placeholder TODO in a ref fails', edit: project => project.homeScreen(screen => {
     screen.styleRefs = ['TODO'];
   }), error: 'holds the placeholder "TODO"' },
