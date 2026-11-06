@@ -141,3 +141,45 @@ describe('a list of variants on a placement', () => {
     );
   });
 });
+
+async function clusterPlacingIcon(attributes: string): Promise<BlueprintProjectBundle> {
+  const bundle = await loadProjectFromFs(STARTER);
+  bundle.prototypeSourceContents[CLUSTER_HTML] = `<div data-blueprint-component="action-cluster" data-blueprint-slot="actions"><blueprint-use kind="primitive" ref="icon"${attributes}><svg viewBox="0 0 1 1"></svg></blueprint-use></div>`;
+  component(bundle, 'action-cluster').uses = [{ kind: 'primitive', id: 'icon', reason: 'The test draws a glyph.' }];
+  return bundle;
+}
+
+describe('a labelled drawing', () => {
+  it('moves role and aria-label to the icon root, and removes aria-hidden from that root', async () => {
+    const compiled = compilePrototypeDocument({ bundle: await clusterPlacingIcon(' role="img" aria-label="Upload complete"'), target: CLUSTER });
+    const root = rootTag(compiled.html, 'primitive="icon"');
+    assert.match(root, /role="img"/);
+    assert.match(root, /aria-label="Upload complete"/);
+    assert.doesNotMatch(root, /aria-hidden/);
+  });
+
+  it('keeps aria-hidden on the root of an icon with no label', async () => {
+    const compiled = compilePrototypeDocument({ bundle: await clusterPlacingIcon(''), target: CLUSTER });
+    const root = rootTag(compiled.html, 'primitive="icon"');
+    assert.match(root, /aria-hidden="true"/);
+    assert.doesNotMatch(root, /role=|aria-label=/);
+  });
+
+  it('refuses another role, an empty label, and a role or a label alone', async () => {
+    const cases: Array<[string, string]> = [
+      [' role="presentation" aria-label="Upload"', 'primitive "icon" receives role="presentation". Fix: set role="img" on this <blueprint-use>, with an aria-label that names the drawing, or remove role and aria-label when the drawing is decorative.'],
+      [' role="img" aria-label=" "', 'primitive "icon" receives an empty aria-label. Fix: write the name of the drawing in aria-label, as aria-label="Upload complete", or remove role and aria-label when the drawing is decorative.'],
+      [' role="img"', 'primitive "icon" receives role="img" with no aria-label. Fix: add aria-label="<name of the drawing>" to this <blueprint-use>, or remove role when the drawing is decorative.'],
+      [' aria-label="Upload"', 'primitive "icon" receives aria-label="Upload" with no role. Fix: add role="img" to this <blueprint-use>, or remove aria-label when the drawing is decorative.']
+    ];
+    for (const [attributes, message] of cases) {
+      const bundle = await clusterPlacingIcon(attributes);
+      assert.throws(() => compilePrototypeDocument({ bundle, target: CLUSTER }), { message });
+    }
+  });
+
+  it('refuses a label on a primitive other than icon', async () => {
+    const bundle = await clusterPlacingButton(' role="img" aria-label="Go"');
+    assert.throws(() => compilePrototypeDocument({ bundle, target: CLUSTER }), /primitive "button" received unsupported <blueprint-use> attribute "role"\. Fix: remove "role" from this <blueprint-use>\./);
+  });
+});

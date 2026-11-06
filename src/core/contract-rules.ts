@@ -53,7 +53,8 @@ export const CONTRACT_RULES = [
   'single-value-axis',
   'axis-forwarding',
   'variant-list',
-  'variant-selector'
+  'variant-selector',
+  'icon-label'
 ] as const;
 
 export type ContractRule = typeof CONTRACT_RULES[number];

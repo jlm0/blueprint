@@ -16,6 +16,7 @@ import { cssHasImport, rewriteCssUrls } from '../core/css';
 import { axisIds } from '../core/reusable-contract';
 import {
   applyMarkupEdits,
+  attributeRemovalStart,
   collectInvocationSlots,
   elementCloseIndex,
   firstOpenTag,
@@ -225,6 +226,7 @@ interface ForwardedInvocationAttributes {
   size?: string;
   href?: string;
   section?: string;
+  label?: string;
 }
 
 const SLOT_AUTHOR_ATTRIBUTE = 'data-blueprint-slot-author';
@@ -1274,7 +1276,7 @@ function resolveForwardedInvocationAttributes(
   attributes: Map<string, string>,
   target: SourceBoundary
 ): ForwardedInvocationAttributes {
-  const allowed = new Set(['kind', 'ref', 'state', 'class', 'variant', 'size', 'href', 'data-blueprint-section']);
+  const allowed = new Set(['kind', 'ref', 'state', 'class', 'variant', 'size', 'href', 'data-blueprint-section', ...(isLabelledDrawing(target) ? ['role', 'aria-label'] : [])]);
   for (const name of attributes.keys()) {
     if (!allowed.has(name) || name.startsWith('on') || name === 'style') {
       throw new Error(`${target.kind} "${target.id}" received unsupported <blueprint-use> attribute "${name}". Fix: remove "${name}" from this <blueprint-use>. It takes ${[...allowed].join(', ')}.`);
@@ -1291,13 +1293,41 @@ function resolveForwardedInvocationAttributes(
     throw new Error(`${target.kind} "${target.id}" received unsafe href "${href}". Fix: change this href to a value that starts with /, #, ./, or ../.`);
   }
   const section = attributes.get('data-blueprint-section');
+  const label = drawingLabel(attributes, target);
   return {
     ...(className ? { className } : {}),
     ...(variant ? { variant } : {}),
     ...(size ? { size } : {}),
     ...(href ? { href } : {}),
-    ...(section ? { section } : {})
+    ...(section ? { section } : {}),
+    ...(label ? { label } : {})
   };
+}
+
+function isLabelledDrawing(target: SourceBoundary): boolean {
+  return target.kind === 'primitive' && target.id === 'icon';
+}
+
+/** A drawing that carries meaning needs both, because a label alone on a span is not read out and an image role alone has no name. */
+function drawingLabel(attributes: Map<string, string>, target: SourceBoundary): string | undefined {
+  const role = attributes.get('role');
+  const label = attributes.get('aria-label');
+  if (role === undefined && label === undefined) return undefined;
+  const placed = `${target.kind} "${target.id}"`;
+  const decorative = 'when the drawing is decorative';
+  if (role !== undefined && role !== 'img') {
+    throw new Error(`${placed} receives role="${role}". Fix: set role="img" on this <blueprint-use>, with an aria-label that names the drawing, or remove role and aria-label ${decorative}.`);
+  }
+  if (label === undefined) {
+    throw new Error(`${placed} receives role="img" with no aria-label. Fix: add aria-label="<name of the drawing>" to this <blueprint-use>, or remove role ${decorative}.`);
+  }
+  if (!label.trim()) {
+    throw new Error(`${placed} receives an empty aria-label. Fix: write the name of the drawing in aria-label, as aria-label="Upload complete", or remove role and aria-label ${decorative}.`);
+  }
+  if (role === undefined) {
+    throw new Error(`${placed} receives aria-label="${label}" with no role. Fix: add role="img" to this <blueprint-use>, or remove aria-label ${decorative}.`);
+  }
+  return label;
 }
 
 const BRAND_MARK_USE_ATTRIBUTES = new Set(['kind', 'ref', 'variant', 'class', 'aria-label', 'aria-hidden']);
@@ -1423,7 +1453,7 @@ function applyInvocationAttributes(
   attributes: ForwardedInvocationAttributes,
   boundary: SourceBoundary
 ): string {
-  if (!attributes.className && !attributes.variant && !attributes.size && !attributes.href && !attributes.section) {
+  if (!attributes.className && !attributes.variant && !attributes.size && !attributes.href && !attributes.section && !attributes.label) {
     return fragment;
   }
   const rootTag = firstOpenTag(fragment);
@@ -1453,7 +1483,17 @@ function applyInvocationAttributes(
   if (attributes.section) {
     root = setRootAttribute(root, 'data-blueprint-section', attributes.section);
   }
+  if (attributes.label) {
+    root = removeRootAttribute(root, 'aria-hidden');
+    root = setRootAttribute(root, 'role', 'img');
+    root = setRootAttribute(root, 'aria-label', attributes.label);
+  }
   return replaceOpenTag(fragment, rootTag, root);
+}
+
+function removeRootAttribute(openTag: string, name: string): string {
+  const attribute = firstOpenTag(openTag)?.attributes.find(candidate => candidate.name === name);
+  return attribute ? `${openTag.slice(0, attributeRemovalStart(openTag, attribute))}${openTag.slice(attribute.end)}` : openTag;
 }
 
 function replaceOpenTag(fragment: string, tag: OpenTag, openTag: string): string {

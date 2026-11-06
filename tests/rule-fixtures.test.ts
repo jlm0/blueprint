@@ -296,7 +296,7 @@ const RULE_CASES: readonly RuleCase[] = [
   {
     rule: 'inline-svg',
     mustFail: project => project.home('<svg viewBox="0 0 1 1"></svg>'),
-    error: 'screen.home prototype/screens/home.html:1 has an inline <svg> outside a reusable and outside a slot. Fix: put this <svg> in <blueprint-use kind="primitive" ref="icon">, or replace it with a <blueprint-use kind="brand-mark"> of a mark in brand.json when it is a logo.',
+    error: 'screen.home prototype/screens/home.html:1 has an inline <svg> outside a reusable and outside a slot. Fix: put this <svg> in <blueprint-use kind="primitive" ref="icon">, and add role="img" aria-label="<name>" to it when the drawing has a meaning, or replace it with a <blueprint-use kind="brand-mark"> of a mark in brand.json when it is a logo.',
     control: project => project.useIconInHome('<svg viewBox="0 0 1 1"></svg>')
   },
   {
@@ -590,6 +590,13 @@ const RULE_CASES: readonly RuleCase[] = [
     mustFail: project => project.css(`${CLUSTER_ROOT}[data-blueprint-variant="default"] { gap: inherit; }`, CLUSTER_CSS),
     error: `component.action-cluster ${CLUSTER_CSS} selector "${CLUSTER_ROOT}[data-blueprint-variant="default"]" selects a variant with [data-blueprint-variant="default"], which matches only a placement with that one variant. Fix: write [data-blueprint-variant~="default"] in ${CLUSTER_CSS}, or run the migrate tool, which rewrites each one.`,
     control: project => project.css(`${CLUSTER_ROOT}[data-blueprint-variant~="default"] { gap: inherit; }`, CLUSTER_CSS)
+  },
+  {
+    rule: 'icon-label',
+    stopsCanvas: true,
+    mustFail: project => project.useIconInHome(GLYPH, ' role="img" aria-label=""'),
+    error: 'Prototype source graph starter-app/screen/home state "default" cannot compile: primitive "icon" receives an empty aria-label. Fix: write the name of the drawing in aria-label, as aria-label="Upload complete", or remove role and aria-label when the drawing is decorative.',
+    control: project => project.useIconInHome(GLYPH, ' role="img" aria-label="Upload complete"')
   }
 ];
 
@@ -899,7 +906,9 @@ const EXTRA_CASES: readonly ExtraCase[] = [
   }, error: `selects a variant with [data-blueprint-variant="muted"], which matches only a placement with that one variant. Fix: write [data-blueprint-variant~="muted"] in ${HOME_CSS}` },
   { name: 'an exact variant selector fails inside :is() and :not()', edit: project => project.css(`${CLUSTER_ROOT}:not(:is([data-blueprint-variant=default])) { gap: inherit; }`, CLUSTER_CSS), error: 'selects a variant with [data-blueprint-variant="default"]' },
   { name: 'an exact selector of two variants names one ~= selector for each', edit: project => project.css(`${CLUSTER_ROOT}[data-blueprint-variant="default quiet"] { gap: inherit; }`, CLUSTER_CSS), error: `Fix: write [data-blueprint-variant~="default"][data-blueprint-variant~="quiet"] in ${CLUSTER_CSS}` },
-  { name: 'a variant selector by word, by prefix, or by presence stays legal', edit: project => project.css(`${CLUSTER_ROOT}[data-blueprint-variant~="default"], ${CLUSTER_ROOT}[data-blueprint-variant^="def"], ${CLUSTER_ROOT}[data-blueprint-variant] { gap: inherit; }`, CLUSTER_CSS) }
+  { name: 'a variant selector by word, by prefix, or by presence stays legal', edit: project => project.css(`${CLUSTER_ROOT}[data-blueprint-variant~="default"], ${CLUSTER_ROOT}[data-blueprint-variant^="def"], ${CLUSTER_ROOT}[data-blueprint-variant] { gap: inherit; }`, CLUSTER_CSS) },
+  { name: 'another role on a drawing fails', edit: project => project.useIconInHome(GLYPH, ' role="button" aria-label="Upload"'), error: 'primitive "icon" receives role="button". Fix: set role="img" on this <blueprint-use>' },
+  { name: 'an inline svg with a label names the labelled icon placement', edit: project => project.home('<svg viewBox="0 0 1 1" aria-label="Upload complete"></svg>'), error: 'has an inline <svg> outside a reusable and outside a slot. Fix: put this <svg> in <blueprint-use kind="primitive" ref="icon" role="img" aria-label="Upload complete">, or replace it with a <blueprint-use kind="brand-mark"> of a mark in brand.json when it is a logo.' }
 ];
 
 describe('contract rule forms', () => {

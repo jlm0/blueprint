@@ -1,5 +1,5 @@
 import { listCssDeclarations, listCssFontFaces, listCssRules, readPaintValue, readSelector, type CssCompound, type CssDeclaration, type CssRule, type CssSelector } from './css';
-import { elementCloseIndex, firstOpenTag, listMarkupTokens, listOpenTags, listSvgsOutsideSlots, listSvgTags } from './markup';
+import { elementCloseIndex, firstOpenTag, listMarkupTokens, listOpenTags, listSvgsOutsideSlots, listSvgTags, quotedAttribute } from './markup';
 import type { ContractRule } from './contract-rules';
 import type { BlueprintProjectBundle, LocalValueException, PrototypeAsset } from './types';
 
@@ -223,11 +223,15 @@ function checkInlineSvgs(context: StyleContext): StyleRuleIssue[] {
   forEachSource(context, (boundary, source) => {
     if (boundary.kind === 'primitive') return;
     for (const tag of listSvgsOutsideSlots(source)) {
+      const label = quotedAttribute(tag, 'aria-label')?.value.trim();
+      const placement = label
+        ? `<blueprint-use kind="primitive" ref="icon" role="img" aria-label="${label}">`
+        : '<blueprint-use kind="primitive" ref="icon">, and add role="img" aria-label="<name>" to it when the drawing has a meaning';
       issues.push({
         rule: 'inline-svg',
         boundary: boundary.label,
         location: `${boundary.source}:${lineOf(source, tag.start)}`,
-        message: 'has an inline <svg> outside a reusable and outside a slot. Fix: put this <svg> in <blueprint-use kind="primitive" ref="icon">, or replace it with a <blueprint-use kind="brand-mark"> of a mark in brand.json when it is a logo.'
+        message: `has an inline <svg> outside a reusable and outside a slot. Fix: put this <svg> in ${placement}, or replace it with a <blueprint-use kind="brand-mark"> of a mark in brand.json when it is a logo.`
       });
     }
   });
