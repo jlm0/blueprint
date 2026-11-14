@@ -30,6 +30,7 @@ import {
   serveInputSchema,
   validateInputSchema
 } from '../../src/mcp/schemas';
+import { turboRunTasks } from './turbo-config';
 
 export const SELF_VALIDATING_TOOLS = ['init', 'inspo', 'migrate', 'explore', 'promote', 'restore'] as const;
 
@@ -312,14 +313,23 @@ function layoutFailures({ readme, sources }: DirectiveText): string[] {
   return failures;
 }
 
+const GATE_SCRIPTS = ['verify', 'e2e'];
+
 function scriptFailures({ readme, scripts }: DirectiveText): string[] {
   const table = between(readme, '## Scripts', 'Generated evidence') ?? '';
   const named = captured(table, /^\| `npm (?:run )?([a-z:]+)` \|/gm);
   const failures = named.length === 0 ? ['README.md has no script table.'] : [];
   failures.push(...named.filter(name => !(name in scripts)).map(name => `README.md names the script "${name}", which package.json does not hold.`));
-  const allOfTheAbove = named.filter(name => !['dev', 'test', 'qa'].includes(name));
-  failures.push(...allOfTheAbove.filter(name => !(scripts.qa ?? '').includes(`npm run ${name}`)).map(name => `README.md says qa runs each script, and qa does not run "${name}".`));
+  const gated = named.filter(name => !['dev', ...GATE_SCRIPTS].includes(name));
+  failures.push(...gated.filter(name => !GATE_SCRIPTS.some(gate => runsScript(scripts[gate] ?? '', name))).map(name => (
+    `README.md names the script "${name}", and neither verify nor e2e runs it. Fix: add "${name}" to the turbo run task list of verify, or add "npm run ${name}" to e2e.`
+  )));
   return failures;
+}
+
+function runsScript(command: string, name: string): boolean {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`\\bnpm run ${escaped}(?![\\w:])`).test(command) || turboRunTasks(command).includes(name);
 }
 
 const TOOL_INPUTS: Readonly<Record<(typeof BLUEPRINT_MCP_TOOL_NAMES)[number], { safeParse: (value: unknown) => { success: boolean } }>> = {

@@ -6,6 +6,7 @@
   "engines": {
     "node": ">=20"
   },
+  "packageManager": "npm@11.17.0",
   "bin": {
     "blueprint-mcp": "./dist/mcp/server.js",
     "blueprint-codex-hook": "./dist/mcp/codex-activity-hook.js"
@@ -27,7 +28,6 @@
     "lint": "oxlint --ignore-pattern 'tests/data/lint-fixtures/**' .",
     "lint:fix": "oxlint --ignore-pattern 'tests/data/lint-fixtures/**' --fix .",
     "typecheck": "tsc --noEmit",
-    "test": "npm run test:unit && npm run test:guards && npm run test:integration && npm run test:e2e",
     "test:unit": "node --import tsx --import ./tests/unit/no-external-work.ts --test --test-timeout=300000 tests/unit/*.test.ts",
     "test:guards": "node --import tsx --test --test-timeout=300000 tests/guards/*.test.ts",
     "test:integration": "node --import tsx --test --test-timeout=300000 tests/integration/*.test.ts",
@@ -37,12 +37,12 @@
     "scan:scope": "node --import tsx src/scripts/scope-scan.ts",
     "extract:artifacts": "node --import tsx src/scripts/create-extraction-artifacts.ts",
     "smoke": "node --import tsx tests/e2e/smoke.ts",
-    "smoke:browser": "npm run smoke",
     "skills:install": "node --import tsx src/scripts/install-skills.ts",
     "build:site": "vite build",
     "build:mcp": "vite build --config vite.mcp.config.ts && chmod +x dist/mcp/server.js dist/mcp/codex-activity-hook.js",
     "build": "npm run build:site && npm run build:mcp",
-    "qa": "npm run lint && npm run typecheck && npm run check:fixtures && npm run test:unit && npm run test:guards && npm run test:integration && npm run extract:artifacts && npm run scan:scope && npm run build && npm run test:e2e && npm run smoke:browser"
+    "verify": "TURBO_TELEMETRY_DISABLED=1 turbo run lint typecheck check:fixtures test:unit test:guards test:integration extract:artifacts scan:scope --concurrency=1 --continue",
+    "e2e": "npm run build && npm run test:e2e && npm run smoke"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.0.0",
@@ -71,6 +71,7 @@
     "oxlint": "^1.79.0",
     "playwright": "^1.49.1",
     "tsx": "^4.19.2",
+    "turbo": "2.11.11",
     "typescript": "^5.7.2",
     "vite": "^6.0.6"
   }

@@ -128,12 +128,13 @@ src/app/        browser-native canvas (no UI framework)
 src/prototype/  source compiler, sandbox host policy, review selection
 src/mcp/        MCP tool schemas, operations, capture, and stdio server
 src/hooks/      agent activity hook
-src/scripts/    fixture validation, extraction, scope scan, browser smoke, skill install
+src/scripts/    fixture validation, extraction, scope scan, skill install
 schema/         JSON Schema for sidecar files
 skills/         agent skills that skills:install links
 starter/        the sidecar that init copies
 fixtures/       sample sidecars and a failure catalog
 tests/          node:test suites
+tests/e2e/      browser tests and the browser smoke
 ```
 
 ### Scripts
@@ -143,13 +144,13 @@ tests/          node:test suites
 | `npm run dev` | Vite dev server for the canvas |
 | `npm run lint` | oxlint |
 | `npm run typecheck` | `tsc --noEmit` |
-| `npm test` | Unit and browser tests |
 | `npm run check:fixtures` | Validates every fixture |
 | `npm run extract:artifacts` | Writes sample packets under `.blueprint-artifacts/` |
 | `npm run scan:scope` | Keeps runtime code free of framework dependencies and app-specific terms |
 | `npm run build` | Static canvas and MCP server into `dist/` |
-| `npm run smoke:browser` | End-to-end canvas smoke test |
-| `npm run qa` | All of the above |
+| `npm run smoke` | End-to-end canvas smoke test |
+| `npm run verify` | Lint, types, fixtures, extraction, scope scan, and the unit, guard, and integration tests, cached by Turborepo |
+| `npm run e2e` | Build, browser tests, and smoke, with no cache |
 
 Generated evidence goes to the ignored `.blueprint-artifacts/` directory. Set `BLUEPRINT_ARTIFACT_ROOT` to send it somewhere else.
 

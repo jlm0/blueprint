@@ -261,13 +261,14 @@ describe('Blueprint high-fidelity prototype red contract', () => {
     const packageJson = JSON.parse(await readFile('package.json', 'utf8')) as {
       scripts: Record<string, string>;
     };
-    for (const script of ['typecheck', 'check:fixtures', 'test', 'extract:artifacts', 'scan:scope', 'build', 'smoke:browser', 'qa']) {
+    for (const script of ['typecheck', 'check:fixtures', 'verify', 'extract:artifacts', 'scan:scope', 'build', 'smoke', 'e2e']) {
       assert.equal(
         typeof packageJson.scripts[script],
         'string',
         `T9 harness gap: package.json must retain the required ${script} validation command`
       );
     }
+    assert.match(packageJson.scripts.e2e, /\bnpm run smoke(?![\w:])/, 'e2e does not run the browser smoke. Fix: add "npm run smoke" to the e2e script in package.json.');
   });
 });
 

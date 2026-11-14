@@ -1,0 +1,41 @@
+{
+  "$schema": "./node_modules/turbo/schema.json",
+  "noUpdateNotifier": true,
+  "ui": "stream",
+  "envMode": "loose",
+  "globalEnv": ["BLUEPRINT_*"],
+  "tasks": {
+    "lint": {
+      "inputs": ["$TURBO_DEFAULT$"],
+      "outputs": []
+    },
+    "typecheck": {
+      "inputs": ["$TURBO_DEFAULT$"],
+      "outputs": []
+    },
+    "check:fixtures": {
+      "inputs": ["$TURBO_DEFAULT$"],
+      "outputs": []
+    },
+    "test:unit": {
+      "inputs": ["$TURBO_DEFAULT$", "!tests/guards/**", "!tests/integration/**", "!tests/e2e/**"],
+      "outputs": []
+    },
+    "test:guards": {
+      "inputs": ["$TURBO_DEFAULT$", ".codex/hooks.json"],
+      "outputs": []
+    },
+    "test:integration": {
+      "inputs": ["$TURBO_DEFAULT$", "dist/site/**", "!tests/unit/**", "!tests/guards/**", "!tests/e2e/**"],
+      "outputs": []
+    },
+    "extract:artifacts": {
+      "inputs": ["$TURBO_DEFAULT$"],
+      "outputs": [".blueprint-artifacts/extraction-query/**"]
+    },
+    "scan:scope": {
+      "inputs": ["$TURBO_DEFAULT$"],
+      "outputs": []
+    }
+  }
+}
