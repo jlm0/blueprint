@@ -144,6 +144,7 @@ describe('the output of a mutate run', () => {
     assert.equal(formatFileLine(ran), 'mutate src/core/clamp.ts: 2 mutants; 1 killed, 1 survived, 0 no coverage, 0 timeout, 0 runtime error, 0 compile error, 0 ignored; 0 reused; 1.0s');
     const total = formatTotalLine([ran], [], 1, decision, 3);
     assert.deepEqual(parseMutationTotal(`noise\n${total}\nmore`), { files: 2, survivors: 1, unaccepted: 1 });
+    assert.deepEqual(parseMutationTotal(`mutate: ${total}\n`), { files: 2, survivors: 1, unaccepted: 1 }, 'Fix: read the total line after the task prefix that turbo prints.');
     assert.equal(parseMutationTotal('no total line'), undefined);
   });
 

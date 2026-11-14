@@ -255,7 +255,7 @@ export function formatTotalLine(results: readonly FileResult[], failures: readon
   return `mutate total: ${files} files; ${mutants.length} mutants; ${countsText(countStatuses(mutants))}; ${reused} reused; ${decision.survivors.length} survivors, ${decision.unaccepted.length} not accepted, ${decision.stale.length} stale entries; ${seconds.toFixed(1)}s`;
 }
 
-const TOTAL_PATTERN = /^mutate total: (\d+) files; .*; (\d+) survivors, (\d+) not accepted, \d+ stale entries; [\d.]+s\s*$/m;
+const TOTAL_PATTERN = /\bmutate total: (\d+) files; .*; (\d+) survivors, (\d+) not accepted, \d+ stale entries; [\d.]+s\s*$/m;
 
 export function parseMutationTotal(output: string): MutationTotal | undefined {
   const match = TOTAL_PATTERN.exec(output);
