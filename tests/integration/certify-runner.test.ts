@@ -1,0 +1,229 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import { GATES, type Gate } from '../../src/scripts/certify-gates';
+import { childEnv, runCertify, turboHost, type CertifyHost, type CertifyOutcome } from '../../src/scripts/certify-runner';
+import { parseTestCounts, type CertifyRecord, type TreeState } from '../../src/scripts/certify-rules';
+
+const GATE_SCRIPT = `
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+const name = process.argv[2];
+const file = name.replace(/[^a-z0-9-]/gi, '-');
+writeFileSync(\`ran-\${file}\`, 'ran');
+const mode = existsSync(\`mode-\${file}\`) ? readFileSync(\`mode-\${file}\`, 'utf8').trim() : 'pass';
+console.log(\`\${name} output\`);
+if (process.argv[3] === 'tests') {
+  console.log(['ℹ tests 2', 'ℹ pass 2', \`ℹ fail \${mode === 'fail' ? 1 : 0}\`, \`ℹ todo \${mode === 'todo' ? 1 : 0}\`].join('\\n'));
+}
+process.exitCode = mode === 'fail' ? 1 : 0;
+`;
+
+const FAKE_GATES: readonly Gate[] = [
+  { name: 'alpha', mode: 'cached', tests: false },
+  { name: 'beta:unit', mode: 'cached', tests: true },
+  { name: 'gamma', mode: 'always', tests: false }
+];
+
+let directory: string;
+let tree: TreeState;
+let minute: number;
+
+function fileOf(name: string): string {
+  return name.replace(/[^a-z0-9-]/gi, '-');
+}
+
+function setMode(name: string, mode: 'pass' | 'fail' | 'todo'): void {
+  writeFileSync(path.join(directory, `mode-${fileOf(name)}`), mode);
+}
+
+function setHash(name: string, hash: string): void {
+  writeFileSync(path.join(directory, `hash-${fileOf(name)}`), hash);
+}
+
+function setCached(name: string): void {
+  writeFileSync(path.join(directory, `cached-${fileOf(name)}`), 'yes');
+}
+
+function ran(name: string): boolean {
+  return existsSync(path.join(directory, `ran-${fileOf(name)}`));
+}
+
+const fakeHost: CertifyHost = {
+  plan(gate) {
+    const hashFile = path.join(directory, `hash-${fileOf(gate.name)}`);
+    return { hash: existsSync(hashFile) ? readFileSync(hashFile, 'utf8') : 'h1', cached: existsSync(path.join(directory, `cached-${fileOf(gate.name)}`)) };
+  },
+  command(gate) {
+    return { file: process.execPath, args: ['gate.mjs', gate.name, ...(gate.tests ? ['tests'] : [])] };
+  },
+  tree() {
+    return tree;
+  }
+};
+
+async function certify(keepGoing = false, gates: readonly Gate[] = FAKE_GATES): Promise<CertifyOutcome & { lines: string[] }> {
+  for (const gate of gates) rmSync(path.join(directory, `ran-${fileOf(gate.name)}`), { force: true });
+  const lines: string[] = [];
+  minute += 1;
+  const at = new Date(Date.UTC(2026, 0, 1, 0, minute));
+  const outcome = await runCertify({ gates, host: fakeHost, directory: path.join(directory, 'certification'), cwd: directory, keepGoing, print: line => lines.push(line), now: () => at });
+  return { ...outcome, lines };
+}
+
+function record(): CertifyRecord {
+  return JSON.parse(readFileSync(path.join(directory, 'certification', 'record.json'), 'utf8')) as CertifyRecord;
+}
+
+function statuses(outcome: CertifyOutcome): string[] {
+  return outcome.run.gates.map(gate => `${gate.name}=${gate.status}`);
+}
+
+describe('the certify runner on fake gates', () => {
+  beforeEach(() => {
+    directory = mkdtempSync(path.join(tmpdir(), 'blueprint-certify-'));
+    writeFileSync(path.join(directory, 'gate.mjs'), GATE_SCRIPT);
+    tree = { commit: 'c1', clean: true, changes: [] };
+    minute = 0;
+  });
+
+  afterEach(() => {
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  it('writes each result, the hash results, the last certified run, and a log for each gate to the record', async () => {
+    const outcome = await certify();
+    assert.equal(outcome.exitCode, 0, outcome.lines.join('\n'));
+    assert.deepEqual(statuses(outcome), ['alpha=pass', 'beta:unit=pass', 'gamma=pass']);
+    const saved = record();
+    assert.equal(saved.runs.length, 1);
+    assert.equal(saved.runs[0].state, 'certified');
+    assert.equal(saved.runs[0].tree, 'clean');
+    assert.equal(saved.runs[0].commit, 'c1');
+    assert.deepEqual(saved.runs[0].gates[1].tests, { passed: 2, failed: 0, todo: 0, todoNames: [] });
+    assert.deepEqual(saved.results.alpha.h1, { pass: 1, fail: 0, lastRunAt: saved.runs[0].startedAt });
+    assert.equal(saved.lastCertified?.startedAt, saved.runs[0].startedAt);
+    const log = saved.runs[0].gates[0].log ?? '';
+    assert.match(readFileSync(path.join(directory, log), 'utf8'), /alpha output/);
+    assert.match(outcome.lines.join('\n'), /^pass +alpha +executed/m);
+    assert.match(outcome.lines.join('\n'), /^State: certified$/m);
+    assert.match(outcome.lines.at(-1) ?? '', /^Record: certification\/record\.json$/);
+  });
+
+  it('gives flaky and a non-zero exit code to a pass on the same hash after a failure, also from the cache', async () => {
+    setMode('beta:unit', 'fail');
+    const failed = await certify();
+    assert.notEqual(failed.exitCode, 0);
+    assert.deepEqual(statuses(failed), ['alpha=pass', 'beta:unit=fail', 'gamma=not-run']);
+
+    setMode('beta:unit', 'pass');
+    const flaky = await certify();
+    assert.notEqual(flaky.exitCode, 0, flaky.lines.join('\n'));
+    assert.deepEqual(statuses(flaky), ['alpha=pass', 'beta:unit=flaky', 'gamma=not-run']);
+    assert.ok(flaky.run.reasons.some(reason => reason.includes('the gate is flaky')), flaky.run.reasons.join('\n'));
+
+    setCached('beta:unit');
+    const replayed = await certify();
+    assert.equal(replayed.run.gates[1].source, 'cached');
+    assert.equal(replayed.run.gates[1].status, 'flaky');
+    assert.notEqual(replayed.exitCode, 0);
+    assert.deepEqual(record().results['beta:unit'].h1, { pass: 2, fail: 1, lastRunAt: replayed.run.startedAt });
+  });
+
+  it('gives pass to a pass on a new hash after a failure', async () => {
+    setMode('beta:unit', 'fail');
+    await certify();
+    setMode('beta:unit', 'pass');
+    setHash('beta:unit', 'h2');
+    const outcome = await certify();
+    assert.equal(outcome.exitCode, 0, outcome.lines.join('\n'));
+    assert.equal(outcome.run.gates[1].status, 'pass');
+  });
+
+  it('stops at the first gate that does not pass by default, and does not start the later gates', async () => {
+    setMode('beta:unit', 'fail');
+    const outcome = await certify();
+    assert.deepEqual(statuses(outcome), ['alpha=pass', 'beta:unit=fail', 'gamma=not-run']);
+    assert.equal(ran('gamma'), false, 'Fix: start no gate after the first gate that does not pass, unless --keep-going is on.');
+    assert.ok(outcome.run.reasons.some(reason => reason.includes('"gamma" did not run')), outcome.run.reasons.join('\n'));
+  });
+
+  it('runs each gate with keep-going', async () => {
+    setMode('alpha', 'fail');
+    setMode('beta:unit', 'fail');
+    const outcome = await certify(true);
+    assert.deepEqual(statuses(outcome), ['alpha=fail', 'beta:unit=fail', 'gamma=pass']);
+    assert.equal(ran('gamma'), true);
+    assert.notEqual(outcome.exitCode, 0);
+  });
+
+  it('stops on a todo test and on a dirty tree', async () => {
+    setMode('beta:unit', 'todo');
+    const todo = await certify();
+    assert.equal(todo.run.state, 'stopped');
+    assert.ok(todo.run.reasons.some(reason => reason.includes('holds 1 todo tests')), todo.run.reasons.join('\n'));
+
+    setMode('beta:unit', 'pass');
+    tree = { commit: 'c1', clean: false, changes: ['notes.txt'] };
+    const dirty = await certify();
+    assert.equal(dirty.run.state, 'stopped');
+    assert.equal(dirty.run.tree, 'dirty');
+    assert.notEqual(dirty.exitCode, 0);
+  });
+
+  it('reports a spent failure budget after 3 failures in sequence', async () => {
+    setMode('alpha', 'fail');
+    for (const attempt of [1, 2]) {
+      const outcome = await certify();
+      assert.ok(!outcome.run.reasons.some(reason => reason.includes('budget')), `attempt ${attempt}: ${outcome.run.reasons.join('\n')}`);
+    }
+    const third = await certify();
+    assert.ok(third.run.reasons.some(reason => reason.includes('failed in 3 runs in sequence')), third.run.reasons.join('\n'));
+  });
+
+  it('lists a named skip and certifies', async () => {
+    const outcome = await certify(false, [...FAKE_GATES, { name: 'delta', mode: 'cached', tests: false, skip: 'no sidecar here' }]);
+    assert.equal(outcome.exitCode, 0, outcome.lines.join('\n'));
+    assert.deepEqual(outcome.run.gates.at(-1), { name: 'delta', hash: null, status: 'skipped', source: null, durationMs: 0, skipReason: 'no sidecar here' });
+  });
+
+  it('removes the logs of runs that leave the record', async () => {
+    for (let index = 0; index < 52; index += 1) await certify(false, [FAKE_GATES[0]]);
+    const saved = record();
+    assert.equal(saved.runs.length, 50);
+    const logs = path.join(directory, 'certification', 'logs');
+    assert.equal(readdirSync(logs).length, 50);
+  });
+});
+
+describe('the parser of certify on live node:test output', () => {
+  it('reads the counts and names of a real todo fixture', () => {
+    const env = { ...process.env };
+    delete env.NODE_TEST_CONTEXT;
+    const result = spawnSync(process.execPath, ['--import', 'tsx', '--test', 'tests/data/certify/todo.fixture.ts'], { encoding: 'utf8', env });
+    assert.equal(result.status, 0, `${result.stdout}${result.stderr}Fix: a todo test must not fail its suite.`);
+    assert.deepEqual(parseTestCounts(`${result.stdout}${result.stderr}`), { passed: 1, failed: 0, todo: 2, todoNames: ['waits for the record parser', 'fails and stays a todo'] });
+  });
+});
+
+describe('the turbo host of certify', () => {
+  it('gives each gate a hash, also a gate with no cache', () => {
+    const host = turboHost(process.cwd());
+    for (const gate of GATES) {
+      const plan = host.plan(gate);
+      assert.match(plan.hash, /^[0-9a-f]{16}$/, `Fix: declare "${gate.name}" as a task in turbo.json.`);
+      if (gate.mode === 'always') assert.equal(plan.cached, false, `Fix: execute "${gate.name}" in each certify run.`);
+    }
+  });
+
+  it('runs turbo with telemetry off, and forces each gate that always executes', () => {
+    assert.equal(childEnv().TURBO_TELEMETRY_DISABLED, '1');
+    assert.equal(childEnv().NODE_TEST_CONTEXT, undefined);
+    const host = turboHost(process.cwd());
+    for (const gate of GATES) {
+      assert.equal(host.command(gate).args.includes('--force'), gate.mode === 'always', `Fix: pass --force only to the gates that always execute.`);
+    }
+  });
+});

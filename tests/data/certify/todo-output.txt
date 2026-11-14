@@ -1,0 +1,36 @@
+▶ a suite with todo tests
+  ✔ passes (0.254417ms)
+  ✔ waits for the record parser (0.044709ms) # TODO
+  ⚠ fails and stays a todo (0.68075ms) # the rule is not written
+✔ a suite with todo tests (1.428ms)
+ℹ tests 3
+ℹ suites 1
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 2
+ℹ duration_ms 95.82325
+
+✖ failing tests:
+
+test at tests/data/certify/todo.fixture.ts:1:226
+⚠ fails and stays a todo (0.68075ms) # the rule is not written
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  2 !== 3
+  
+      at TestContext.<anonymous> (<repo>/tests/data/certify/todo.fixture.ts:14:12)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Suite.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 2,
+    expected: 3,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

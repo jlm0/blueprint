@@ -1,0 +1,211 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { describe, it } from 'node:test';
+import type { Gate } from '../../src/scripts/certify-gates';
+import {
+  earlierResult,
+  emptyRecord,
+  exitCodeOf,
+  failureStreak,
+  formatGateLine,
+  gateListProblems,
+  parseTestCounts,
+  recordRun,
+  runReasons,
+  shouldStop,
+  stateOf,
+  statusAfterRun,
+  type CertifyRecord,
+  type CertifyRun,
+  type GateResult,
+  type GateStatus,
+  type ReasonInput,
+  type TreeState
+} from '../../src/scripts/certify-rules';
+
+const REAL_OUTPUT = readFileSync('tests/data/certify/todo-output.txt', 'utf8');
+const CLEAN: TreeState = { commit: 'abc', clean: true, changes: [] };
+const FIX_SENTENCE = /Fix: [^\n]+\.$/;
+
+function gate(name: string, status: GateStatus, hash: string | null = `${name}-hash`): GateResult {
+  return { name, hash, status, source: 'executed', durationMs: 10 };
+}
+
+function run(startedAt: string, gates: GateResult[], state: CertifyRun['state'] = 'stopped'): CertifyRun {
+  return { startedAt, commit: 'abc', tree: 'clean', changes: [], state, reasons: [], gates };
+}
+
+function reasonsFor(overrides: Partial<ReasonInput>): string[] {
+  return runReasons({ gates: [gate('lint', 'pass')], testGates: new Set(), tree: CLEAN, earlierRuns: [], ...overrides });
+}
+
+function statusAfter(record: CertifyRecord, name: string, hash: string, passed: boolean): GateStatus {
+  return statusAfterRun(passed, earlierResult(record, name, hash));
+}
+
+describe('the flake rule of certify', () => {
+  it('gives flaky to a pass on a hash after a failure on the same hash', () => {
+    const record = recordRun(emptyRecord(), run('2026-01-01T00:00:00.000Z', [gate('test:unit', 'fail', 'A')]));
+    assert.equal(statusAfter(record, 'test:unit', 'A', true), 'flaky', 'Fix: return flaky from statusAfterRun when the record holds a failure on the hash.');
+  });
+
+  it('keeps flaky on a later pass from the cache on the same hash', () => {
+    let record = recordRun(emptyRecord(), run('2026-01-01T00:00:00.000Z', [gate('test:unit', 'fail', 'A')]));
+    record = recordRun(record, run('2026-01-01T00:01:00.000Z', [gate('test:unit', 'flaky', 'A')]));
+    assert.equal(statusAfter(record, 'test:unit', 'A', true), 'flaky', 'Fix: keep the failure count of a hash in recordRun after a flaky run.');
+  });
+
+  it('gives pass to a pass on hash B after a failure on hash A', () => {
+    const record = recordRun(emptyRecord(), run('2026-01-01T00:00:00.000Z', [gate('test:unit', 'fail', 'A')]));
+    assert.equal(statusAfter(record, 'test:unit', 'B', true), 'pass', 'Fix: read the earlier results of the same hash only.');
+  });
+
+  it('gives pass to a first pass, and fail to a failure', () => {
+    assert.equal(statusAfterRun(true, undefined), 'pass');
+    assert.equal(statusAfterRun(false, { pass: 3, fail: 0, lastRunAt: 'x' }), 'fail');
+  });
+
+  it('does not let a flaky gate pass', () => {
+    const reasons = reasonsFor({ gates: [gate('test:unit', 'flaky', 'A')] });
+    assert.equal(stateOf(reasons), 'stopped');
+    assert.ok(reasons.some(reason => reason.includes('the gate is flaky')), reasons.join('\n'));
+    assert.equal(shouldStop('flaky', false), true, 'Fix: stop at a flaky gate in shouldStop.');
+  });
+});
+
+describe('the failure budget of certify', () => {
+  const failingRuns = (count: number): CertifyRun[] => Array.from({ length: count }, (_, index) => run(`2026-01-0${index + 1}T00:00:00.000Z`, [gate('test:unit', 'fail')]));
+
+  it('spends the budget at 3 failures in sequence', () => {
+    const reasons = reasonsFor({ gates: [gate('test:unit', 'fail')], earlierRuns: failingRuns(2) });
+    assert.ok(reasons.some(reason => reason.includes('failed in 3 runs in sequence') && reason.includes('ask a person to decide')), reasons.join('\n'));
+  });
+
+  it('keeps the budget at 2 failures in sequence', () => {
+    const reasons = reasonsFor({ gates: [gate('test:unit', 'fail')], earlierRuns: failingRuns(1) });
+    assert.ok(!reasons.some(reason => reason.includes('budget')), reasons.join('\n'));
+  });
+
+  it('starts the count again after a pass', () => {
+    assert.equal(failureStreak(['fail', 'fail', 'pass', 'fail', 'fail']), 2);
+  });
+
+  it('counts a flaky run, and steps over a run where the gate did not run', () => {
+    assert.equal(failureStreak(['fail', 'not-run', undefined, 'flaky', 'fail']), 3);
+  });
+});
+
+describe('the todo rule of certify', () => {
+  it('reads the counts and the todo names from a real node:test summary', () => {
+    assert.deepEqual(parseTestCounts(REAL_OUTPUT), { passed: 1, failed: 0, todo: 2, todoNames: ['waits for the record parser', 'fails and stays a todo'] });
+  });
+
+  it('reads the same summary through the turbo line prefix', () => {
+    const prefixed = REAL_OUTPUT.split('\n').map(line => `test:unit: ${line}`).join('\n');
+    assert.deepEqual(parseTestCounts(prefixed), { passed: 1, failed: 0, todo: 2, todoNames: ['waits for the record parser', 'fails and stays a todo'] });
+  });
+
+  it('gives no counts for output with no summary', () => {
+    assert.equal(parseTestCounts('lint: Found 0 warnings and 0 errors.'), undefined);
+  });
+
+  it('blocks certified while one todo test stays', () => {
+    const counted = { ...gate('test:unit', 'pass'), tests: { passed: 5, failed: 0, todo: 1, todoNames: ['waits for the parser'] } };
+    const reasons = reasonsFor({ gates: [counted], testGates: new Set(['test:unit']) });
+    assert.equal(stateOf(reasons), 'stopped');
+    assert.ok(reasons.some(reason => reason.includes('holds 1 todo tests: "waits for the parser"')), reasons.join('\n'));
+  });
+
+  it('blocks certified when a passing test gate prints no summary', () => {
+    const reasons = reasonsFor({ gates: [gate('test:unit', 'pass')], testGates: new Set(['test:unit']) });
+    assert.ok(reasons.some(reason => reason.includes('printed no node:test summary')), reasons.join('\n'));
+  });
+
+  it('certifies a test gate with counts and no todo test', () => {
+    const counted = { ...gate('test:unit', 'pass'), tests: { passed: 5, failed: 0, todo: 0, todoNames: [] } };
+    assert.deepEqual(reasonsFor({ gates: [counted], testGates: new Set(['test:unit']) }), []);
+  });
+});
+
+describe('the state of a certify run', () => {
+  it('certifies a clean tree where each gate passes', () => {
+    const reasons = reasonsFor({ gates: [gate('lint', 'pass'), gate('build', 'pass')] });
+    assert.equal(stateOf(reasons), 'certified');
+    assert.equal(exitCodeOf('certified'), 0);
+  });
+
+  it('stops on a dirty tree, and names each change', () => {
+    const reasons = reasonsFor({ tree: { commit: 'abc', clean: false, changes: ['notes.txt'] } });
+    assert.equal(stateOf(reasons), 'stopped');
+    assert.ok(reasons.some(reason => reason.startsWith('The git tree is not clean (notes.txt)')), reasons.join('\n'));
+    assert.equal(exitCodeOf('stopped'), 1);
+  });
+
+  it('certifies with a named skip, and lists the skip', () => {
+    const skipped: GateResult = { name: 'sidecars', hash: null, status: 'skipped', source: null, durationMs: 0, skipReason: 'no sidecar on this machine' };
+    assert.deepEqual(reasonsFor({ gates: [gate('lint', 'pass'), skipped] }), []);
+    assert.match(formatGateLine(skipped), /skipped: no sidecar on this machine/);
+  });
+
+  it('stops on a skip with no reason', () => {
+    const skipped: GateResult = { name: 'sidecars', hash: null, status: 'skipped', source: null, durationMs: 0, skipReason: ' ' };
+    assert.equal(stateOf(reasonsFor({ gates: [skipped] })), 'stopped');
+    const gates: Gate[] = [{ name: 'sidecars', mode: 'cached', tests: false, skip: '' }];
+    assert.ok(gateListProblems(gates).some(problem => problem.includes('is skipped with no reason')));
+  });
+
+  it('stops on a failed gate and on each gate that did not run', () => {
+    const reasons = reasonsFor({ gates: [gate('lint', 'fail'), gate('build', 'not-run')] });
+    assert.ok(reasons.some(reason => reason.startsWith('The gate "lint" failed')), reasons.join('\n'));
+    assert.ok(reasons.some(reason => reason.includes('"build" did not run')), reasons.join('\n'));
+  });
+
+  it('stops at the first gate that does not pass, unless keep-going is on', () => {
+    for (const status of ['fail', 'flaky'] as const) {
+      assert.equal(shouldStop(status, false), true);
+      assert.equal(shouldStop(status, true), false);
+    }
+    assert.equal(shouldStop('pass', false), false);
+    assert.equal(shouldStop('skipped', false), false);
+  });
+
+  it('ends each reason with a Fix: sentence', () => {
+    const counted = { ...gate('test:unit', 'flaky'), tests: { passed: 5, failed: 0, todo: 1, todoNames: ['x'] } };
+    const reasons = [
+      ...reasonsFor({
+        gates: [gate('lint', 'fail'), counted, gate('test:guards', 'pass'), gate('build', 'not-run'), { name: 'z', hash: null, status: 'skipped', source: null, durationMs: 0 }],
+        testGates: new Set(['test:unit', 'test:guards']),
+        tree: { commit: 'abc', clean: false, changes: ['a'] },
+        earlierRuns: [run('2026-01-01T00:00:00.000Z', [gate('lint', 'fail')]), run('2026-01-02T00:00:00.000Z', [gate('lint', 'fail')])]
+      }),
+      ...gateListProblems([{ name: '', mode: 'cached', tests: false }, { name: 'a', mode: 'cached', tests: false }, { name: 'a', mode: 'cached', tests: false, skip: '' }])
+    ];
+    assert.ok(reasons.length >= 10, reasons.join('\n'));
+    for (const reason of reasons) assert.match(reason, FIX_SENTENCE);
+  });
+});
+
+describe('the certify record', () => {
+  it('keeps the last 50 runs and the results of their hashes only', () => {
+    let record = emptyRecord();
+    for (let index = 0; index < 55; index += 1) {
+      record = recordRun(record, run(new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString(), [gate('lint', 'pass', `hash-${index}`)]));
+    }
+    assert.equal(record.runs.length, 50);
+    assert.equal(record.runs[0].gates[0].hash, 'hash-5');
+    assert.deepEqual(Object.keys(record.results.lint).length, 50);
+    assert.equal(record.results.lint['hash-4'], undefined);
+  });
+
+  it('keeps the last certified run after later stopped runs', () => {
+    const certified = run('2026-01-01T00:00:00.000Z', [gate('lint', 'pass')], 'certified');
+    let record = recordRun(emptyRecord(), certified);
+    record = recordRun(record, run('2026-01-02T00:00:00.000Z', [gate('lint', 'fail')]));
+    assert.equal(record.lastCertified?.startedAt, certified.startedAt);
+  });
+
+  it('counts no result for a gate that did not run or that has no hash', () => {
+    const record = recordRun(emptyRecord(), run('2026-01-01T00:00:00.000Z', [gate('lint', 'not-run'), gate('build', 'fail', null)]));
+    assert.deepEqual(record.results, {});
+  });
+});
