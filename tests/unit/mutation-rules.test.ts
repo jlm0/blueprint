@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { formatGateLine } from '../../src/scripts/certify-rules';
 import {
   ACCEPTED_LIST_FILE,
   countStatuses,
@@ -144,6 +145,11 @@ describe('the output of a mutate run', () => {
     const total = formatTotalLine([ran], [], 1, decision, 3);
     assert.deepEqual(parseMutationTotal(`noise\n${total}\nmore`), { files: 2, survivors: 1, unaccepted: 1 });
     assert.equal(parseMutationTotal('no total line'), undefined);
+  });
+
+  it('shows the counts on the gate line of certify', () => {
+    const line = formatGateLine({ name: 'mutate', hash: 'abc', status: 'fail', source: 'executed', durationMs: 1000, mutation: { files: 3, survivors: 7, unaccepted: 7 } });
+    assert.match(line, /mutation: 3 files, 7 survivors, 7 not accepted$/);
   });
 
   it('reads the count of reused results from the Stryker log', () => {

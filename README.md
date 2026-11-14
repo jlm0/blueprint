@@ -154,7 +154,8 @@ tests/e2e/      browser tests and the browser smoke
 | `npm run verify` | Lint, types, fixtures, extraction, scope scan, and the unit, guard, and integration tests, cached by Turborepo |
 | `npm run e2e` | Build, browser tests, and smoke, with no cache |
 | `npm run check:sidecars` | Dry-run migrate on frozen copies of local sidecars, and fail on a new error. Only certify runs it |
-| `npm run certify` | Each gate of verify and e2e, and the sidecar check, cheapest first, with a local record of each run |
+| `npm run certify` | Each gate of verify and e2e, the sidecar check, and mutate, cheapest first, with a local record of each run |
+| `npm run mutate` | StrykerJS mutation tests on changed files under `src/core`, and fail on a survivor that the accepted list does not name |
 
 List the sidecars to check in the ignored `certify.local.json`, in the shape of `certify.local.example.json`.
 

@@ -22,7 +22,7 @@ const MUST_FAIL: ReadonlyArray<{ name: string; mutate: (setup: TestingDocSetup) 
   {
     name: 'a certify flag that the code does not read',
     mutate: setup => ({ ...setup, doc: `${setup.doc}\nAdd \`-- --skip-e2e\` to skip the browser tests.\n` }),
-    reports: `${TESTING_DOC} names the flag "--skip-e2e", and certify and check:sidecars do not read it.`
+    reports: `${TESTING_DOC} names the flag "--skip-e2e", and certify, check:sidecars, and mutate do not read it.`
   },
   {
     name: 'a test folder that does not exist',
@@ -53,7 +53,7 @@ describe(`the ${TESTING_DOC} guard`, () => {
 
   it('reads the flags and the environment variables that the code reads', () => {
     const setup = readTestingDocSetup();
-    assert.deepEqual([...setup.certifyFlags].sort(), ['--accept-sidecars', '--keep-going']);
+    assert.deepEqual([...setup.certifyFlags].sort(), ['--accept-sidecars', '--accepted', '--all', '--concurrency', '--keep-going', '--since']);
     assert.ok(setup.envReads.includes('BLUEPRINT_PROPERTY_SEED'), 'Fix: make envVariableReads find the read of BLUEPRINT_PROPERTY_SEED in tests/support/property.ts.');
     assert.deepEqual(quotedFlags(`const A = '--keep-going'; const B = "--force";`), ['--keep-going', '--force']);
     assert.deepEqual(envVariableReads(`process.env.BLUEPRINT_A; env['BLUEPRINT_B']; read(env, 'BLUEPRINT_C'); const BLUEPRINT_D = 1;`), ['BLUEPRINT_A', 'BLUEPRINT_B', 'BLUEPRINT_C']);

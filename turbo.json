@@ -57,6 +57,10 @@
     "smoke": {
       "cache": false,
       "inputs": ["$TURBO_DEFAULT$", "!tests/unit/**", "!tests/property/**", "!tests/guards/**", "!tests/integration/**"]
+    },
+    "mutate": {
+      "cache": false,
+      "inputs": ["$TURBO_DEFAULT$"]
     }
   }
 }

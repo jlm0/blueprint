@@ -76,6 +76,12 @@ describe('the gates of certify', () => {
     assert.ok(!collectCertifyGateFailures(setup).some(failure => failure.includes('"check:sidecars"')), 'Fix: accept a certifyOnly gate with no cache that neither verify nor e2e runs.');
   });
 
+  it('runs mutate as the last gate, only in certify, with no cache', () => {
+    const last = setup.gates.at(-1);
+    assert.deepEqual(last, { name: 'mutate', mode: 'always', tests: false, kind: 'mutation', certifyOnly: true }, 'Fix: put the gate mutate last in GATES, with mode "always", kind "mutation", and "certifyOnly: true".');
+    assert.equal(setup.tasks.mutate?.cache, false, 'Fix: set "cache": false on the task "mutate" in turbo.json.');
+  });
+
   for (const { name, mutate, reports } of MUST_FAIL) {
     it(`reports ${name}`, () => {
       const failures = collectCertifyGateFailures(mutate(setup));

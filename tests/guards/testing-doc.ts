@@ -2,8 +2,8 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
 export const TESTING_DOC = 'TESTING.md';
-export const ROOT_COMMANDS: readonly string[] = ['verify', 'e2e', 'certify'];
-export const FLAG_SOURCES: readonly string[] = ['src/scripts/certify.ts', 'src/scripts/check-sidecars.ts', 'src/scripts/sidecar-rules.ts'];
+export const ROOT_COMMANDS: readonly string[] = ['verify', 'e2e', 'certify', 'mutate'];
+export const FLAG_SOURCES: readonly string[] = ['src/scripts/certify.ts', 'src/scripts/check-sidecars.ts', 'src/scripts/sidecar-rules.ts', 'src/scripts/mutation-rules.ts'];
 
 export interface TestingDocSetup {
   doc: string;
@@ -46,7 +46,7 @@ export function collectTestingDocFailures({ doc, scripts, certifyFlags, folders,
       `${TESTING_DOC} does not name the root command "npm run ${name}". Fix: add "npm run ${name}" and what it runs to the "Commands" section of ${TESTING_DOC}.`
     )),
     ...namedFlags.filter(flag => !flags.has(flag)).map(flag => (
-      `${TESTING_DOC} names the flag "${flag}", and certify and check:sidecars do not read it. Fix: remove "${flag}" from ${TESTING_DOC}, or write a flag that ${FLAG_SOURCES.join(', ')} reads.`
+      `${TESTING_DOC} names the flag "${flag}", and certify, check:sidecars, and mutate do not read it. Fix: remove "${flag}" from ${TESTING_DOC}, or write a flag that ${FLAG_SOURCES.join(', ')} reads.`
     )),
     ...namedFolders.filter(folder => !existing.has(folder)).map(folder => (
       `${TESTING_DOC} names the folder "tests/${folder}", which does not exist. Fix: remove "tests/${folder}" from ${TESTING_DOC}, or write a folder that exists under tests/.`

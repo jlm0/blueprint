@@ -1,4 +1,5 @@
 import type { Gate } from './certify-gates';
+import type { MutationTotal } from './mutation-rules';
 import type { SidecarSummary } from './sidecar-rules';
 
 export const RUN_HISTORY_LIMIT = 50;
@@ -28,6 +29,7 @@ export interface GateResult {
   skipReason?: string;
   error?: string;
   sidecars?: SidecarSummary[];
+  mutation?: MutationTotal;
 }
 
 export interface TreeState {
@@ -357,6 +359,7 @@ export function formatGateLine(gate: GateResult): string {
   const parts = [gate.status.padEnd(7), gate.name.padEnd(18), (gate.source ?? '-').padEnd(8), seconds.padStart(7)];
   if (gate.tests !== undefined) parts.push(`  tests: ${gate.tests.passed} passed, ${gate.tests.failed} failed, ${gate.tests.todo} todo`);
   if (gate.sidecars !== undefined) parts.push(`  sidecars: ${gate.sidecars.length} checked, ${gate.sidecars.reduce((sum, sidecar) => sum + sidecar.newErrors, 0)} new errors`);
+  if (gate.mutation !== undefined) parts.push(`  mutation: ${gate.mutation.files} files, ${gate.mutation.survivors} survivors, ${gate.mutation.unaccepted} not accepted`);
   if (gate.skipReason !== undefined) parts.push(`  skipped: ${gate.skipReason}`);
   return parts.join(' ').trimEnd();
 }

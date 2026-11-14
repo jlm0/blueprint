@@ -6,7 +6,7 @@ A command certifies a change. An agent only explores. Anything that an agent fin
 
 | The change touches | It needs |
 | --- | --- |
-| Pure logic in `src/core`: parsers, validators, lints, migrations, naming, the compiler | A unit test. A parser, a validator, a migration step, or a naming rule also gets a property test. |
+| Pure logic in `src/core`: parsers, validators, lints, migrations, naming, the compiler | A unit test. A parser, a validator, a migration step, or a naming rule also gets a property test. `npm run mutate -- <file>` shows each mutant that the tests of the file do not kill. |
 | A contract rule or a style rule | One must-fail case and one control case in `tests/guards/rule-fixtures.test.ts`, and an error text that ends with `Fix:` and the exact change |
 | An MCP operation, the serve runtime, the validation worker, or a file watcher | An integration test |
 | The canvas, capture, or another browser surface | A browser test in `tests/e2e`, and the smoke test stays green |
@@ -40,7 +40,7 @@ Times are from one machine at a low load. The sidecar check takes about 30 s for
 
 `npm run check:sidecars` runs a dry migrate on frozen copies of local sidecars and fails on an error that the baseline does not hold. Only certify runs it as a gate. Add `-- --accept-sidecars` to take a new baseline from each live sidecar.
 
-`npm run certify` runs each gate in `src/scripts/certify-gates.ts`, cheapest first: each task of verify, the sidecar check, `build`, the browser tests, and the smoke test. A gate with a cache entry replays it. `build`, the sidecar check, the browser tests, and the smoke test always run with no cache. certify stops at the first gate that does not pass. Add `-- --keep-going` to run each gate. Add `-- --accept-sidecars` to pass that flag to the sidecar check. certify ends in one of 2 states:
+`npm run certify` runs each gate in `src/scripts/certify-gates.ts`, cheapest first: each task of verify, the sidecar check, `build`, the browser tests, the smoke test, and the mutation tests. A gate with a cache entry replays it. `build`, the sidecar check, the browser tests, the smoke test, and the mutation tests always run with no cache. certify stops at the first gate that does not pass. Add `-- --keep-going` to run each gate. Add `-- --accept-sidecars` to pass that flag to the sidecar check. certify ends in one of 2 states:
 
 - `certified`, with exit code 0.
 - `stopped`, with exit code 1, and a list of reasons. Each reason ends with `Fix:` and the next step.
@@ -54,6 +54,8 @@ An unknown argument gives exit code 2. certify stops for each of these reasons:
 - One gate fails or is flaky in 3 runs in sequence. Then a person decides the next step.
 
 After a certified run, certify takes a new baseline from each live sidecar in the list.
+
+`npm run mutate` runs mutation tests with StrykerJS on files under `src/core`. With no argument, it takes each file that changed after the last certified commit in the record, uncommitted changes included, and each file whose direct test files changed. With no certified commit, it takes each file. Add `-- --since <commit>` to compare with another commit, `-- --all` to take each file, or `-- <file>` to take one file. A direct test file is a file in `tests/unit` or `tests/property` that imports the module. Only the direct test files run against the mutants of a file. A file with mutants and no direct test file fails the run. A survivor is a mutant with the status `Survived` or `NoCoverage`. The run fails on each survivor that `tests/support/mutation-accepted.json` does not name, and on each entry of that list for a file of the run that matches no mutant. A guard checks that each entry has a reason of 3 words or more, and that its file and its line text exist. Add `-- --accepted <file>` to read another list. The run writes each survivor with its key to `.blueprint-artifacts/mutation/survivors.json`. The exit code is 0 only when each Stryker run ends with no survivor outside the list and no stale entry. A run with 0 target files passes. Stryker runs one file at a time, with half of the cores. Add `-- --concurrency <n>` to change that. Each file keeps an incremental file under `.blueprint-artifacts/mutation`, so the next run tests again only the mutants of a changed file or a changed test. certify runs `mutate` with no argument as its last gate.
 
 ## Skips and repeats
 
@@ -100,3 +102,5 @@ The loop ends in one of 2 states: certified, or stopped with a report. A finding
 - The sidecar check needs the local list `certify.local.json`, in the shape of `certify.local.example.json`. With no list, the gate is skipped, and the record holds the reason. The gate compares frozen copies, so an edit in a live sidecar does not fail it.
 - A certify run that a hard kill ends leaves its lock file `.blueprint-artifacts/certification/certify.lock`. The next run refuses to start and names the file to remove.
 - The record is local. Git does not track it.
+- `npm run mutate` runs only the direct test files of a file. A mutant that only another test file kills counts as a survivor.
+- The first mutation run of a file is slow. At concurrency 7, `src/core/markup.ts` with 889 mutants took about 130 s, and a second run with no change took about 3 s.

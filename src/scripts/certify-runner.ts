@@ -34,6 +34,7 @@ import {
   type LockHolder,
   type TreeState
 } from './certify-rules';
+import { parseMutationTotal } from './mutation-rules';
 import { ACCEPT_SIDECARS, joinHashes, parseSidecarLines } from './sidecar-rules';
 import { sidecarPlanInputs, sidecarStore } from './sidecar-store';
 
@@ -249,6 +250,7 @@ async function runGate(gate: Gate, options: CertifyOptions, record: CertifyRecor
   writeFileSync(logPath, output);
   const tests = gate.tests ? parseTestCounts(output) : undefined;
   const sidecars = gate.kind === 'sidecars' ? parseSidecarLines(output) : undefined;
+  const mutation = gate.kind === 'mutation' ? parseMutationTotal(output) : undefined;
   return {
     name: gate.name,
     hash: plan.hash,
@@ -257,6 +259,7 @@ async function runGate(gate: Gate, options: CertifyOptions, record: CertifyRecor
     durationMs: Date.now() - started,
     ...(tests === undefined ? {} : { tests }),
     ...(sidecars === undefined ? {} : { sidecars }),
+    ...(mutation === undefined ? {} : { mutation }),
     log: path.relative(options.cwd, logPath)
   };
 }
