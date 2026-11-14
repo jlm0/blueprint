@@ -39,6 +39,21 @@ const MUST_FAIL: ReadonlyArray<{ name: string; mutate: (setup: TurboSetup) => Tu
     name: 'a task that lists inputs without $TURBO_DEFAULT$',
     mutate: ({ scripts, tasks }) => ({ scripts, tasks: { ...tasks, 'test:unit': { inputs: ['src/**', 'tests/unit/**'] } } }),
     reports: 'The turbo task "test:unit" lists inputs without $TURBO_DEFAULT$'
+  },
+  {
+    name: 'a build task with no dist output',
+    mutate: ({ scripts, tasks }) => ({ scripts, tasks: { ...tasks, build: { ...tasks.build, outputs: [] } } }),
+    reports: 'The turbo task "build" does not list "dist/**" in its outputs'
+  },
+  {
+    name: 'no build task',
+    mutate: ({ scripts, tasks }) => ({ scripts, tasks: Object.fromEntries(Object.entries(tasks).filter(([name]) => name !== 'build')) }),
+    reports: 'The turbo task "build" does not list "dist/**" in its outputs'
+  },
+  {
+    name: 'an integration task that does not depend on the build',
+    mutate: ({ scripts, tasks }) => ({ scripts, tasks: { ...tasks, 'test:integration': { ...tasks['test:integration'], dependsOn: [] } } }),
+    reports: 'The turbo task "test:integration" reads dist/ and does not depend on "build"'
   }
 ];
 

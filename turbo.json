@@ -26,7 +26,8 @@
       "outputs": []
     },
     "test:integration": {
-      "inputs": ["$TURBO_DEFAULT$", "dist/site/**", "!tests/unit/**", "!tests/guards/**", "!tests/e2e/**"],
+      "dependsOn": ["build"],
+      "inputs": ["$TURBO_DEFAULT$", "!tests/unit/**", "!tests/guards/**", "!tests/e2e/**"],
       "outputs": []
     },
     "extract:artifacts": {
@@ -36,6 +37,10 @@
     "scan:scope": {
       "inputs": ["$TURBO_DEFAULT$"],
       "outputs": []
+    },
+    "build": {
+      "inputs": ["$TURBO_DEFAULT$", "!tests/**"],
+      "outputs": ["dist/**"]
     }
   }
 }

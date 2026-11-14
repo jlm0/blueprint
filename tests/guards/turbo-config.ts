@@ -1,5 +1,8 @@
 export interface TurboTask {
   inputs?: readonly string[];
+  outputs?: readonly string[];
+  dependsOn?: readonly string[];
+  cache?: boolean;
 }
 
 export interface TurboSetup {
@@ -9,6 +12,8 @@ export interface TurboSetup {
 
 const TELEMETRY_OFF = /(^|\s)TURBO_TELEMETRY_DISABLED=1\s/;
 const CALLS_TURBO = /(^|[\s;&|])turbo\s/;
+const BUILD_OUTPUT = 'dist/**';
+const BUILD_READERS: readonly string[] = ['test:integration'];
 
 export function turboRunTasks(command: string): string[] {
   const words = command.split(/\s+/);
@@ -33,6 +38,12 @@ export function collectTurboConfigFailures({ scripts, tasks }: TurboSetup): stri
     )),
     ...Object.entries(tasks).filter(([, task]) => task.inputs !== undefined && !task.inputs.includes('$TURBO_DEFAULT$')).map(([name]) => (
       `The turbo task "${name}" lists inputs without $TURBO_DEFAULT$, so a change to a file that the list does not name replays a stale result. Fix: add "$TURBO_DEFAULT$" as the first input of "${name}" in turbo.json.`
+    )),
+    ...(tasks.build?.outputs?.includes(BUILD_OUTPUT) ? [] : [
+      `The turbo task "build" does not list "${BUILD_OUTPUT}" in its outputs, so a replay does not restore the build. Fix: declare the task "build" in turbo.json with "outputs": ["${BUILD_OUTPUT}"].`
+    ]),
+    ...BUILD_READERS.filter(name => !(tasks[name]?.dependsOn ?? []).includes('build')).map(name => (
+      `The turbo task "${name}" reads dist/ and does not depend on "build", so verify fails on a clone with no build. Fix: add "dependsOn": ["build"] to "${name}" in turbo.json.`
     ))
   ];
 }
