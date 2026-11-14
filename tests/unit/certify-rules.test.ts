@@ -8,13 +8,18 @@ import {
   exitCodeOf,
   failureStreak,
   formatGateLine,
+  formatLock,
   gateListProblems,
+  lockContention,
+  lockRefusal,
   mergeTrees,
+  parseLock,
   parseTestCounts,
   recordProblem,
   recordRun,
   runReasons,
   shouldStop,
+  staleLockNotice,
   stateOf,
   statusAfterRun,
   unreadableRecord,
@@ -278,5 +283,29 @@ describe('the certify record', () => {
     const message = unreadableRecord('certification/record.json', 'it has the version 2');
     assert.ok(message.includes('certification/record.json'), message);
     assert.match(message, /Fix: move certification\/record\.json to another path, such as certification\/record\.json\.old, and run npm run certify again\.$/);
+  });
+});
+
+describe('the lock of certify', () => {
+  it('writes and reads the process id and the start time', () => {
+    const holder = { pid: 4321, startedAt: '2026-01-01T00:00:00.000Z' };
+    assert.deepEqual(parseLock(formatLock(holder)), holder);
+  });
+
+  it('reads no holder from a lock with no valid process id', () => {
+    for (const text of ['', '{', '{"pid":0,"startedAt":"x"}', '{"pid":-1,"startedAt":"x"}', '{"pid":"12","startedAt":"x"}', '{"pid":12}']) {
+      assert.equal(parseLock(text), undefined, `Fix: read no holder from ${JSON.stringify(text)}.`);
+    }
+  });
+
+  it('names the process, the start time, and the lock file in the refusal, and ends it with a Fix: sentence', () => {
+    const refusal = lockRefusal('certification/certify.lock', { pid: 4321, startedAt: '2026-01-01T00:00:00.000Z' });
+    assert.equal(refusal, 'certify runs in the process 4321, which started at 2026-01-01T00:00:00.000Z and holds the lock certification/certify.lock. Fix: wait for the process 4321 to end, and run npm run certify again.');
+    assert.match(lockContention('certification/certify.lock'), FIX_SENTENCE);
+  });
+
+  it('names the stale process in the takeover notice', () => {
+    assert.match(staleLockNotice('certify.lock', { pid: 4321, startedAt: 'x' }), /stale lock certify\.lock of the process 4321/);
+    assert.match(staleLockNotice('certify.lock', undefined), /held no process id/);
   });
 });

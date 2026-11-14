@@ -1,5 +1,7 @@
-import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { existsSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { constants } from 'node:os';
 import path from 'node:path';
 import type { Gate } from './certify-gates';
 import {
@@ -7,15 +9,20 @@ import {
   emptyRecord,
   exitCodeOf,
   formatGateLine,
+  formatLock,
   formatRunEnd,
   gateListProblems,
+  lockContention,
+  lockRefusal,
   mergeTrees,
+  parseLock,
   parseTestCounts,
   recordProblem,
   recordRun,
   runId,
   runReasons,
   shouldStop,
+  staleLockNotice,
   stateOf,
   statusAfterRun,
   unreadableRecord,
@@ -23,6 +30,7 @@ import {
   type CertifyRecord,
   type CertifyRun,
   type GateResult,
+  type LockHolder,
   type TreeState
 } from './certify-rules';
 
@@ -95,16 +103,92 @@ export function turboHost(cwd: string): CertifyHost {
   };
 }
 
-function runCommand(command: GateCommand, cwd: string): Promise<{ code: number; output: string }> {
+const LOCK_ATTEMPTS = 3;
+const RELEASE_SIGNALS: readonly NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+
+function processExists(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+function errorCode(error: unknown): string | undefined {
+  return (error as NodeJS.ErrnoException).code;
+}
+
+function readIfPresent(file: string): string | undefined {
+  try {
+    return readFileSync(file, 'utf8');
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT') return undefined;
+    throw error;
+  }
+}
+
+function moveStaleLock(lockPath: string, seen: string): boolean {
+  const aside = `${lockPath}.${randomUUID()}.stale`;
+  try {
+    renameSync(lockPath, aside);
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT') return false;
+    throw error;
+  }
+  if (readFileSync(aside, 'utf8') === seen) {
+    rmSync(aside, { force: true });
+    return true;
+  }
+  try {
+    linkSync(aside, lockPath);
+  } catch (error) {
+    if (errorCode(error) !== 'EEXIST') throw error;
+  }
+  rmSync(aside, { force: true });
+  return false;
+}
+
+export function takeLock(lockPath: string, holder: LockHolder, file: string, print: (line: string) => void): () => void {
+  const content = formatLock(holder);
+  const temporary = `${lockPath}.${randomUUID()}.tmp`;
+  writeFileSync(temporary, content);
+  try {
+    for (let attempt = 0; attempt < LOCK_ATTEMPTS; attempt += 1) {
+      try {
+        linkSync(temporary, lockPath);
+        return () => {
+          if (readIfPresent(lockPath) === content) rmSync(lockPath, { force: true });
+        };
+      } catch (error) {
+        if (errorCode(error) !== 'EEXIST') throw error;
+      }
+      const seen = readIfPresent(lockPath);
+      if (seen === undefined) continue;
+      const current = parseLock(seen);
+      if (current !== undefined && processExists(current.pid)) throw new Error(lockRefusal(file, current));
+      if (moveStaleLock(lockPath, seen)) print(staleLockNotice(file, current));
+    }
+  } finally {
+    rmSync(temporary, { force: true });
+  }
+  throw new Error(lockContention(file));
+}
+
+function runCommand(command: GateCommand, cwd: string, onSpawn: (child: ChildProcess | undefined) => void): Promise<{ code: number; output: string }> {
   return new Promise(resolve => {
     const chunks: Buffer[] = [];
     const child = spawn(command.file, command.args, { cwd, env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
+    onSpawn(child);
     child.stdout.on('data', (chunk: Buffer) => chunks.push(chunk));
     child.stderr.on('data', (chunk: Buffer) => chunks.push(chunk));
     child.on('error', error => {
       chunks.push(Buffer.from(`\n${String(error)}\n`));
     });
-    child.on('close', code => resolve({ code: code ?? 1, output: Buffer.concat(chunks).toString('utf8') }));
+    child.on('close', code => {
+      onSpawn(undefined);
+      resolve({ code: code ?? 1, output: Buffer.concat(chunks).toString('utf8') });
+    });
   });
 }
 
@@ -123,7 +207,7 @@ export function readRecord(recordPath: string, cwd: string): CertifyRecord {
 }
 
 function writeRecord(recordPath: string, record: CertifyRecord): void {
-  const temporary = `${recordPath}.tmp`;
+  const temporary = `${recordPath}.${process.pid}.tmp`;
   writeFileSync(temporary, `${JSON.stringify(record, null, 2)}\n`);
   renameSync(temporary, recordPath);
 }
@@ -135,7 +219,7 @@ function pruneLogs(logRoot: string, record: CertifyRecord): void {
   }
 }
 
-async function runGate(gate: Gate, options: CertifyOptions, record: CertifyRecord, logDirectory: string): Promise<GateResult> {
+async function runGate(gate: Gate, options: CertifyOptions, record: CertifyRecord, logDirectory: string, onSpawn: (child: ChildProcess | undefined) => void): Promise<GateResult> {
   if (gate.skip !== undefined) return { name: gate.name, hash: null, status: 'skipped', source: null, durationMs: 0, skipReason: gate.skip };
   const started = Date.now();
   let plan;
@@ -144,7 +228,7 @@ async function runGate(gate: Gate, options: CertifyOptions, record: CertifyRecor
   } catch (error) {
     return { name: gate.name, hash: null, status: 'fail', source: null, durationMs: Date.now() - started, error: error instanceof Error ? error.message : String(error) };
   }
-  const { code, output } = await runCommand(options.host.command(gate), options.cwd);
+  const { code, output } = await runCommand(options.host.command(gate), options.cwd, onSpawn);
   const logPath = path.join(logDirectory, `${gate.name.replace(/[^a-z0-9-]/gi, '-')}.log`);
   writeFileSync(logPath, output);
   const tests = gate.tests ? parseTestCounts(output) : undefined;
@@ -160,10 +244,40 @@ async function runGate(gate: Gate, options: CertifyOptions, record: CertifyRecor
 }
 
 export async function runCertify(options: CertifyOptions): Promise<CertifyOutcome> {
+  const startedAt = (options.now ?? (() => new Date()))().toISOString();
+  const lockPath = path.join(options.directory, 'certify.lock');
+  mkdirSync(options.directory, { recursive: true });
+  const release = takeLock(lockPath, { pid: process.pid, startedAt }, path.relative(options.cwd, lockPath), options.print);
+  let active: ChildProcess | undefined;
+  const onSignal = (signal: NodeJS.Signals): void => {
+    active?.kill(signal);
+    release();
+    process.exit(128 + constants.signals[signal]);
+  };
+  for (const signal of RELEASE_SIGNALS) process.on(signal, onSignal);
+  try {
+    return await runLocked(options, startedAt, child => {
+      active = child;
+    });
+  } finally {
+    for (const signal of RELEASE_SIGNALS) process.off(signal, onSignal);
+    release();
+  }
+}
+
+export async function certifyCommand(options: CertifyOptions, printError: (line: string) => void): Promise<number> {
+  try {
+    return (await runCertify(options)).exitCode;
+  } catch (error) {
+    printError(error instanceof Error ? error.message : String(error));
+    return 1;
+  }
+}
+
+async function runLocked(options: CertifyOptions, startedAt: string, onSpawn: (child: ChildProcess | undefined) => void): Promise<CertifyOutcome> {
   const recordPath = path.join(options.directory, 'record.json');
   const logRoot = path.join(options.directory, 'logs');
   const record = readRecord(recordPath, options.cwd);
-  const startedAt = (options.now ?? (() => new Date()))().toISOString();
   const logDirectory = path.join(logRoot, runId(startedAt));
   mkdirSync(logDirectory, { recursive: true });
   const problems = gateListProblems(options.gates);
@@ -174,7 +288,7 @@ export async function runCertify(options: CertifyOptions): Promise<CertifyOutcom
   for (const gate of options.gates) {
     const result: GateResult = stopped
       ? { name: gate.name, hash: null, status: 'not-run', source: null, durationMs: 0 }
-      : await runGate(gate, options, record, logDirectory);
+      : await runGate(gate, options, record, logDirectory, onSpawn);
     gates.push(result);
     writeRecord(recordPath, recordRun(record, unfinishedRun(startedAt, before, gates)));
     options.print(formatGateLine(result));

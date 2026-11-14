@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { GATES, type Gate } from '../../src/scripts/certify-gates';
-import { childEnv, runCertify, turboHost, type CertifyHost, type CertifyOutcome } from '../../src/scripts/certify-runner';
+import { certifyCommand, childEnv, runCertify, turboHost, type CertifyHost, type CertifyOutcome } from '../../src/scripts/certify-runner';
 import { parseTestCounts, type CertifyRecord, type TreeState } from '../../src/scripts/certify-rules';
 
 const GATE_SCRIPT = `
@@ -19,7 +19,12 @@ console.log(\`\${name} output\`);
 if (process.argv[3] === 'tests') {
   console.log(['ℹ tests 2', 'ℹ pass 2', \`ℹ fail \${mode === 'fail' ? 1 : 0}\`, \`ℹ todo \${mode === 'todo' ? 1 : 0}\`].join('\\n'));
 }
+writeFileSync(\`pid-\${file}\`, String(process.pid));
 if (mode === 'kill-parent') process.kill(process.ppid, 'SIGKILL');
+if (mode === 'wait') {
+  const until = Date.now() + 10000;
+  while (!existsSync(\`release-\${file}\`) && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 50));
+}
 process.exitCode = mode === 'fail' ? 1 : 0;
 `;
 
@@ -52,7 +57,7 @@ function fileOf(name: string): string {
   return name.replace(/[^a-z0-9-]/gi, '-');
 }
 
-function setMode(name: string, mode: 'pass' | 'fail' | 'todo' | 'kill-parent'): void {
+function setMode(name: string, mode: 'pass' | 'fail' | 'todo' | 'kill-parent' | 'wait'): void {
   writeFileSync(path.join(directory, `mode-${fileOf(name)}`), mode);
 }
 
@@ -81,10 +86,41 @@ const fakeHost: CertifyHost = {
   }
 };
 
-function certifyInChild(gates: readonly Gate[] = FAKE_GATES): ReturnType<typeof spawnSync> {
+function driverArgs(gates: readonly Gate[]): string[] {
   writeFileSync(path.join(directory, 'driver.mjs'), DRIVER_SCRIPT);
-  return spawnSync(process.execPath, ['--import', 'tsx', path.join(directory, 'driver.mjs'), RUNNER_URL, directory, JSON.stringify(gates)], { encoding: 'utf8', env: childEnv() });
+  return ['--import', 'tsx', path.join(directory, 'driver.mjs'), RUNNER_URL, directory, JSON.stringify(gates)];
 }
+
+function certifyInChild(gates: readonly Gate[] = FAKE_GATES): ReturnType<typeof spawnSync> {
+  return spawnSync(process.execPath, driverArgs(gates), { encoding: 'utf8', env: childEnv() });
+}
+
+async function waitFor(condition: () => boolean, what: string): Promise<void> {
+  const until = Date.now() + 15000;
+  while (!condition()) {
+    if (Date.now() > until) throw new Error(`The test waited 15 s for ${what}. Fix: read the gate script and the runner, and correct the step that did not happen.`);
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+}
+
+function processExists(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function lockPath(): string {
+  return path.join(directory, 'certification', 'certify.lock');
+}
+
+function options(): Parameters<typeof runCertify>[0] {
+  return { gates: FAKE_GATES, host: fakeHost, directory: path.join(directory, 'certification'), cwd: directory, keepGoing: false, print: () => undefined, now: () => new Date(Date.UTC(2026, 1, 1)) };
+}
+
+const REFUSAL = new RegExp(`^certify runs in the process ${process.pid}, which started at [^ ]+ and holds the lock certification/certify\\.lock\\. Fix: wait for the process ${process.pid} to end, and run npm run certify again\\.$`);
 
 async function certify(keepGoing = false, gates: readonly Gate[] = FAKE_GATES, host: CertifyHost = fakeHost): Promise<CertifyOutcome & { lines: string[] }> {
   for (const gate of gates) rmSync(path.join(directory, `ran-${fileOf(gate.name)}`), { force: true });
@@ -172,6 +208,62 @@ describe('the certify runner on fake gates', () => {
     assert.equal(later.run.gates[0].status, 'flaky', later.lines.join('\n'));
     assert.notEqual(later.exitCode, 0);
     assert.equal(record().runs[1].finished, true);
+  });
+
+  it('refuses a second run while the first holds the lock, and lets the first run end and record its results', async () => {
+    setMode('alpha', 'wait');
+    const first = certify();
+    await waitFor(() => ran('alpha'), 'the first run to start the gate alpha');
+    await assert.rejects(runCertify(options()), (error: Error) => {
+      assert.match(error.message, REFUSAL);
+      return true;
+    }, 'Fix: take the lock certify.lock in runCertify before the record is read.');
+    writeFileSync(path.join(directory, 'release-alpha'), 'yes');
+    const outcome = await first;
+    assert.equal(outcome.exitCode, 0, outcome.lines.join('\n'));
+    const saved = record();
+    assert.equal(saved.runs.length, 1);
+    assert.equal(saved.runs[0].finished, true);
+    assert.equal(readdirSync(path.join(directory, 'certification', 'logs')).length, 1);
+    assert.equal(existsSync(lockPath()), false, 'Fix: release the lock at the end of the run.');
+  });
+
+  it('gives exit code 1 and the Fix: text to a run that finds a live lock, and keeps that lock', async () => {
+    mkdirSync(path.dirname(lockPath()), { recursive: true });
+    const held = `${JSON.stringify({ pid: process.pid, startedAt: '2026-01-01T00:00:00.000Z' })}\n`;
+    writeFileSync(lockPath(), held);
+    const errors: string[] = [];
+    assert.equal(await certifyCommand(options(), line => errors.push(line)), 1);
+    assert.match(errors.join('\n'), REFUSAL);
+    assert.equal(readFileSync(lockPath(), 'utf8'), held);
+    assert.equal(ran('alpha'), false);
+  });
+
+  it('takes over a lock whose process does not exist, says so, and releases it at the end', async () => {
+    mkdirSync(path.dirname(lockPath()), { recursive: true });
+    writeFileSync(lockPath(), JSON.stringify({ pid: 999999, startedAt: '2026-01-01T00:00:00.000Z' }));
+    const outcome = await certify();
+    assert.equal(outcome.exitCode, 0, outcome.lines.join('\n'));
+    assert.equal(outcome.lines[0], 'certify took over the stale lock certification/certify.lock of the process 999999, which started at 2026-01-01T00:00:00.000Z, because that process does not exist.');
+    assert.equal(existsSync(lockPath()), false);
+  });
+
+  it('releases the lock when the run throws', async () => {
+    await assert.rejects(certify(false, FAKE_GATES, { ...fakeHost, tree: () => { throw new Error('git is gone. Fix: install git.'); } }), /git is gone/);
+    assert.equal(existsSync(lockPath()), false, 'Fix: release the lock in a finally block.');
+  });
+
+  it('releases the lock and stops the gate on SIGTERM, and keeps the run as not finished', async () => {
+    setMode('alpha', 'wait');
+    const child = spawn(process.execPath, driverArgs(FAKE_GATES), { env: childEnv(), stdio: 'ignore' });
+    const exited = new Promise<number | null>(resolve => child.on('exit', code => resolve(code)));
+    await waitFor(() => existsSync(path.join(directory, 'pid-alpha')), 'the child run to start the gate alpha');
+    const gatePid = Number(readFileSync(path.join(directory, 'pid-alpha'), 'utf8'));
+    child.kill('SIGTERM');
+    assert.equal(await exited, 143, 'Fix: exit with 128 plus the signal number after the release.');
+    assert.equal(existsSync(lockPath()), false, 'Fix: release the lock on a signal.');
+    await waitFor(() => !processExists(gatePid), 'the gate process to end after the signal');
+    assert.equal(record().runs[0].finished, false);
   });
 
   it('gives pass to a pass on a new hash after a failure', async () => {

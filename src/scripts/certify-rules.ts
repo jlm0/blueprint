@@ -124,6 +124,39 @@ export function unreadableRecord(file: string, problem: string): string {
   return `certify cannot read the record ${file}, because ${problem}. Fix: move ${file} to another path, such as ${file}.old, and run ${CERTIFY_COMMAND} again.`;
 }
 
+export interface LockHolder {
+  pid: number;
+  startedAt: string;
+}
+
+export function formatLock(holder: LockHolder): string {
+  return `${JSON.stringify(holder)}\n`;
+}
+
+export function parseLock(text: string): LockHolder | undefined {
+  try {
+    const value: unknown = JSON.parse(text);
+    if (isObject(value) && Number.isInteger(value.pid) && (value.pid as number) > 0 && typeof value.startedAt === 'string') return { pid: value.pid as number, startedAt: value.startedAt };
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+export function lockRefusal(file: string, holder: LockHolder): string {
+  return `certify runs in the process ${holder.pid}, which started at ${holder.startedAt} and holds the lock ${file}. Fix: wait for the process ${holder.pid} to end, and run ${CERTIFY_COMMAND} again.`;
+}
+
+export function lockContention(file: string): string {
+  return `certify could not take the lock ${file}, because another certify run changed it at the same time. Fix: wait for the other certify run to end, and run ${CERTIFY_COMMAND} again.`;
+}
+
+export function staleLockNotice(file: string, holder: LockHolder | undefined): string {
+  return holder === undefined
+    ? `certify took over the lock ${file}, because it held no process id.`
+    : `certify took over the stale lock ${file} of the process ${holder.pid}, which started at ${holder.startedAt}, because that process does not exist.`;
+}
+
 export function gateListProblems(gates: readonly Gate[]): string[] {
   const seen = new Set<string>();
   const problems: string[] = [];

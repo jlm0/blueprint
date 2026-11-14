@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { GATES } from './certify-gates';
-import { runCertify, turboHost } from './certify-runner';
+import { certifyCommand, turboHost } from './certify-runner';
 
 const KEEP_GOING = '--keep-going';
 
@@ -13,15 +13,14 @@ async function main(): Promise<void> {
     return;
   }
   const cwd = process.cwd();
-  const outcome = await runCertify({
+  process.exitCode = await certifyCommand({
     gates: GATES,
     host: turboHost(cwd),
     directory: path.join(cwd, '.blueprint-artifacts', 'certification'),
     cwd,
     keepGoing: args.includes(KEEP_GOING),
     print: line => console.log(line)
-  });
-  process.exitCode = outcome.exitCode;
+  }, line => console.error(line));
 }
 
 main().catch(error => {
