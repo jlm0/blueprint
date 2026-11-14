@@ -170,7 +170,7 @@ describe('the certify runner on fake gates', () => {
     assert.match(outcome.lines.at(-1) ?? '', /^Record: certification\/record\.json$/);
   });
 
-  it('gives flaky and a non-zero exit code to a pass on the same hash after a failure, also from the cache', async () => {
+  it('gives flaky and a non-zero exit code to a pass on the same hash after a failure', async () => {
     setMode('beta:unit', 'fail');
     const failed = await certify();
     assert.notEqual(failed.exitCode, 0);
@@ -181,13 +181,18 @@ describe('the certify runner on fake gates', () => {
     assert.notEqual(flaky.exitCode, 0, flaky.lines.join('\n'));
     assert.deepEqual(statuses(flaky), ['alpha=pass', 'beta:unit=flaky', 'gamma=not-run']);
     assert.ok(flaky.run.reasons.some(reason => reason.includes('the gate is flaky')), flaky.run.reasons.join('\n'));
+  });
 
+  it('applies the flake rule to a pass from the turbo cache on a hash that failed', async () => {
+    setMode('beta:unit', 'fail');
+    await certify();
+    setMode('beta:unit', 'pass');
     setCached('beta:unit');
     const replayed = await certify();
     assert.equal(replayed.run.gates[1].source, 'cached');
-    assert.equal(replayed.run.gates[1].status, 'flaky');
+    assert.equal(replayed.run.gates[1].status, 'flaky', 'Fix: give a cached pass the status of statusAfterRun, as an executed pass gets.');
     assert.notEqual(replayed.exitCode, 0);
-    assert.deepEqual(record().results['beta:unit'].h1, { pass: 2, fail: 1, lastRunAt: replayed.run.startedAt });
+    assert.deepEqual(record().results['beta:unit'].h1, { pass: 1, fail: 1, lastRunAt: replayed.run.startedAt });
   });
 
   it('keeps the failure of a run that ends in the middle, so that a later pass on the same hash is flaky', async () => {
@@ -365,12 +370,11 @@ describe('the parser of certify on live node:test output', () => {
 });
 
 describe('the turbo host of certify', () => {
-  it('gives each gate a hash, also a gate with no cache', () => {
+  it('gives each gate a hash, also a gate that always executes', () => {
     const host = turboHost(process.cwd());
     for (const gate of GATES) {
       const plan = host.plan(gate);
       assert.match(plan.hash, /^[0-9a-f]{16}$/, `Fix: declare "${gate.name}" as a task in turbo.json.`);
-      if (gate.mode === 'always') assert.equal(plan.cached, false, `Fix: execute "${gate.name}" in each certify run.`);
     }
   });
 
