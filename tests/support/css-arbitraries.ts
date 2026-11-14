@@ -39,7 +39,6 @@ const { complex: complexSelector } = fc.letrec<{ complex: string; withLogic: str
 
 export { complexSelector };
 
-/** A selector with no `:is()` inside it, so that a test can wrap it in one and compare. */
 export const plainSelector: fc.Arbitrary<string> = fc.tuple(compound, fc.array(fc.tuple(COMBINATOR, compound), { maxLength: 2 }))
   .map(([first, rest]) => `${first}${rest.map(([combinator, part]) => `${combinator}${part}`).join('')}`);
 
@@ -113,7 +112,6 @@ const sheetTree = fc.letrec<{ nodes: SheetNode[]; node: SheetNode }>(tie => ({
 
 export const sheetNodes: fc.Arbitrary<SheetNode[]> = sheetTree.nodes;
 
-/** The places where white space or a comment can go in a rendered sheet. `list` and `params` are where the output items keep it (known defect). */
 export type PadSlot = 'outside' | 'list' | 'params';
 
 export function renderSheet(nodes: readonly SheetNode[], pad: (slot: PadSlot) => string): string {

@@ -27,7 +27,6 @@ export function propertySettings(defaultRuns: number, env: NodeJS.ProcessEnv = p
   };
 }
 
-/** A property that takes the implementation under test, so that one test runs it on the real code and one on a seeded defect. */
 export interface PropertyCase<Impl, Input> {
   name: string;
   arbitrary: fc.Arbitrary<Input>;

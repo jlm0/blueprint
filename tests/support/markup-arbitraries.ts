@@ -73,7 +73,6 @@ export const markupWithUses: fc.Arbitrary<string> = fc.oneof({ arbitrary: useMar
 
 const PLAIN_ELEMENT = fc.constantFrom('div', 'span', 'p', 'section', 'b', 'img', 'br', 'blueprint-use', 'svg', 'path');
 
-/** Tags and text with no raw text element, so that a comment between two pieces sits between tags. */
 export const plainPieces: fc.Arbitrary<string[]> = fc.array(fc.oneof(
   fc.tuple(PLAIN_ELEMENT, attributes).map(([name, attrs]) => `<${name}${attrs}>`),
   PLAIN_ELEMENT.map(name => `</${name}>`),

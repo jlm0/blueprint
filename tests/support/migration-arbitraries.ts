@@ -25,8 +25,7 @@ export function fixtureInput(step: string): ReadonlyMap<string, string> {
 
 type JsonObject = Record<string, unknown>;
 
-/** Lists whose items a step reads, so that an extra field there lands on a record that a step rewrites. */
-const ITEM_LISTS: Readonly<Record<string, string>> = {
+const ITEM_LISTS_READ_BY_STEPS: Readonly<Record<string, string>> = {
   'primitives.json': 'primitives',
   'components.json': 'components',
   'screens.json': 'screens',
@@ -70,7 +69,7 @@ export function withExtraFields(files: ReadonlyMap<string, string>, extras: read
     const file = jsonFiles[extra.file % jsonFiles.length];
     const record = JSON.parse(result.get(file)!) as unknown;
     if (!isObject(record)) continue;
-    const listKey = ITEM_LISTS[file];
+    const listKey = ITEM_LISTS_READ_BY_STEPS[file];
     const list = listKey === undefined ? undefined : record[listKey];
     if (extra.inItem && Array.isArray(list) && list.length > 0 && isObject(list[extra.position % list.length])) {
       const index = extra.position % list.length;
@@ -83,7 +82,6 @@ export function withExtraFields(files: ReadonlyMap<string, string>, extras: read
   return result;
 }
 
-/** Each object in a JSON file that holds an extra field, with the path to it. */
 export function objectsWithExtras(text: string): Array<{ where: string; record: JsonObject }> {
   const found: Array<{ where: string; record: JsonObject }> = [];
   const visit = (value: unknown, where: string): void => {
