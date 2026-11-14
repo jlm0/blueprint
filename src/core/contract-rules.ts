@@ -1,4 +1,4 @@
-/** Each rule that a must-fail case in tests/rule-fixtures.test.ts proves, so a rule cannot ship without a case. */
+/** Each rule that a must-fail case in tests/guards/rule-fixtures.test.ts proves, so a rule cannot ship without a case. */
 export const CONTRACT_RULES = [
   'literal-color',
   'named-color',
