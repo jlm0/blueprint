@@ -126,6 +126,16 @@ export function unreadableRecord(file: string, problem: string): string {
   return `certify cannot read the record ${file}, because ${problem}. Fix: move ${file} to another path, such as ${file}.old, and run ${CERTIFY_COMMAND} again.`;
 }
 
+export function recordReadFailure(file: string, code: string): string {
+  return `certify cannot read the record ${file}, because the read failed with the system error ${code}. Fix: make ${file} a file that your user can read and write, or move it to another path, such as ${file}.old, and run ${CERTIFY_COMMAND} again.`;
+}
+
+const RECORD_TEMP = /^record\.json\.\d+\.tmp$/;
+
+export function isRecordTemp(name: string): boolean {
+  return RECORD_TEMP.test(name);
+}
+
 export interface LockHolder {
   pid: number;
   startedAt: string;

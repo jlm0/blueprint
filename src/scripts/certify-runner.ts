@@ -1,6 +1,6 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { constants } from 'node:os';
 import path from 'node:path';
 import type { Gate } from './certify-gates';
@@ -12,12 +12,14 @@ import {
   formatLock,
   formatRunEnd,
   gateListProblems,
+  isRecordTemp,
   lockContention,
   lockRefusal,
   mergeTrees,
   parseLock,
   parseTestCounts,
   recordProblem,
+  recordReadFailure,
   recordRun,
   runId,
   runReasons,
@@ -200,11 +202,17 @@ function killGroup(child: ChildProcess, signal: NodeJS.Signals): void {
 }
 
 export function readRecord(recordPath: string, cwd: string): CertifyRecord {
-  if (!existsSync(recordPath)) return emptyRecord();
   const file = path.relative(cwd, recordPath);
+  let text: string | undefined;
+  try {
+    text = readIfPresent(recordPath);
+  } catch (error) {
+    throw new Error(recordReadFailure(file, errorCode(error) ?? 'UNKNOWN'));
+  }
+  if (text === undefined) return emptyRecord();
   let value: unknown;
   try {
-    value = JSON.parse(readFileSync(recordPath, 'utf8'));
+    value = JSON.parse(text);
   } catch (error) {
     throw new Error(unreadableRecord(file, `it is not valid JSON (${error instanceof Error ? error.message : String(error)})`));
   }
@@ -288,6 +296,7 @@ async function runLocked(options: CertifyOptions, startedAt: string, onSpawn: (c
   const recordPath = path.join(options.directory, 'record.json');
   const logRoot = path.join(options.directory, 'logs');
   const record = readRecord(recordPath, options.cwd);
+  for (const name of readdirSync(options.directory).filter(isRecordTemp)) rmSync(path.join(options.directory, name), { force: true });
   const logDirectory = path.join(logRoot, runId(startedAt));
   mkdirSync(logDirectory, { recursive: true });
   const problems = gateListProblems(options.gates);

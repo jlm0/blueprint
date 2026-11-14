@@ -10,12 +10,14 @@ import {
   formatGateLine,
   formatLock,
   gateListProblems,
+  isRecordTemp,
   lockContention,
   lockRefusal,
   mergeTrees,
   parseLock,
   parseTestCounts,
   recordProblem,
+  recordReadFailure,
   recordRun,
   runReasons,
   shouldStop,
@@ -282,6 +284,19 @@ describe('the certify record', () => {
     const message = unreadableRecord('certification/record.json', 'it has the version 2');
     assert.ok(message.includes('certification/record.json'), message);
     assert.match(message, /Fix: move certification\/record\.json to another path, such as certification\/record\.json\.old, and run npm run certify again\.$/);
+  });
+});
+
+describe('the record files of certify', () => {
+  it('names the system error code and the file in a read failure, and ends it with a Fix: sentence', () => {
+    const message = recordReadFailure('certification/record.json', 'EACCES');
+    assert.ok(message.includes('the system error EACCES'), message);
+    assert.match(message, /Fix: make certification\/record\.json a file that your user can read and write, or move it to another path, such as certification\/record\.json\.old, and run npm run certify again\.$/);
+  });
+
+  it('matches only the temp files of the record', () => {
+    for (const name of ['record.json.123.tmp', 'record.json.1.tmp']) assert.equal(isRecordTemp(name), true, `Fix: match ${name} as a temp file of the record.`);
+    for (const name of ['record.json', 'record.json.tmp', 'record.json.abc.tmp', 'certify.lock.123.tmp', 'xrecord.json.1.tmp']) assert.equal(isRecordTemp(name), false, `Fix: do not match ${name} as a temp file of the record.`);
   });
 });
 

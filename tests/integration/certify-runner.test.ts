@@ -393,6 +393,25 @@ describe('the certify runner on fake gates', () => {
     }
   });
 
+  it('gives a read error of the record its own text with the system error code, and runs no gate', async () => {
+    const recordPath = path.join(directory, 'certification', 'record.json');
+    mkdirSync(recordPath, { recursive: true });
+    await assert.rejects(certify(), (error: Error) => {
+      assert.equal(error.message, 'certify cannot read the record certification/record.json, because the read failed with the system error EISDIR. Fix: make certification/record.json a file that your user can read and write, or move it to another path, such as certification/record.json.old, and run npm run certify again.');
+      return true;
+    });
+    assert.equal(ran('alpha'), false, 'Fix: check the record before the first gate runs.');
+  });
+
+  it('removes the temp files of the record that an earlier run left, and keeps other files', async () => {
+    const certification = path.join(directory, 'certification');
+    mkdirSync(certification, { recursive: true });
+    for (const name of ['record.json.99999.tmp', 'record.json.1.tmp', 'notes.tmp']) writeFileSync(path.join(certification, name), '{');
+    const outcome = await certify();
+    assert.equal(outcome.exitCode, 0, outcome.lines.join('\n'));
+    assert.deepEqual(readdirSync(certification).filter(name => name.endsWith('.tmp')), ['notes.tmp'], 'Fix: remove each record.json.<pid>.tmp when the run holds the lock.');
+  });
+
   it('reports a spent failure budget after 3 failures in sequence', async () => {
     setMode('alpha', 'fail');
     for (const attempt of [1, 2]) {
