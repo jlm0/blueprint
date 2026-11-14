@@ -45,7 +45,8 @@
     "build": "npm run build:site && npm run build:mcp",
     "verify": "TURBO_TELEMETRY_DISABLED=1 turbo run lint typecheck check:fixtures test:unit test:property test:guards test:integration extract:artifacts scan:scope --concurrency=1 --continue",
     "e2e": "npm run build && npm run test:e2e && npm run smoke",
-    "certify": "node --import tsx src/scripts/certify.ts"
+    "certify": "node --import tsx src/scripts/certify.ts",
+    "mutate": "node --import tsx src/scripts/mutate.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.0.0",
