@@ -9,6 +9,7 @@ import {
   failureStreak,
   formatGateLine,
   gateListProblems,
+  mergeTrees,
   parseTestCounts,
   recordRun,
   runReasons,
@@ -156,6 +157,19 @@ describe('the state of a certify run', () => {
     assert.equal(exitCodeOf('stopped'), 1);
   });
 
+  it('gives a commit change in the run its own reason, with both commits', () => {
+    const tree = mergeTrees(CLEAN, { commit: 'def', clean: true, changes: [] });
+    assert.equal(tree.clean, false, 'Fix: give a run whose commit changed a tree that is not clean.');
+    const reasons = reasonsFor({ tree });
+    assert.deepEqual(reasons, [`The commit changed in the run, from abc to def, so the gate results do not belong to one commit. Fix: make no commit while certify runs, and run npm run certify again.`]);
+  });
+
+  it('names the changed files and the commit change when both occur', () => {
+    const reasons = reasonsFor({ tree: mergeTrees({ ...CLEAN, clean: false, changes: ['notes.txt'] }, { commit: 'def', clean: true, changes: [] }) });
+    assert.ok(reasons.some(reason => reason.startsWith('The commit changed in the run, from abc to def')), reasons.join('\n'));
+    assert.ok(reasons.some(reason => reason.startsWith('The git tree is not clean (notes.txt)')), reasons.join('\n'));
+  });
+
   it('certifies with a named skip, and lists the skip', () => {
     const skipped: GateResult = { name: 'sidecars', hash: null, status: 'skipped', source: null, durationMs: 0, skipReason: 'no sidecar on this machine' };
     assert.deepEqual(reasonsFor({ gates: [gate('lint', 'pass'), skipped] }), []);
@@ -190,7 +204,7 @@ describe('the state of a certify run', () => {
       ...reasonsFor({
         gates: [gate('lint', 'fail'), counted, gate('test:guards', 'pass'), gate('build', 'not-run'), { name: 'z', hash: null, status: 'skipped', source: null, durationMs: 0 }],
         testGates: new Set(['test:unit', 'test:guards']),
-        tree: { commit: 'abc', clean: false, changes: ['a'] },
+        tree: { commit: 'abc', clean: false, changes: ['a'], commitAfter: 'def' },
         earlierRuns: [run('2026-01-01T00:00:00.000Z', [gate('lint', 'fail')]), run('2026-01-02T00:00:00.000Z', [gate('lint', 'fail')])]
       }),
       ...gateListProblems([{ name: '', mode: 'cached', tests: false }, { name: 'a', mode: 'cached', tests: false }, { name: 'a', mode: 'cached', tests: false, skip: '' }])

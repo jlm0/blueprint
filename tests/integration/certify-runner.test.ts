@@ -64,12 +64,12 @@ const fakeHost: CertifyHost = {
   }
 };
 
-async function certify(keepGoing = false, gates: readonly Gate[] = FAKE_GATES): Promise<CertifyOutcome & { lines: string[] }> {
+async function certify(keepGoing = false, gates: readonly Gate[] = FAKE_GATES, host: CertifyHost = fakeHost): Promise<CertifyOutcome & { lines: string[] }> {
   for (const gate of gates) rmSync(path.join(directory, `ran-${fileOf(gate.name)}`), { force: true });
   const lines: string[] = [];
   minute += 1;
   const at = new Date(Date.UTC(2026, 0, 1, 0, minute));
-  const outcome = await runCertify({ gates, host: fakeHost, directory: path.join(directory, 'certification'), cwd: directory, keepGoing, print: line => lines.push(line), now: () => at });
+  const outcome = await runCertify({ gates, host, directory: path.join(directory, 'certification'), cwd: directory, keepGoing, print: line => lines.push(line), now: () => at });
   return { ...outcome, lines };
 }
 
@@ -171,6 +171,13 @@ describe('the certify runner on fake gates', () => {
     assert.equal(dirty.run.state, 'stopped');
     assert.equal(dirty.run.tree, 'dirty');
     assert.notEqual(dirty.exitCode, 0);
+  });
+
+  it('gives a commit in the middle of a run its own reason with both commits, and does not certify', async () => {
+    const trees = [{ commit: 'c1', clean: true, changes: [] }, { commit: 'c2', clean: true, changes: [] }];
+    const outcome = await certify(false, FAKE_GATES, { ...fakeHost, tree: () => trees.shift() ?? tree });
+    assert.notEqual(outcome.exitCode, 0);
+    assert.deepEqual(outcome.run.reasons, ['The commit changed in the run, from c1 to c2, so the gate results do not belong to one commit. Fix: make no commit while certify runs, and run npm run certify again.']);
   });
 
   it('reports a spent failure budget after 3 failures in sequence', async () => {

@@ -32,6 +32,7 @@ export interface TreeState {
   commit: string;
   clean: boolean;
   changes: string[];
+  commitAfter?: string;
 }
 
 export interface CertifyRun {
@@ -177,12 +178,21 @@ export function runReasons(input: ReasonInput): string[] {
   if (notRun.length > 0) {
     reasons.push(`The gates ${notRun.map(name => `"${name}"`).join(', ')} did not run, because an earlier gate did not pass. Fix: correct the first gate that did not pass, or run ${CERTIFY_COMMAND} -- --keep-going to run each gate.`);
   }
-  if (!input.tree.clean) {
+  if (input.tree.commitAfter !== undefined) {
+    reasons.push(`The commit changed in the run, from ${input.tree.commit} to ${input.tree.commitAfter}, so the gate results do not belong to one commit. Fix: make no commit while certify runs, and run ${CERTIFY_COMMAND} again.`);
+  }
+  if (!input.tree.clean && (input.tree.changes.length > 0 || input.tree.commitAfter === undefined)) {
     const shown = input.tree.changes.slice(0, 10).join(', ');
     const more = input.tree.changes.length > 10 ? `, and ${input.tree.changes.length - 10} more` : '';
     reasons.push(`The git tree is not clean (${shown}${more}). Fix: commit or remove each changed file and each untracked file that git does not ignore, and run ${CERTIFY_COMMAND} again.`);
   }
   return reasons;
+}
+
+export function mergeTrees(before: TreeState, after: TreeState): TreeState {
+  const changes = [...new Set([...before.changes, ...after.changes])];
+  const commitChanged = before.commit !== after.commit;
+  return { commit: before.commit, clean: before.clean && after.clean && !commitChanged, changes, ...(commitChanged ? { commitAfter: after.commit } : {}) };
 }
 
 export function stateOf(reasons: readonly string[]): CertifyState {

@@ -9,6 +9,7 @@ import {
   formatGateLine,
   formatRunEnd,
   gateListProblems,
+  mergeTrees,
   parseTestCounts,
   recordRun,
   runId,
@@ -124,11 +125,6 @@ function pruneLogs(logRoot: string, record: CertifyRecord): void {
   for (const entry of readdirSync(logRoot, { withFileTypes: true })) {
     if (entry.isDirectory() && !kept.has(entry.name)) rmSync(path.join(logRoot, entry.name), { recursive: true, force: true });
   }
-}
-
-function mergeTrees(before: TreeState, after: TreeState): TreeState {
-  const changes = [...new Set([...before.changes, ...after.changes])];
-  return { commit: before.commit, clean: before.clean && after.clean && before.commit === after.commit, changes };
 }
 
 async function runGate(gate: Gate, options: CertifyOptions, record: CertifyRecord, logDirectory: string): Promise<GateResult> {
