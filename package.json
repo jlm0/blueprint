@@ -68,6 +68,9 @@
   "devDependencies": {
     "@modelcontextprotocol/client": "^2.0.0",
     "@playwright/test": "^1.49.1",
+    "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/instrumenter": "10.1.1",
+    "@stryker-mutator/tap-runner": "10.1.1",
     "@types/culori": "^4.0.1",
     "@types/node": "^22.10.2",
     "fast-check": "4.10.2",
