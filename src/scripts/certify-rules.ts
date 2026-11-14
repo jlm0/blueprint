@@ -62,6 +62,66 @@ export function emptyRecord(): CertifyRecord {
   return { version: 1, runs: [], results: {}, lastCertified: null };
 }
 
+const GATE_STATUSES: ReadonlySet<string> = new Set<GateStatus>(['pass', 'fail', 'flaky', 'skipped', 'not-run']);
+const STATES: ReadonlySet<string> = new Set<CertifyState>(['certified', 'stopped']);
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function gateProblem(gate: unknown, where: string): string | undefined {
+  if (!isObject(gate)) return `${where} is not an object`;
+  if (typeof gate.name !== 'string') return `${where} has no name`;
+  if (typeof gate.status !== 'string' || !GATE_STATUSES.has(gate.status)) return `${where} has the unknown status ${JSON.stringify(gate.status)}`;
+  if (gate.hash !== null && typeof gate.hash !== 'string') return `${where} has no hash and no null in its place`;
+  return undefined;
+}
+
+function runProblem(run: unknown, where: string): string | undefined {
+  if (!isObject(run)) return `${where} is not an object`;
+  if (typeof run.startedAt !== 'string') return `${where} has no startedAt`;
+  if (typeof run.commit !== 'string') return `${where} has no commit`;
+  if (typeof run.state !== 'string' || !STATES.has(run.state)) return `${where} has the unknown state ${JSON.stringify(run.state)}`;
+  if (!Array.isArray(run.reasons)) return `${where} has no reasons list`;
+  if (!Array.isArray(run.gates)) return `${where} has no gates list`;
+  for (const [index, gate] of run.gates.entries()) {
+    const problem = gateProblem(gate, `gate ${index} of ${where}`);
+    if (problem !== undefined) return problem;
+  }
+  return undefined;
+}
+
+function resultsProblem(results: unknown): string | undefined {
+  if (!isObject(results)) return 'it has no results object';
+  for (const [gate, byHash] of Object.entries(results)) {
+    if (!isObject(byHash)) return `the results of "${gate}" are not an object`;
+    for (const [hash, entry] of Object.entries(byHash)) {
+      if (!isObject(entry) || typeof entry.pass !== 'number' || typeof entry.fail !== 'number' || typeof entry.lastRunAt !== 'string') {
+        return `the result of "${gate}" on the hash ${hash} has no pass count, fail count, and lastRunAt`;
+      }
+    }
+  }
+  return undefined;
+}
+
+export function recordProblem(value: unknown): string | undefined {
+  if (!isObject(value)) return 'it is not a JSON object';
+  if (value.version !== 1) return `it has the version ${JSON.stringify(value.version)}`;
+  if (!Array.isArray(value.runs)) return 'it has no runs list';
+  for (const [index, run] of value.runs.entries()) {
+    const problem = runProblem(run, `run ${index}`);
+    if (problem !== undefined) return problem;
+  }
+  const problem = resultsProblem(value.results);
+  if (problem !== undefined) return problem;
+  if (value.lastCertified !== null) return runProblem(value.lastCertified, 'lastCertified');
+  return undefined;
+}
+
+export function unreadableRecord(file: string, problem: string): string {
+  return `certify cannot read the record ${file}, because ${problem}. Fix: move ${file} to another path, such as ${file}.old, and run ${CERTIFY_COMMAND} again.`;
+}
+
 export function gateListProblems(gates: readonly Gate[]): string[] {
   const seen = new Set<string>();
   const problems: string[] = [];

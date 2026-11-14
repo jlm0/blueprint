@@ -11,12 +11,14 @@ import {
   gateListProblems,
   mergeTrees,
   parseTestCounts,
+  recordProblem,
   recordRun,
   runId,
   runReasons,
   shouldStop,
   stateOf,
   statusAfterRun,
+  unreadableRecord,
   type CertifyRecord,
   type CertifyRun,
   type GateResult,
@@ -105,13 +107,18 @@ function runCommand(command: GateCommand, cwd: string): Promise<{ code: number; 
   });
 }
 
-export function readRecord(recordPath: string): CertifyRecord {
+export function readRecord(recordPath: string, cwd: string): CertifyRecord {
   if (!existsSync(recordPath)) return emptyRecord();
-  const record = JSON.parse(readFileSync(recordPath, 'utf8')) as CertifyRecord;
-  if (record.version !== 1 || !Array.isArray(record.runs)) {
-    throw new Error(`${recordPath} is not a certify record of version 1. Fix: move ${recordPath} away, and run npm run certify again.`);
+  const file = path.relative(cwd, recordPath);
+  let value: unknown;
+  try {
+    value = JSON.parse(readFileSync(recordPath, 'utf8'));
+  } catch (error) {
+    throw new Error(unreadableRecord(file, `it is not valid JSON (${error instanceof Error ? error.message : String(error)})`));
   }
-  return record;
+  const problem = recordProblem(value);
+  if (problem !== undefined) throw new Error(unreadableRecord(file, problem));
+  return value as CertifyRecord;
 }
 
 function writeRecord(recordPath: string, record: CertifyRecord): void {
@@ -154,7 +161,7 @@ async function runGate(gate: Gate, options: CertifyOptions, record: CertifyRecor
 export async function runCertify(options: CertifyOptions): Promise<CertifyOutcome> {
   const recordPath = path.join(options.directory, 'record.json');
   const logRoot = path.join(options.directory, 'logs');
-  const record = readRecord(recordPath);
+  const record = readRecord(recordPath, options.cwd);
   const startedAt = (options.now ?? (() => new Date()))().toISOString();
   const logDirectory = path.join(logRoot, runId(startedAt));
   mkdirSync(logDirectory, { recursive: true });

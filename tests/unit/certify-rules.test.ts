@@ -11,11 +11,13 @@ import {
   gateListProblems,
   mergeTrees,
   parseTestCounts,
+  recordProblem,
   recordRun,
   runReasons,
   shouldStop,
   stateOf,
   statusAfterRun,
+  unreadableRecord,
   type CertifyRecord,
   type CertifyRun,
   type GateResult,
@@ -236,5 +238,30 @@ describe('the certify record', () => {
   it('counts no result for a gate that did not run or that has no hash', () => {
     const record = recordRun(emptyRecord(), run('2026-01-01T00:00:00.000Z', [gate('lint', 'not-run'), gate('build', 'fail', null)]));
     assert.deepEqual(record.results, {});
+  });
+
+  it('accepts an empty record and a record with runs and results', () => {
+    assert.equal(recordProblem(emptyRecord()), undefined);
+    const record = recordRun(emptyRecord(), run('2026-01-01T00:00:00.000Z', [gate('lint', 'fail', 'A')], 'certified'));
+    assert.equal(recordProblem(JSON.parse(JSON.stringify(record))), undefined);
+  });
+
+  it('names the problem of a record of another shape, before a gate runs', () => {
+    const cases: Array<[unknown, string]> = [
+      [[], 'it is not a JSON object'],
+      [{ version: 2, runs: [], results: {}, lastCertified: null }, 'it has the version 2'],
+      [{ version: 1, results: {}, lastCertified: null }, 'it has no runs list'],
+      [{ version: 1, runs: [], lastCertified: null }, 'it has no results object'],
+      [{ version: 1, runs: [{ startedAt: 'x', commit: 'c', state: 'stopped', reasons: [], gates: [{ name: 'lint', hash: null, status: 'odd' }] }], results: {}, lastCertified: null }, 'gate 0 of run 0 has the unknown status "odd"'],
+      [{ version: 1, runs: [], results: { lint: { A: { pass: 1 } } }, lastCertified: null }, 'the result of "lint" on the hash A has no pass count, fail count, and lastRunAt'],
+      [{ version: 1, runs: [], results: {}, lastCertified: { startedAt: 'x' } }, 'lastCertified has no commit']
+    ];
+    for (const [value, problem] of cases) assert.equal(recordProblem(value), problem, `Fix: report "${problem}" from recordProblem.`);
+  });
+
+  it('names the file and ends the refusal of a record with a Fix: sentence', () => {
+    const message = unreadableRecord('certification/record.json', 'it has the version 2');
+    assert.ok(message.includes('certification/record.json'), message);
+    assert.match(message, /Fix: move certification\/record\.json to another path, such as certification\/record\.json\.old, and run npm run certify again\.$/);
   });
 });

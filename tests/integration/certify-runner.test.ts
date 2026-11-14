@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -178,6 +178,21 @@ describe('the certify runner on fake gates', () => {
     const outcome = await certify(false, FAKE_GATES, { ...fakeHost, tree: () => trees.shift() ?? tree });
     assert.notEqual(outcome.exitCode, 0);
     assert.deepEqual(outcome.run.reasons, ['The commit changed in the run, from c1 to c2, so the gate results do not belong to one commit. Fix: make no commit while certify runs, and run npm run certify again.']);
+  });
+
+  it('refuses a corrupt record and a record with no results before a gate runs, and keeps the file', async () => {
+    const recordPath = path.join(directory, 'certification', 'record.json');
+    mkdirSync(path.dirname(recordPath), { recursive: true });
+    for (const [text, problem] of [['{"version":1,', 'it is not valid JSON'], ['{"version":1,"runs":[]}', 'it has no results object']]) {
+      writeFileSync(recordPath, text);
+      await assert.rejects(certify(), (error: Error) => {
+        assert.ok(error.message.startsWith(`certify cannot read the record certification/record.json, because ${problem}`), error.message);
+        assert.match(error.message, /Fix: move certification\/record\.json to another path, such as certification\/record\.json\.old, and run npm run certify again\.$/);
+        return true;
+      });
+      assert.equal(ran('alpha'), false, 'Fix: check the record before the first gate runs.');
+      assert.equal(readFileSync(recordPath, 'utf8'), text, 'Fix: do not change the record file of the user.');
+    }
   });
 
   it('reports a spent failure budget after 3 failures in sequence', async () => {
