@@ -1,4 +1,5 @@
 import type { Gate } from './certify-gates';
+import type { SidecarSummary } from './sidecar-rules';
 
 export const RUN_HISTORY_LIMIT = 50;
 export const FAILURE_BUDGET = 3;
@@ -26,6 +27,7 @@ export interface GateResult {
   log?: string;
   skipReason?: string;
   error?: string;
+  sidecars?: SidecarSummary[];
 }
 
 export interface TreeState {
@@ -346,6 +348,7 @@ export function formatGateLine(gate: GateResult): string {
   const seconds = `${(gate.durationMs / 1000).toFixed(1)}s`;
   const parts = [gate.status.padEnd(7), gate.name.padEnd(18), (gate.source ?? '-').padEnd(8), seconds.padStart(7)];
   if (gate.tests !== undefined) parts.push(`  tests: ${gate.tests.passed} passed, ${gate.tests.failed} failed, ${gate.tests.todo} todo`);
+  if (gate.sidecars !== undefined) parts.push(`  sidecars: ${gate.sidecars.length} checked, ${gate.sidecars.reduce((sum, sidecar) => sum + sidecar.newErrors, 0)} new errors`);
   if (gate.skipReason !== undefined) parts.push(`  skipped: ${gate.skipReason}`);
   return parts.join(' ').trimEnd();
 }

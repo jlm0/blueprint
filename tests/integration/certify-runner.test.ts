@@ -16,6 +16,7 @@ const file = name.replace(/[^a-z0-9-]/gi, '-');
 writeFileSync(\`ran-\${file}\`, 'ran');
 const mode = existsSync(\`mode-\${file}\`) ? readFileSync(\`mode-\${file}\`, 'utf8').trim() : 'pass';
 console.log(\`\${name} output\`);
+if (name === 'sidecars') console.log('sidecars: sidecar app-one: schema 3.1.0; frozen 2 errors, 1 new; live 0 changes, 2 errors; 1.0s; baseline compared');
 if (process.argv[3] === 'tests') {
   console.log(['ℹ tests 2', 'ℹ pass 2', \`ℹ fail \${mode === 'fail' ? 1 : 0}\`, \`ℹ todo \${mode === 'todo' ? 1 : 0}\`].join('\\n'));
 }
@@ -350,6 +351,35 @@ describe('the certify runner on fake gates', () => {
     assert.deepEqual(outcome.run.gates.at(-1), { name: 'delta', hash: null, status: 'skipped', source: null, durationMs: 0, skipReason: 'no sidecar here' });
   });
 
+  it('lists a skip from the plan with its reason, and certifies', async () => {
+    const host: CertifyHost = { ...fakeHost, plan: gate => (gate.name === 'delta' ? { hash: 'h9', cached: false, skip: 'no list. Fix: write it.' } : fakeHost.plan(gate)) };
+    const outcome = await certify(false, [...FAKE_GATES, { name: 'delta', mode: 'always', tests: false }], host);
+    assert.equal(outcome.exitCode, 0, outcome.lines.join('\n'));
+    assert.equal(ran('delta'), false, 'Fix: do not run a gate whose plan holds a skip.');
+    assert.deepEqual(outcome.run.gates.at(-1), { name: 'delta', hash: 'h9', status: 'skipped', source: null, durationMs: outcome.run.gates.at(-1)?.durationMs, skipReason: 'no list. Fix: write it.' });
+    assert.match(outcome.lines.join('\n'), /^skipped delta .*skipped: no list\. Fix: write it\.$/m);
+  });
+
+  it('records the sidecar counts of a sidecars gate, and refreshes the sidecars only after a certified run', async () => {
+    const refreshed: string[][] = [];
+    const host: CertifyHost = { ...fakeHost, certified: async gates => {
+      refreshed.push(gates.map(gate => gate.name));
+      return ['refreshed sidecar app-one'];
+    } };
+    const gates: readonly Gate[] = [FAKE_GATES[0], { name: 'sidecars', mode: 'always', tests: false, kind: 'sidecars', certifyOnly: true }];
+    const outcome = await certify(false, gates, host);
+    assert.equal(outcome.exitCode, 0, outcome.lines.join('\n'));
+    assert.deepEqual(record().runs[0].gates[1].sidecars, [{ name: 'app-one', schemaVersion: '3.1.0', frozenErrors: 2, newErrors: 1, liveChanges: 0, liveErrors: 2, baseline: 'compared' }]);
+    assert.match(outcome.lines.join('\n'), /^pass +sidecars .*sidecars: 1 checked, 1 new errors$/m);
+    assert.deepEqual(refreshed, [['alpha', 'sidecars']]);
+    assert.equal(outcome.lines.at(-1), 'refreshed sidecar app-one');
+
+    setMode('alpha', 'fail');
+    const stopped = await certify(true, gates, host);
+    assert.equal(stopped.run.state, 'stopped');
+    assert.equal(refreshed.length, 1, 'Fix: refresh the sidecars only when the run ends in the state certified.');
+  });
+
   it('removes the logs of runs that leave the record', async () => {
     for (let index = 0; index < 52; index += 1) await certify(false, [FAKE_GATES[0]]);
     const saved = record();
@@ -385,5 +415,16 @@ describe('the turbo host of certify', () => {
     for (const gate of GATES) {
       assert.equal(host.command(gate).args.includes('--force'), gate.mode === 'always', `Fix: pass --force only to the gates that always execute.`);
     }
+  });
+
+  it('passes --accept-sidecars only to the sidecars gate, and only when the person asks', () => {
+    const plain = turboHost(process.cwd());
+    const accepting = turboHost(process.cwd(), { acceptSidecars: true });
+    for (const gate of GATES) {
+      assert.equal(plain.command(gate).args.includes('--accept-sidecars'), false);
+      assert.equal(accepting.command(gate).args.includes('--accept-sidecars'), gate.kind === 'sidecars', `Fix: pass -- --accept-sidecars to "${gate.name}" only when its kind is sidecars.`);
+      if (gate.kind === 'sidecars') assert.deepEqual(accepting.command(gate).args.slice(-2), ['--', '--accept-sidecars'], 'Fix: put -- --accept-sidecars at the end of the turbo arguments.');
+    }
+    assert.ok(GATES.some(gate => gate.kind === 'sidecars'), 'Fix: add the gate check:sidecars with the kind sidecars to GATES.');
   });
 });

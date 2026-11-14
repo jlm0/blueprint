@@ -42,6 +42,21 @@ const MUST_FAIL: ReadonlyArray<{ name: string; mutate: (setup: CertifySetup) => 
     reports: 'certify has the gate "test:sidecars", and package.json has no script "test:sidecars".'
   },
   {
+    name: 'a gate that neither verify nor e2e runs, with no certifyOnly mark',
+    mutate: setup => ({ ...setup, gates: setup.gates.map(gate => (gate.name === 'check:sidecars' ? { ...gate, certifyOnly: false } : gate)) }),
+    reports: 'certify has the gate "check:sidecars", and neither verify nor e2e runs it.'
+  },
+  {
+    name: 'a certifyOnly gate that verify runs',
+    mutate: setup => ({ ...setup, scripts: { ...setup.scripts, verify: replaced(setup.scripts.verify, ' scan:scope', ' scan:scope check:sidecars') } }),
+    reports: 'The gate "check:sidecars" is marked certifyOnly, and verify or e2e runs it.'
+  },
+  {
+    name: 'a certifyOnly gate that turbo can replay from the cache',
+    mutate: setup => ({ ...setup, tasks: { ...setup.tasks, 'check:sidecars': { ...setup.tasks['check:sidecars'], cache: true } } }),
+    reports: 'The gate "check:sidecars" is marked certifyOnly, and turbo.json can replay it from the cache.'
+  },
+  {
     name: 'a gate that turbo.json does not declare',
     mutate: setup => ({ ...setup, tasks: Object.fromEntries(Object.entries(setup.tasks).filter(([name]) => name !== 'smoke')) }),
     reports: 'certify has the gate "smoke", and turbo.json does not declare it'
@@ -53,6 +68,12 @@ describe('the gates of certify', () => {
 
   it('hold each task of verify and each script of e2e, and each gate has a script and a turbo task', () => {
     assert.deepEqual(collectCertifyGateFailures(setup), [], 'Fix: change GATES in src/scripts/certify-gates.ts, package.json, or turbo.json so that each listed rule holds.');
+  });
+
+  it('accepts the certifyOnly gate check:sidecars that only certify runs', () => {
+    const gate = setup.gates.find(entry => entry.name === 'check:sidecars');
+    assert.equal(gate?.certifyOnly, true, 'Fix: mark check:sidecars with "certifyOnly: true" in GATES.');
+    assert.ok(!collectCertifyGateFailures(setup).some(failure => failure.includes('"check:sidecars"')), 'Fix: accept a certifyOnly gate with no cache that neither verify nor e2e runs.');
   });
 
   for (const { name, mutate, reports } of MUST_FAIL) {

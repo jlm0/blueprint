@@ -33,10 +33,13 @@ import {
   type LockHolder,
   type TreeState
 } from './certify-rules';
+import { ACCEPT_SIDECARS, joinHashes, parseSidecarLines } from './sidecar-rules';
+import { sidecarPlanInputs, sidecarStore } from './sidecar-store';
 
 export interface GatePlan {
   hash: string;
   cached: boolean;
+  skip?: string;
 }
 
 export interface GateCommand {
@@ -48,6 +51,11 @@ export interface CertifyHost {
   plan(gate: Gate): GatePlan;
   command(gate: Gate): GateCommand;
   tree(): TreeState;
+  certified?(gates: readonly GateResult[]): Promise<string[]>;
+}
+
+export interface TurboHostOptions {
+  acceptSidecars?: boolean;
 }
 
 export interface CertifyOptions {
@@ -82,18 +90,31 @@ function runSync(cwd: string, file: string, args: readonly string[]): string {
   return result.stdout;
 }
 
-export function turboHost(cwd: string): CertifyHost {
+export function turboHost(cwd: string, options: TurboHostOptions = {}): CertifyHost {
   const turbo = path.join(cwd, 'node_modules', '.bin', 'turbo');
+  const passThrough = (gate: Gate): string[] => (gate.kind === 'sidecars' && options.acceptSidecars === true ? ['--', ACCEPT_SIDECARS] : []);
   return {
     plan(gate) {
-      const summary = JSON.parse(runSync(cwd, turbo, ['run', gate.name, '--dry=json'])) as { tasks: Array<{ task: string; hash: string; cache: { status: string } }> };
+      const summary = JSON.parse(runSync(cwd, turbo, ['run', gate.name, '--dry=json', ...passThrough(gate)])) as { tasks: Array<{ task: string; hash: string; cache: { status: string } }> };
       const task = summary.tasks.find(planned => planned.task === gate.name);
       if (task === undefined) throw new Error(`turbo planned no task "${gate.name}". Fix: declare the task "${gate.name}" in turbo.json.`);
+      if (gate.kind === 'sidecars') {
+        const inputs = sidecarPlanInputs(cwd);
+        return { hash: joinHashes(task.hash, inputs.digest), cached: false, ...(inputs.skip === undefined ? {} : { skip: inputs.skip }) };
+      }
       return { hash: task.hash, cached: gate.mode === 'cached' && task.cache.status === 'HIT' };
     },
     command(gate) {
       const force = gate.mode === 'always' ? ['--force'] : [];
-      return { file: turbo, args: ['run', gate.name, '--concurrency=1', '--output-logs=full', ...force] };
+      return { file: turbo, args: ['run', gate.name, '--concurrency=1', '--output-logs=full', ...force, ...passThrough(gate)] };
+    },
+    async certified(gates) {
+      const refreshed = gates.filter(gate => gate.sidecars !== undefined && gate.status === 'pass');
+      if (refreshed.length === 0) return [];
+      const { checkSidecars } = await import('./sidecar-check');
+      const lines: string[] = [];
+      const { decision } = await checkSidecars({ root: cwd, store: sidecarStore(cwd), accept: true, print: line => lines.push(`refreshed ${line}`) });
+      return decision.status === 'fail' ? [...lines, ...decision.problems.map(problem => `- ${problem}`)] : lines;
     },
     tree() {
       const commit = runSync(cwd, 'git', ['rev-parse', 'HEAD']).trim();
@@ -228,10 +249,12 @@ async function runGate(gate: Gate, options: CertifyOptions, record: CertifyRecor
   } catch (error) {
     return { name: gate.name, hash: null, status: 'fail', source: null, durationMs: Date.now() - started, error: error instanceof Error ? error.message : String(error) };
   }
+  if (plan.skip !== undefined) return { name: gate.name, hash: plan.hash, status: 'skipped', source: null, durationMs: Date.now() - started, skipReason: plan.skip };
   const { code, output } = await runCommand(options.host.command(gate), options.cwd, onSpawn);
   const logPath = path.join(logDirectory, `${gate.name.replace(/[^a-z0-9-]/gi, '-')}.log`);
   writeFileSync(logPath, output);
   const tests = gate.tests ? parseTestCounts(output) : undefined;
+  const sidecars = gate.kind === 'sidecars' ? parseSidecarLines(output) : undefined;
   return {
     name: gate.name,
     hash: plan.hash,
@@ -239,6 +262,7 @@ async function runGate(gate: Gate, options: CertifyOptions, record: CertifyRecor
     source: plan.cached ? 'cached' : 'executed',
     durationMs: Date.now() - started,
     ...(tests === undefined ? {} : { tests }),
+    ...(sidecars === undefined ? {} : { sidecars }),
     log: path.relative(options.cwd, logPath)
   };
 }
@@ -302,5 +326,12 @@ async function runLocked(options: CertifyOptions, startedAt: string, onSpawn: (c
   writeRecord(recordPath, next);
   pruneLogs(logRoot, next);
   for (const line of formatRunEnd(run, path.relative(options.cwd, recordPath))) options.print(line);
+  if (state === 'certified' && options.host.certified !== undefined) {
+    try {
+      for (const line of await options.host.certified(gates)) options.print(line);
+    } catch (error) {
+      options.print(error instanceof Error ? error.message : String(error));
+    }
+  }
   return { run, exitCode: exitCodeOf(state), recordPath };
 }

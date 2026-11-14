@@ -5,6 +5,8 @@ export interface Gate {
   mode: GateMode;
   tests: boolean;
   skip?: string;
+  kind?: 'sidecars';
+  certifyOnly?: boolean;
 }
 
 export const GATES: readonly Gate[] = [
@@ -16,6 +18,7 @@ export const GATES: readonly Gate[] = [
   { name: 'test:unit', mode: 'cached', tests: true },
   { name: 'test:property', mode: 'cached', tests: true },
   { name: 'test:guards', mode: 'cached', tests: true },
+  { name: 'check:sidecars', mode: 'always', tests: false, kind: 'sidecars', certifyOnly: true },
   { name: 'test:integration', mode: 'cached', tests: true },
   { name: 'build', mode: 'always', tests: false },
   { name: 'test:e2e', mode: 'always', tests: true },

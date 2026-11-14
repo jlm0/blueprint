@@ -39,6 +39,9 @@ export function collectTurboConfigFailures({ scripts, tasks }: TurboSetup): stri
     ...Object.entries(tasks).filter(([, task]) => task.inputs !== undefined && !task.inputs.includes('$TURBO_DEFAULT$')).map(([name]) => (
       `The turbo task "${name}" lists inputs without $TURBO_DEFAULT$, so a change to a file that the list does not name replays a stale result. Fix: add "$TURBO_DEFAULT$" as the first input of "${name}" in turbo.json.`
     )),
+    ...verifyTasks.filter(task => tasks[task]?.cache === false).map(task => (
+      `verify runs the turbo task "${task}", and turbo.json sets "cache": false on it, so verify runs it on each call. Fix: remove "${task}" from the task list of verify, and run it through npm run certify.`
+    )),
     ...(tasks.build?.outputs?.includes(BUILD_OUTPUT) ? [] : [
       `The turbo task "build" does not list "${BUILD_OUTPUT}" in its outputs, so a replay does not restore the build. Fix: declare the task "build" in turbo.json with "outputs": ["${BUILD_OUTPUT}"].`
     ]),

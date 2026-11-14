@@ -43,6 +43,7 @@ export interface DirectiveText {
   captureStateDescription: string;
   sources: Readonly<Record<string, string>>;
   scripts: Readonly<Record<string, string>>;
+  certifyOnlyGates: readonly string[];
   starterScreens: ReadonlyArray<{ id: string; framePresetId: string }>;
   /** Each file under `skills/`, keyed by its path from the repository root. */
   skills: Readonly<Record<string, string>>;
@@ -316,7 +317,7 @@ function layoutFailures({ readme, sources }: DirectiveText): string[] {
 const GATE_SCRIPTS = ['verify', 'e2e'];
 const ROOT_COMMAND = { name: 'certify', entry: 'src/scripts/certify.ts' } as const;
 
-function scriptFailures({ readme, scripts }: DirectiveText): string[] {
+function scriptFailures({ readme, scripts, certifyOnlyGates }: DirectiveText): string[] {
   const table = between(readme, '## Scripts', 'Generated evidence') ?? '';
   const named = captured(table, /^\| `npm (?:run )?([a-z:]+)` \|/gm);
   const failures = named.length === 0 ? ['README.md has no script table.'] : [];
@@ -324,9 +325,9 @@ function scriptFailures({ readme, scripts }: DirectiveText): string[] {
   if (named.includes(ROOT_COMMAND.name) && !(scripts[ROOT_COMMAND.name] ?? '').includes(ROOT_COMMAND.entry)) {
     failures.push(`README.md names the root command "${ROOT_COMMAND.name}", and its script does not run ${ROOT_COMMAND.entry}. Fix: set the script "${ROOT_COMMAND.name}" in package.json to "node --import tsx ${ROOT_COMMAND.entry}".`);
   }
-  const gated = named.filter(name => !['dev', ...GATE_SCRIPTS, ROOT_COMMAND.name].includes(name));
+  const gated = named.filter(name => !['dev', ...GATE_SCRIPTS, ROOT_COMMAND.name, ...certifyOnlyGates].includes(name));
   failures.push(...gated.filter(name => !GATE_SCRIPTS.some(gate => runsScript(scripts[gate] ?? '', name))).map(name => (
-    `README.md names the script "${name}", and neither verify nor e2e runs it. Fix: add "${name}" to the turbo run task list of verify, or add "npm run ${name}" to e2e.`
+    `README.md names the script "${name}", and neither verify nor e2e runs it. Fix: add "${name}" to the turbo run task list of verify, add "npm run ${name}" to e2e, or add a gate "${name}" with "certifyOnly: true" to GATES in src/scripts/certify-gates.ts.`
   )));
   return failures;
 }

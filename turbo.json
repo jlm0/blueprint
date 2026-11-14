@@ -29,6 +29,10 @@
       "inputs": ["$TURBO_DEFAULT$", ".codex/hooks.json"],
       "outputs": []
     },
+    "check:sidecars": {
+      "cache": false,
+      "inputs": ["$TURBO_DEFAULT$"]
+    },
     "test:integration": {
       "dependsOn": ["build"],
       "inputs": ["$TURBO_DEFAULT$", "!tests/unit/**", "!tests/property/**", "!tests/guards/**", "!tests/e2e/**"],

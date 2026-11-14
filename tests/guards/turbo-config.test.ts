@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { collectTurboConfigFailures, type TurboSetup } from './turbo-config';
+import { collectTurboConfigFailures, turboRunTasks, type TurboSetup } from './turbo-config';
 
 function readSetup(): TurboSetup {
   const { scripts } = JSON.parse(readFileSync('package.json', 'utf8')) as { scripts: Record<string, string> };
@@ -29,6 +29,11 @@ const MUST_FAIL: ReadonlyArray<{ name: string; mutate: (setup: TurboSetup) => Tu
     name: 'a new test script that verify does not run',
     mutate: ({ scripts, tasks }) => ({ scripts: { ...scripts, 'test:fuzz': 'node --test tests/fuzz/*.test.ts' }, tasks }),
     reports: 'package.json has the test script "test:fuzz", and verify does not run it.'
+  },
+  {
+    name: 'a task of verify with no cache',
+    mutate: ({ scripts, tasks }) => ({ scripts: { ...scripts, verify: replaced(scripts.verify, ' scan:scope', ' scan:scope check:sidecars') }, tasks }),
+    reports: 'verify runs the turbo task "check:sidecars", and turbo.json sets "cache": false on it'
   },
   {
     name: 'a script that calls turbo with telemetry on',
@@ -62,6 +67,11 @@ describe('the turbo setup of verify', () => {
 
   it('runs each test suite except e2e, keeps telemetry off, and keeps the default inputs of each task', () => {
     assert.deepEqual(collectTurboConfigFailures(setup), [], 'Fix: change package.json or turbo.json so that each listed rule holds.');
+  });
+
+  it('declares check:sidecars with no cache, and verify does not run it', () => {
+    assert.equal(setup.tasks['check:sidecars']?.cache, false, 'Fix: declare the task "check:sidecars" in turbo.json with "cache": false.');
+    assert.ok(!turboRunTasks(setup.scripts.verify).includes('check:sidecars'), 'Fix: remove check:sidecars from the task list of verify.');
   });
 
   it('accepts a task with no inputs list', () => {

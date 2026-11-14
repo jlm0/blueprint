@@ -11,6 +11,7 @@ import { captureBlueprint } from '../../src/mcp/capture';
 import { BLUEPRINT_MCP_TOOL_NAMES, createBlueprintMcpServer } from '../../src/mcp/create-server';
 import { captureInputSchema } from '../../src/mcp/schemas';
 import { compilePrototypeDocument } from '../../src/prototype/compiler';
+import { GATES } from '../../src/scripts/certify-gates';
 import { collectDirectiveFailures, type DirectiveText } from './directive-guard';
 
 const STARTER = 'starter/design/blueprint';
@@ -74,6 +75,7 @@ async function readDirectiveText(): Promise<{ text: DirectiveText; toolTexts: To
     captureStateDescription: captureInputSchema.shape.state.description ?? '',
     sources: Object.fromEntries(['src/core', 'src/mcp', 'src/prototype'].flatMap(sourceFiles).map(file => [file, readFileSync(file, 'utf8')])),
     scripts: (JSON.parse(readFileSync('package.json', 'utf8')) as { scripts: Record<string, string> }).scripts,
+    certifyOnlyGates: GATES.filter(gate => gate.certifyOnly === true).map(gate => gate.name),
     starterScreens: (JSON.parse(readFileSync(path.join(STARTER, 'screens.json'), 'utf8')) as { screens: Array<{ id: string; framePresetId: string }> }).screens,
     skills: Object.fromEntries(filesUnder(SKILLS, () => true).map(file => [file, readFileSync(file, 'utf8')]))
   };
@@ -125,6 +127,7 @@ const MUST_FAIL: ReadonlyArray<{ name: string; mutate: Mutation; reports: string
   { name: 'a layout row that does not exist', mutate: ({ readme }) => ({ readme: replaced(readme, 'src/hooks/ ', 'src/hook/  ') }), reports: 'src/hook/' },
   { name: 'a script that does not exist', mutate: ({ readme }) => ({ readme: replaced(readme, '`npm run scan:scope`', '`npm run scan:scopes`') }), reports: 'the script "scan:scopes"' },
   { name: 'a script that verify does not run', mutate: ({ scripts }) => ({ scripts: { ...scripts, verify: replaced(scripts.verify, ' scan:scope', '') } }), reports: 'the script "scan:scope", and neither verify nor e2e runs it' },
+  { name: 'a script that only certify runs with no certifyOnly gate', mutate: () => ({ certifyOnlyGates: [] }), reports: 'the script "check:sidecars", and neither verify nor e2e runs it' },
   { name: 'a script that e2e does not run', mutate: ({ scripts }) => ({ scripts: { ...scripts, e2e: replaced(scripts.e2e, ' && npm run smoke', '') } }), reports: 'the script "smoke", and neither verify nor e2e runs it' },
   { name: 'a root command that does not run the certify entry', mutate: ({ scripts }) => ({ scripts: { ...scripts, certify: 'npm run verify' } }), reports: 'the root command "certify", and its script does not run src/scripts/certify.ts' },
   { name: 'a root command that package.json does not hold', mutate: ({ scripts }) => ({ scripts: Object.fromEntries(Object.entries(scripts).filter(([name]) => name !== 'certify')) }), reports: 'the script "certify", which package.json does not hold' },

@@ -151,7 +151,10 @@ tests/e2e/      browser tests and the browser smoke
 | `npm run smoke` | End-to-end canvas smoke test |
 | `npm run verify` | Lint, types, fixtures, extraction, scope scan, and the unit, guard, and integration tests, cached by Turborepo |
 | `npm run e2e` | Build, browser tests, and smoke, with no cache |
-| `npm run certify` | Each gate of verify and e2e, cheapest first, with a local record of each run |
+| `npm run check:sidecars` | Dry-run migrate on frozen copies of local sidecars, and fail on a new error. Only certify runs it |
+| `npm run certify` | Each gate of verify and e2e, and the sidecar check, cheapest first, with a local record of each run |
+
+List the sidecars to check in the ignored `certify.local.json`, in the shape of `certify.local.example.json`.
 
 Generated evidence goes to the ignored `.blueprint-artifacts/` directory. Set `BLUEPRINT_ARTIFACT_ROOT` to send it somewhere else.
 
