@@ -1,9 +1,11 @@
 import path from 'node:path';
+import type { LockHolder } from './certify-rules';
 
 export const MUTATE_COMMAND = 'npm run mutate';
 export const ACCEPTED_LIST_FILE = 'tests/support/mutation-accepted.json';
 export const MUTATION_ROOT = '.blueprint-artifacts/mutation';
 export const SURVIVORS_FILE = `${MUTATION_ROOT}/survivors.json`;
+export const LOCK_FILE = `${MUTATION_ROOT}/mutate.lock`;
 export const CORE_ROOT = 'src/core';
 export const DIRECT_TEST_ROOTS: readonly string[] = ['tests/unit', 'tests/property'];
 export const ALL_FLAG = '--all';
@@ -14,7 +16,7 @@ export const SHOWN_SURVIVOR_LIMIT = 20;
 
 export const MUTANT_STATUSES = ['Killed', 'Survived', 'NoCoverage', 'Timeout', 'RuntimeError', 'CompileError', 'Ignored'] as const;
 export type MutantStatus = (typeof MUTANT_STATUSES)[number];
-export const SURVIVOR_STATUSES: ReadonlySet<string> = new Set<MutantStatus>(['Survived', 'NoCoverage']);
+export const SURVIVOR_STATUSES: ReadonlySet<string> = new Set<MutantStatus>(['Survived', 'NoCoverage', 'Ignored']);
 
 const STATUS_LABELS: Readonly<Record<MutantStatus, string>> = {
   Killed: 'killed',
@@ -169,8 +171,10 @@ export interface FileResult {
 export interface FileFailure {
   file: string;
   mutantCount: number;
-  kind: 'no-direct-test' | 'run-failed';
+  kind: 'no-direct-test' | 'run-failed' | 'parse-failed' | 'bad-report';
   detail?: string;
+  report?: string;
+  incremental?: string;
 }
 
 export interface SurvivorRecord extends MutantKey {
@@ -204,6 +208,13 @@ export function failureProblem(failure: FileFailure): string {
   if (failure.kind === 'no-direct-test') {
     return `${failure.file} has ${failure.mutantCount} mutants and no direct test file under ${DIRECT_TEST_ROOTS.join(' or ')}. Fix: add a unit test file under tests/unit that imports ${failure.file}, and run ${MUTATE_COMMAND} -- ${failure.file} again.`;
   }
+  if (failure.kind === 'parse-failed') {
+    return `Stryker cannot parse ${failure.file}${failure.detail === undefined ? '' : ` (${failure.detail})`}. Fix: correct the syntax error at that position in ${failure.file}, and run ${MUTATE_COMMAND} -- ${failure.file} again.`;
+  }
+  if (failure.kind === 'bad-report') {
+    const report = failure.report ?? 'the report';
+    return `The Stryker report ${report} for ${failure.file} is not valid JSON in the shape {"files": {...}}${failure.detail === undefined ? '' : ` (${failure.detail})`}. Fix: remove ${report}${failure.incremental === undefined ? '' : ` and ${failure.incremental}`}, and run ${MUTATE_COMMAND} -- ${failure.file} again.`;
+  }
   return `The Stryker run for ${failure.file} did not end${failure.detail === undefined ? '' : ` (${failure.detail})`}. Fix: read the log of the run, correct the error, and run ${MUTATE_COMMAND} -- ${failure.file} again.`;
 }
 
@@ -234,8 +245,15 @@ export function formatFileLine(result: FileResult): string {
   return `mutate ${result.file}: ${result.mutants.length} mutants; ${countsText(countStatuses(result.mutants))}; ${result.reused} reused; ${result.seconds.toFixed(1)}s`;
 }
 
+const FAILURE_LABELS: Readonly<Record<FileFailure['kind'], string>> = {
+  'no-direct-test': 'no direct test file',
+  'run-failed': 'the run did not end',
+  'parse-failed': 'Stryker cannot parse the file',
+  'bad-report': 'the report is not valid JSON'
+};
+
 export function formatFailureLine(failure: FileFailure): string {
-  return `mutate ${failure.file}: ${failure.mutantCount} mutants; ${failure.kind === 'no-direct-test' ? 'no direct test file' : 'the run did not end'}`;
+  return `mutate ${failure.file}: ${failure.mutantCount} mutants; ${FAILURE_LABELS[failure.kind]}`;
 }
 
 export function formatEmptyLine(file: string): string {
@@ -276,7 +294,7 @@ export function runtimeImports(text: string): string[] {
   return [...new Set(IMPORT_PATTERNS.flatMap(pattern => [...text.matchAll(pattern)].map(match => match[1])))];
 }
 
-function withoutExtension(file: string): string {
+export function withoutExtension(file: string): string {
   return file.replace(/\.(?:ts|js|mts|mjs)$/, '');
 }
 
@@ -300,9 +318,37 @@ export function isCoreTarget(file: string): boolean {
   return file.startsWith(`${CORE_ROOT}/`) && file.endsWith('.ts') && !file.endsWith('.d.ts');
 }
 
-export function defaultTargets(coreFiles: readonly string[], testsOf: (file: string) => readonly string[], changed: readonly string[]): string[] {
+export interface TestSource {
+  file: string;
+  text: string;
+}
+
+export interface TargetChanges {
+  coreFiles: readonly string[];
+  changed: readonly string[];
+  testSources: readonly TestSource[];
+  baseTestSources: readonly TestSource[];
+  acceptedFiles: readonly string[];
+}
+
+export function isDirectTestFile(file: string): boolean {
+  return file.endsWith('.test.ts') && DIRECT_TEST_ROOTS.some(root => file.startsWith(`${root}/`));
+}
+
+export function isTestHelper(file: string): boolean {
+  return file.startsWith('tests/') && !file.endsWith('.test.ts');
+}
+
+export function defaultTargets({ coreFiles, changed, testSources, baseTestSources, acceptedFiles }: TargetChanges): string[] {
   const changedSet = new Set(changed);
-  return coreFiles.filter(file => changedSet.has(file) || testsOf(file).some(test => changedSet.has(test))).sort();
+  const helpers = new Set(changed.filter(isTestHelper).map(withoutExtension));
+  const changedTests = new Set([
+    ...changed.filter(isDirectTestFile),
+    ...testSources.filter(source => importTargets(source.file, source.text).some(imported => helpers.has(imported))).map(source => source.file)
+  ]);
+  const sources = [...testSources, ...baseTestSources].filter(source => changedTests.has(source.file));
+  const named = new Set(acceptedFiles);
+  return coreFiles.filter(file => changedSet.has(file) || named.has(file) || directTests(file, sources).length > 0).sort();
 }
 
 export function defaultConcurrency(cores: number): number {
@@ -342,7 +388,17 @@ export function parseArguments(args: readonly string[]): ParsedArguments {
 }
 
 export function fileSlug(file: string): string {
-  return file.replace(/[^a-zA-Z0-9]+/g, '-');
+  return file.replace(/[^a-zA-Z0-9.-]/g, character => `_${(character.codePointAt(0) ?? 0).toString(16)}_`);
+}
+
+export function lockRefusal(file: string, holder: LockHolder | undefined, alive: boolean): string {
+  if (holder === undefined) {
+    return `mutate cannot start, because the lock ${file} exists and holds no valid process id and start time. Fix: make sure that no other mutate run is in progress, remove ${file}, and run ${MUTATE_COMMAND} again.`;
+  }
+  if (alive) {
+    return `mutate cannot start, because the process ${holder.pid}, which started at ${holder.startedAt}, holds the lock ${file}. Fix: wait for the process ${holder.pid} to end, or, if no mutate run is in progress, remove ${file}, and run ${MUTATE_COMMAND} again.`;
+  }
+  return `mutate cannot start, because the lock ${file} names the process ${holder.pid}, which started at ${holder.startedAt}, and that process does not exist, so its run ended without a release of the lock. Fix: remove ${file}, and run ${MUTATE_COMMAND} again.`;
 }
 
 const REUSED_PATTERN = /(\d+) of (\d+) mutant result\(s\) are reused/;

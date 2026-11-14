@@ -8,11 +8,15 @@ import {
   defaultConcurrency,
   defaultTargets,
   directTests,
+  fileSlug,
   formatFileLine,
   formatTotalLine,
   isCoreTarget,
+  isDirectTestFile,
+  isTestHelper,
   keyMutants,
   keyText,
+  lockRefusal,
   noTargetsLine,
   originalText,
   parseAcceptedList,
@@ -104,10 +108,20 @@ describe('the decision of a mutate run', () => {
     assert.equal(decide([result(SOURCE, [mutant(2, 7, 16, { status: 'Timeout' })])], [], [], ACCEPTED_LIST_FILE).exitCode, 0);
   });
 
-  it('counts no survivor for Killed, CompileError, RuntimeError, and Ignored', () => {
-    const statuses = ['Killed', 'CompileError', 'RuntimeError', 'Ignored'];
+  it('counts no survivor for Killed, CompileError, and RuntimeError', () => {
+    const statuses = ['Killed', 'CompileError', 'RuntimeError'];
     const ran = result(SOURCE, statuses.map((status, index) => mutant(2, 7, 16, { status, replacement: `r${index}` })));
     assert.equal(decide([ran], [], [], ACCEPTED_LIST_FILE).survivors.length, 0);
+  });
+
+  it('counts Ignored as a survivor, with the same problem line and key', () => {
+    const ran = result(SOURCE, [mutant(2, 7, 16, { status: 'Ignored' })]);
+    const decision = decide([ran], [], [], ACCEPTED_LIST_FILE);
+    assert.deepEqual(decision.survivors.map(survivor => survivor.status), ['Ignored'], 'Fix: add Ignored to the survivor statuses.');
+    assert.equal(decision.exitCode, 1);
+    assert.match(decision.problems[0], /^Ignored: src\/core\/clamp\.ts:2 EqualityOperator "value < 0" -> "value <= 0" \(occurrence 0\)\./);
+    assert.match(decision.problems[0], FIX_END);
+    assert.equal(decide([ran], [], [entryFor(ran, 0)], ACCEPTED_LIST_FILE).exitCode, 0);
   });
 
   it('fails on a target with mutants and no direct test, with a Fix: text that names the file', () => {
@@ -121,6 +135,22 @@ describe('the decision of a mutate run', () => {
     const decision = decide([], [{ file: FILE, mutantCount: 4, kind: 'run-failed', detail: 'exit code 1' }], [], ACCEPTED_LIST_FILE);
     assert.equal(decision.exitCode, 1);
     assert.match(decision.problems[0], FIX_END);
+  });
+
+  it('names a file that Stryker cannot parse and a report that is not valid JSON, with a Fix: text', () => {
+    const parse = decide([], [{ file: FILE, mutantCount: 0, kind: 'parse-failed', detail: 'Unexpected token (2:0)' }], [], ACCEPTED_LIST_FILE);
+    assert.match(parse.problems[0], /^Stryker cannot parse src\/core\/clamp\.ts \(Unexpected token \(2:0\)\)\. Fix: /);
+    const report = decide([], [{ file: FILE, mutantCount: 4, kind: 'bad-report', detail: 'Unexpected end of JSON input', report: 'r/report.json', incremental: 'r/incremental.json' }], [], ACCEPTED_LIST_FILE);
+    assert.match(report.problems[0], /^The Stryker report r\/report\.json for src\/core\/clamp\.ts is not valid JSON/);
+    for (const problem of [...parse.problems, ...report.problems]) assert.match(problem, FIX_END);
+  });
+
+  it('refuses a held lock with a text that names the lock file and ends with Fix:', () => {
+    for (const text of [lockRefusal('m.lock', undefined, false), lockRefusal('m.lock', { pid: 7, startedAt: 't' }, true), lockRefusal('m.lock', { pid: 7, startedAt: 't' }, false)]) {
+      assert.match(text, /^mutate cannot start/);
+      assert.ok(text.includes('remove m.lock'), text);
+      assert.match(text, FIX_END);
+    }
   });
 
   it('passes with 0 targets', () => {
@@ -161,19 +191,46 @@ describe('the output of a mutate run', () => {
 
 describe('the targets of mutate', () => {
   const coreFiles = ['src/core/a.ts', 'src/core/b.ts', 'src/core/c.ts'];
-  const tests: Record<string, string[]> = { 'src/core/a.ts': ['tests/unit/a.test.ts'], 'src/core/b.ts': ['tests/unit/b.test.ts', 'tests/property/b.test.ts'], 'src/core/c.ts': [] };
-  const testsOf = (file: string): string[] => tests[file] ?? [];
+  const testSources = [
+    { file: 'tests/unit/a.test.ts', text: "import { a } from '../../src/core/a';\nimport { check } from '../support/check';\n" },
+    { file: 'tests/unit/b.test.ts', text: "import { b } from '../../src/core/b';\n" },
+    { file: 'tests/property/b.test.ts', text: "import { b } from '../../src/core/b';\n" },
+    { file: 'tests/unit/other.test.ts', text: "import { o } from '../../src/mcp/other';\n" }
+  ];
+
+  function targets(changed: string[], extra: { baseTestSources?: Array<{ file: string; text: string }>; acceptedFiles?: string[] } = {}): string[] {
+    return defaultTargets({ coreFiles, changed, testSources, baseTestSources: extra.baseTestSources ?? [], acceptedFiles: extra.acceptedFiles ?? [] });
+  }
 
   it('takes a changed source file', () => {
-    assert.deepEqual(defaultTargets(coreFiles, testsOf, ['src/core/c.ts']), ['src/core/c.ts']);
+    assert.deepEqual(targets(['src/core/c.ts']), ['src/core/c.ts']);
   });
 
   it('takes a file whose direct test file changed', () => {
-    assert.deepEqual(defaultTargets(coreFiles, testsOf, ['tests/property/b.test.ts']), ['src/core/b.ts']);
+    assert.deepEqual(targets(['tests/property/b.test.ts']), ['src/core/b.ts']);
   });
 
   it('takes no file for a change outside src/core and its direct tests', () => {
-    assert.deepEqual(defaultTargets(coreFiles, testsOf, ['src/mcp/server.ts', 'README.md', 'tests/unit/other.test.ts']), []);
+    assert.deepEqual(targets(['src/mcp/server.ts', 'README.md', 'tests/unit/other.test.ts', 'tests/guards/x.test.ts']), []);
+  });
+
+  it('takes a module that a changed or deleted test file imported at the base commit', () => {
+    assert.deepEqual(targets(['tests/unit/gone.test.ts'], { baseTestSources: [{ file: 'tests/unit/gone.test.ts', text: "import { c } from '../../src/core/c';\n" }] }), ['src/core/c.ts']);
+    assert.deepEqual(targets(['tests/unit/other.test.ts'], { baseTestSources: [{ file: 'tests/unit/other.test.ts', text: "import { c } from '../../src/core/c';\n" }] }), ['src/core/c.ts']);
+  });
+
+  it('takes the modules of the direct test files that import a changed helper, one level deep', () => {
+    assert.deepEqual(targets(['tests/support/check.ts']), ['src/core/a.ts']);
+    assert.deepEqual(targets(['tests/support/deeper.ts']), []);
+  });
+
+  it('takes the files that the accepted list names', () => {
+    assert.deepEqual(targets(['tests/support/mutation-accepted.json'], { acceptedFiles: ['src/core/b.ts', 'src/core/gone.ts'] }), ['src/core/b.ts']);
+  });
+
+  it('marks direct test files and helpers', () => {
+    assert.deepEqual(['tests/unit/a.test.ts', 'tests/property/b.test.ts', 'tests/guards/c.test.ts', 'tests/unit/d.ts'].filter(isDirectTestFile), ['tests/unit/a.test.ts', 'tests/property/b.test.ts']);
+    assert.deepEqual(['tests/support/check.ts', 'tests/unit/a.test.ts', 'src/core/a.ts'].filter(isTestHelper), ['tests/support/check.ts']);
   });
 
   it('takes only .ts files under src/core, with no declaration file', () => {
@@ -191,6 +248,12 @@ describe('the targets of mutate', () => {
     ];
     assert.deepEqual(directTests('src/core/a.ts', sources), ['tests/property/a.test.ts', 'tests/unit/a.test.ts', 'tests/unit/multi.test.ts']);
     assert.deepEqual(directTests('src/core/schemas/index.ts', sources), ['tests/unit/index.test.ts']);
+  });
+
+  it('gives each target its own folder name', () => {
+    const slugs = ['src/core/a-b.ts', 'src/core/a/b.ts', 'src/core/a_b.ts', 'src/core/a.b.ts'].map(fileSlug);
+    assert.equal(new Set(slugs).size, slugs.length, `${slugs.join(', ')}. Fix: make fileSlug give a different name for each path.`);
+    assert.ok(slugs.every(slug => /^[A-Za-z0-9._-]+$/.test(slug)), slugs.join(', '));
   });
 
   it('defaults the concurrency to half of the cores, and at least 1', () => {
