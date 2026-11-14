@@ -121,7 +121,21 @@ function options(): Parameters<typeof runCertify>[0] {
   return { gates: FAKE_GATES, host: fakeHost, directory: path.join(directory, 'certification'), cwd: directory, keepGoing: false, print: () => undefined, now: () => new Date(Date.UTC(2026, 1, 1)) };
 }
 
-const REFUSAL = new RegExp(`^certify runs in the process ${process.pid}, which started at [^ ]+ and holds the lock certification/certify\\.lock\\. Fix: wait for the process ${process.pid} to end, and run npm run certify again\\.$`);
+function liveRefusal(pid: number, startedAt: string): string {
+  return `certify cannot start, because the process ${pid}, which started at ${startedAt}, holds the lock certification/certify.lock. Fix: wait for the process ${pid} to end, or, if no certify run is in progress, remove certification/certify.lock, and run npm run certify again.`;
+}
+
+const LOCK_START = '2026-01-01T00:00:00.000Z';
+
+async function assertLockRefusal(content: string, expected: string): Promise<void> {
+  mkdirSync(path.dirname(lockPath()), { recursive: true });
+  writeFileSync(lockPath(), content);
+  const errors: string[] = [];
+  assert.equal(await certifyCommand(options(), line => errors.push(line)), 1, 'Fix: give exit code 1 to a run that finds a lock.');
+  assert.deepEqual(errors, [expected], 'Fix: refuse each lock that this run did not make, and do not take it over.');
+  assert.equal(readFileSync(lockPath(), 'utf8'), content, 'Fix: do not change or remove a lock that this run did not make.');
+  assert.equal(ran('alpha'), false, 'Fix: run no gate when the lock is held.');
+}
 
 async function certify(keepGoing = false, gates: readonly Gate[] = FAKE_GATES, host: CertifyHost = fakeHost): Promise<CertifyOutcome & { lines: string[] }> {
   for (const gate of gates) rmSync(path.join(directory, `ran-${fileOf(gate.name)}`), { force: true });
@@ -207,6 +221,8 @@ describe('the certify runner on fake gates', () => {
     assert.equal(saved.runs[0].finished, false);
     assert.equal(saved.runs[0].state, 'stopped');
     assert.deepEqual(saved.runs[0].gates.map(gate => `${gate.name}=${gate.status}`), ['alpha=fail']);
+    assert.ok(existsSync(lockPath()), 'Fix: keep the lock of a run that ends with SIGKILL, because no other run may remove it.');
+    rmSync(lockPath());
 
     setMode('alpha', 'pass');
     setMode('beta:unit', 'pass');
@@ -220,8 +236,9 @@ describe('the certify runner on fake gates', () => {
     setMode('alpha', 'wait');
     const first = certify();
     await waitFor(() => ran('alpha'), 'the first run to start the gate alpha');
+    const holder = JSON.parse(readFileSync(lockPath(), 'utf8')) as { pid: number; startedAt: string };
     await assert.rejects(runCertify(options()), (error: Error) => {
-      assert.match(error.message, REFUSAL);
+      assert.equal(error.message, liveRefusal(process.pid, holder.startedAt));
       return true;
     }, 'Fix: take the lock certify.lock in runCertify before the record is read.');
     writeFileSync(path.join(directory, 'release-alpha'), 'yes');
@@ -234,24 +251,23 @@ describe('the certify runner on fake gates', () => {
     assert.equal(existsSync(lockPath()), false, 'Fix: release the lock at the end of the run.');
   });
 
-  it('gives exit code 1 and the Fix: text to a run that finds a live lock, and keeps that lock', async () => {
-    mkdirSync(path.dirname(lockPath()), { recursive: true });
-    const held = `${JSON.stringify({ pid: process.pid, startedAt: '2026-01-01T00:00:00.000Z' })}\n`;
-    writeFileSync(lockPath(), held);
-    const errors: string[] = [];
-    assert.equal(await certifyCommand(options(), line => errors.push(line)), 1);
-    assert.match(errors.join('\n'), REFUSAL);
-    assert.equal(readFileSync(lockPath(), 'utf8'), held);
-    assert.equal(ran('alpha'), false);
+  it('refuses a lock of a live certify run with exit code 1, names the lock file, and keeps the lock', async () => {
+    await assertLockRefusal(`${JSON.stringify({ pid: process.pid, startedAt: LOCK_START })}\n`, liveRefusal(process.pid, LOCK_START));
   });
 
-  it('takes over a lock whose process does not exist, says so, and releases it at the end', async () => {
-    mkdirSync(path.dirname(lockPath()), { recursive: true });
-    writeFileSync(lockPath(), JSON.stringify({ pid: 999999, startedAt: '2026-01-01T00:00:00.000Z' }));
-    const outcome = await certify();
-    assert.equal(outcome.exitCode, 0, outcome.lines.join('\n'));
-    assert.equal(outcome.lines[0], 'certify took over the stale lock certification/certify.lock of the process 999999, which started at 2026-01-01T00:00:00.000Z, because that process does not exist.');
-    assert.equal(existsSync(lockPath()), false);
+  it('refuses a lock whose process id belongs to another live process, and names the lock file to remove', async () => {
+    await assertLockRefusal(`${JSON.stringify({ pid: 1, startedAt: LOCK_START })}\n`, liveRefusal(1, LOCK_START));
+  });
+
+  it('refuses a lock whose process does not exist, does not take it over, and keeps the lock', async () => {
+    await assertLockRefusal(
+      JSON.stringify({ pid: 999999, startedAt: LOCK_START }),
+      `certify cannot start, because the lock certification/certify.lock names the process 999999, which started at ${LOCK_START}, and that process does not exist, so its run ended without a release of the lock. Fix: remove certification/certify.lock, and run npm run certify again.`
+    );
+  });
+
+  it('refuses a lock that does not parse, and keeps the lock', async () => {
+    await assertLockRefusal('not a lock', 'certify cannot start, because the lock certification/certify.lock holds no valid process id and start time. Fix: remove certification/certify.lock, and run npm run certify again.');
   });
 
   it('releases the lock when the run throws', async () => {

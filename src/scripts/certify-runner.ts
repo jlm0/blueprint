@@ -22,7 +22,6 @@ import {
   runId,
   runReasons,
   shouldStop,
-  staleLockNotice,
   stateOf,
   statusAfterRun,
   unreadableRecord,
@@ -149,28 +148,7 @@ function readIfPresent(file: string): string | undefined {
   }
 }
 
-function moveStaleLock(lockPath: string, seen: string): boolean {
-  const aside = `${lockPath}.${randomUUID()}.stale`;
-  try {
-    renameSync(lockPath, aside);
-  } catch (error) {
-    if (errorCode(error) === 'ENOENT') return false;
-    throw error;
-  }
-  if (readFileSync(aside, 'utf8') === seen) {
-    rmSync(aside, { force: true });
-    return true;
-  }
-  try {
-    linkSync(aside, lockPath);
-  } catch (error) {
-    if (errorCode(error) !== 'EEXIST') throw error;
-  }
-  rmSync(aside, { force: true });
-  return false;
-}
-
-export function takeLock(lockPath: string, holder: LockHolder, file: string, print: (line: string) => void): () => void {
+export function takeLock(lockPath: string, holder: LockHolder, file: string): () => void {
   const content = formatLock(holder);
   const temporary = `${lockPath}.${randomUUID()}.tmp`;
   writeFileSync(temporary, content);
@@ -187,8 +165,7 @@ export function takeLock(lockPath: string, holder: LockHolder, file: string, pri
       const seen = readIfPresent(lockPath);
       if (seen === undefined) continue;
       const current = parseLock(seen);
-      if (current !== undefined && processExists(current.pid)) throw new Error(lockRefusal(file, current));
-      if (moveStaleLock(lockPath, seen)) print(staleLockNotice(file, current));
+      throw new Error(lockRefusal(file, current, current !== undefined && processExists(current.pid)));
     }
   } finally {
     rmSync(temporary, { force: true });
@@ -271,7 +248,7 @@ export async function runCertify(options: CertifyOptions): Promise<CertifyOutcom
   const startedAt = (options.now ?? (() => new Date()))().toISOString();
   const lockPath = path.join(options.directory, 'certify.lock');
   mkdirSync(options.directory, { recursive: true });
-  const release = takeLock(lockPath, { pid: process.pid, startedAt }, path.relative(options.cwd, lockPath), options.print);
+  const release = takeLock(lockPath, { pid: process.pid, startedAt }, path.relative(options.cwd, lockPath));
   let active: ChildProcess | undefined;
   const onSignal = (signal: NodeJS.Signals): void => {
     active?.kill(signal);

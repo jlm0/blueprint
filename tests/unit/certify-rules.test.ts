@@ -19,7 +19,6 @@ import {
   recordRun,
   runReasons,
   shouldStop,
-  staleLockNotice,
   stateOf,
   statusAfterRun,
   unreadableRecord,
@@ -298,14 +297,20 @@ describe('the lock of certify', () => {
     }
   });
 
-  it('names the process, the start time, and the lock file in the refusal, and ends it with a Fix: sentence', () => {
-    const refusal = lockRefusal('certification/certify.lock', { pid: 4321, startedAt: '2026-01-01T00:00:00.000Z' });
-    assert.equal(refusal, 'certify runs in the process 4321, which started at 2026-01-01T00:00:00.000Z and holds the lock certification/certify.lock. Fix: wait for the process 4321 to end, and run npm run certify again.');
+  it('names the live process, the start time, and the lock file in the refusal, and tells to remove the lock only when no run is in progress', () => {
+    const refusal = lockRefusal('certification/certify.lock', { pid: 4321, startedAt: '2026-01-01T00:00:00.000Z' }, true);
+    assert.equal(refusal, 'certify cannot start, because the process 4321, which started at 2026-01-01T00:00:00.000Z, holds the lock certification/certify.lock. Fix: wait for the process 4321 to end, or, if no certify run is in progress, remove certification/certify.lock, and run npm run certify again.');
     assert.match(lockContention('certification/certify.lock'), FIX_SENTENCE);
   });
 
-  it('names the stale process in the takeover notice', () => {
-    assert.match(staleLockNotice('certify.lock', { pid: 4321, startedAt: 'x' }), /stale lock certify\.lock of the process 4321/);
-    assert.match(staleLockNotice('certify.lock', undefined), /held no process id/);
+  it('says that the process of a dead lock does not exist, and tells to remove the lock file', () => {
+    const refusal = lockRefusal('certification/certify.lock', { pid: 4321, startedAt: '2026-01-01T00:00:00.000Z' }, false);
+    assert.equal(refusal, 'certify cannot start, because the lock certification/certify.lock names the process 4321, which started at 2026-01-01T00:00:00.000Z, and that process does not exist, so its run ended without a release of the lock. Fix: remove certification/certify.lock, and run npm run certify again.');
+  });
+
+  it('names the lock file of a lock that does not parse, and tells to remove it', () => {
+    for (const alive of [true, false]) {
+      assert.equal(lockRefusal('certification/certify.lock', undefined, alive), 'certify cannot start, because the lock certification/certify.lock holds no valid process id and start time. Fix: remove certification/certify.lock, and run npm run certify again.');
+    }
   });
 });

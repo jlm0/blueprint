@@ -145,18 +145,16 @@ export function parseLock(text: string): LockHolder | undefined {
   return undefined;
 }
 
-export function lockRefusal(file: string, holder: LockHolder): string {
-  return `certify runs in the process ${holder.pid}, which started at ${holder.startedAt} and holds the lock ${file}. Fix: wait for the process ${holder.pid} to end, and run ${CERTIFY_COMMAND} again.`;
+export function lockRefusal(file: string, holder: LockHolder | undefined, alive: boolean): string {
+  if (holder === undefined) return `certify cannot start, because the lock ${file} holds no valid process id and start time. Fix: remove ${file}, and run ${CERTIFY_COMMAND} again.`;
+  if (alive) {
+    return `certify cannot start, because the process ${holder.pid}, which started at ${holder.startedAt}, holds the lock ${file}. Fix: wait for the process ${holder.pid} to end, or, if no certify run is in progress, remove ${file}, and run ${CERTIFY_COMMAND} again.`;
+  }
+  return `certify cannot start, because the lock ${file} names the process ${holder.pid}, which started at ${holder.startedAt}, and that process does not exist, so its run ended without a release of the lock. Fix: remove ${file}, and run ${CERTIFY_COMMAND} again.`;
 }
 
 export function lockContention(file: string): string {
   return `certify could not take the lock ${file}, because another certify run changed it at the same time. Fix: wait for the other certify run to end, and run ${CERTIFY_COMMAND} again.`;
-}
-
-export function staleLockNotice(file: string, holder: LockHolder | undefined): string {
-  return holder === undefined
-    ? `certify took over the lock ${file}, because it held no process id.`
-    : `certify took over the stale lock ${file} of the process ${holder.pid}, which started at ${holder.startedAt}, because that process does not exist.`;
 }
 
 export function gateListProblems(gates: readonly Gate[]): string[] {
