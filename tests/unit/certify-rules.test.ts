@@ -18,6 +18,7 @@ import {
   stateOf,
   statusAfterRun,
   unreadableRecord,
+  unfinishedRun,
   type CertifyRecord,
   type CertifyRun,
   type GateResult,
@@ -59,6 +60,14 @@ describe('the flake rule of certify', () => {
     assert.equal(statusAfter(record, 'test:unit', 'A', true), 'flaky', 'Fix: keep the failure count of a hash in recordRun after a flaky run.');
   });
 
+  it('gives flaky to a pass after a failure in a run that did not finish', () => {
+    const record = recordRun(emptyRecord(), unfinishedRun('2026-01-01T00:00:00.000Z', CLEAN, [gate('test:unit', 'fail', 'A')]));
+    assert.equal(record.runs[0].state, 'stopped');
+    assert.equal(record.runs[0].finished, false);
+    assert.match(record.runs[0].reasons[0], FIX_SENTENCE);
+    assert.equal(statusAfter(record, 'test:unit', 'A', true), 'flaky', 'Fix: count the failures of a run that did not finish in recordRun.');
+  });
+
   it('gives pass to a pass on hash B after a failure on hash A', () => {
     const record = recordRun(emptyRecord(), run('2026-01-01T00:00:00.000Z', [gate('test:unit', 'fail', 'A')]));
     assert.equal(statusAfter(record, 'test:unit', 'B', true), 'pass', 'Fix: read the earlier results of the same hash only.');
@@ -83,6 +92,12 @@ describe('the failure budget of certify', () => {
   it('spends the budget at 3 failures in sequence', () => {
     const reasons = reasonsFor({ gates: [gate('test:unit', 'fail')], earlierRuns: failingRuns(2) });
     assert.ok(reasons.some(reason => reason.includes('failed in 3 runs in sequence') && reason.includes('ask a person to decide')), reasons.join('\n'));
+  });
+
+  it('counts a failure of a run that did not finish', () => {
+    const earlierRuns = [...failingRuns(1), unfinishedRun('2026-01-05T00:00:00.000Z', CLEAN, [gate('test:unit', 'fail')])];
+    const reasons = reasonsFor({ gates: [gate('test:unit', 'fail')], earlierRuns });
+    assert.ok(reasons.some(reason => reason.includes('failed in 3 runs in sequence')), reasons.join('\n'));
   });
 
   it('keeps the budget at 2 failures in sequence', () => {

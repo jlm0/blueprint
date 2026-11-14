@@ -19,6 +19,7 @@ import {
   stateOf,
   statusAfterRun,
   unreadableRecord,
+  unfinishedRun,
   type CertifyRecord,
   type CertifyRun,
   type GateResult,
@@ -168,19 +169,21 @@ export async function runCertify(options: CertifyOptions): Promise<CertifyOutcom
   const problems = gateListProblems(options.gates);
   const before = options.host.tree();
   const gates: GateResult[] = [];
+  writeRecord(recordPath, recordRun(record, unfinishedRun(startedAt, before, gates)));
   let stopped = problems.length > 0;
   for (const gate of options.gates) {
     const result: GateResult = stopped
       ? { name: gate.name, hash: null, status: 'not-run', source: null, durationMs: 0 }
       : await runGate(gate, options, record, logDirectory);
     gates.push(result);
+    writeRecord(recordPath, recordRun(record, unfinishedRun(startedAt, before, gates)));
     options.print(formatGateLine(result));
     if (shouldStop(result.status, options.keepGoing)) stopped = true;
   }
   const tree = mergeTrees(before, options.host.tree());
   const reasons = [...problems, ...runReasons({ gates, testGates: new Set(options.gates.filter(gate => gate.tests).map(gate => gate.name)), tree, earlierRuns: record.runs })];
   const state = stateOf(reasons);
-  const run: CertifyRun = { startedAt, commit: tree.commit, tree: tree.clean ? 'clean' : 'dirty', changes: tree.changes, state, reasons, gates };
+  const run: CertifyRun = { startedAt, commit: tree.commit, tree: tree.clean ? 'clean' : 'dirty', changes: tree.changes, state, reasons, gates, finished: true };
   const next = recordRun(record, run);
   writeRecord(recordPath, next);
   pruneLogs(logRoot, next);

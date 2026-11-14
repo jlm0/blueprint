@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { GATES, type Gate } from '../../src/scripts/certify-gates';
 import { childEnv, runCertify, turboHost, type CertifyHost, type CertifyOutcome } from '../../src/scripts/certify-runner';
@@ -18,8 +19,24 @@ console.log(\`\${name} output\`);
 if (process.argv[3] === 'tests') {
   console.log(['ℹ tests 2', 'ℹ pass 2', \`ℹ fail \${mode === 'fail' ? 1 : 0}\`, \`ℹ todo \${mode === 'todo' ? 1 : 0}\`].join('\\n'));
 }
+if (mode === 'kill-parent') process.kill(process.ppid, 'SIGKILL');
 process.exitCode = mode === 'fail' ? 1 : 0;
 `;
+
+const DRIVER_SCRIPT = `
+import path from 'node:path';
+const [runnerUrl, directory, gatesJson] = process.argv.slice(2);
+const { runCertify } = await import(runnerUrl);
+const host = {
+  plan: () => ({ hash: 'h1', cached: false }),
+  command: gate => ({ file: process.execPath, args: ['gate.mjs', gate.name, ...(gate.tests ? ['tests'] : [])] }),
+  tree: () => ({ commit: 'c1', clean: true, changes: [] })
+};
+const outcome = await runCertify({ gates: JSON.parse(gatesJson), host, directory: path.join(directory, 'certification'), cwd: directory, keepGoing: true, print: line => console.log(line) });
+process.exitCode = outcome.exitCode;
+`;
+
+const RUNNER_URL = pathToFileURL(path.resolve('src/scripts/certify-runner.ts')).href;
 
 const FAKE_GATES: readonly Gate[] = [
   { name: 'alpha', mode: 'cached', tests: false },
@@ -35,7 +52,7 @@ function fileOf(name: string): string {
   return name.replace(/[^a-z0-9-]/gi, '-');
 }
 
-function setMode(name: string, mode: 'pass' | 'fail' | 'todo'): void {
+function setMode(name: string, mode: 'pass' | 'fail' | 'todo' | 'kill-parent'): void {
   writeFileSync(path.join(directory, `mode-${fileOf(name)}`), mode);
 }
 
@@ -63,6 +80,11 @@ const fakeHost: CertifyHost = {
     return tree;
   }
 };
+
+function certifyInChild(gates: readonly Gate[] = FAKE_GATES): ReturnType<typeof spawnSync> {
+  writeFileSync(path.join(directory, 'driver.mjs'), DRIVER_SCRIPT);
+  return spawnSync(process.execPath, ['--import', 'tsx', path.join(directory, 'driver.mjs'), RUNNER_URL, directory, JSON.stringify(gates)], { encoding: 'utf8', env: childEnv() });
+}
 
 async function certify(keepGoing = false, gates: readonly Gate[] = FAKE_GATES, host: CertifyHost = fakeHost): Promise<CertifyOutcome & { lines: string[] }> {
   for (const gate of gates) rmSync(path.join(directory, `ran-${fileOf(gate.name)}`), { force: true });
@@ -130,6 +152,26 @@ describe('the certify runner on fake gates', () => {
     assert.equal(replayed.run.gates[1].status, 'flaky');
     assert.notEqual(replayed.exitCode, 0);
     assert.deepEqual(record().results['beta:unit'].h1, { pass: 2, fail: 1, lastRunAt: replayed.run.startedAt });
+  });
+
+  it('keeps the failure of a run that ends in the middle, so that a later pass on the same hash is flaky', async () => {
+    setMode('alpha', 'fail');
+    setMode('beta:unit', 'kill-parent');
+    const killed = certifyInChild();
+    assert.equal(killed.signal, 'SIGKILL', `${killed.stdout}${killed.stderr}`);
+    assert.ok(existsSync(path.join(directory, 'certification', 'record.json')), 'Fix: write the record after each gate.');
+    const saved = record();
+    assert.equal(saved.runs.length, 1);
+    assert.equal(saved.runs[0].finished, false);
+    assert.equal(saved.runs[0].state, 'stopped');
+    assert.deepEqual(saved.runs[0].gates.map(gate => `${gate.name}=${gate.status}`), ['alpha=fail']);
+
+    setMode('alpha', 'pass');
+    setMode('beta:unit', 'pass');
+    const later = await certify();
+    assert.equal(later.run.gates[0].status, 'flaky', later.lines.join('\n'));
+    assert.notEqual(later.exitCode, 0);
+    assert.equal(record().runs[1].finished, true);
   });
 
   it('gives pass to a pass on a new hash after a failure', async () => {

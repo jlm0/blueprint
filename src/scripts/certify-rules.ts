@@ -43,6 +43,7 @@ export interface CertifyRun {
   state: CertifyState;
   reasons: string[];
   gates: GateResult[];
+  finished?: boolean;
 }
 
 export interface HashResult {
@@ -84,6 +85,7 @@ function runProblem(run: unknown, where: string): string | undefined {
   if (typeof run.state !== 'string' || !STATES.has(run.state)) return `${where} has the unknown state ${JSON.stringify(run.state)}`;
   if (!Array.isArray(run.reasons)) return `${where} has no reasons list`;
   if (!Array.isArray(run.gates)) return `${where} has no gates list`;
+  if (run.finished !== undefined && typeof run.finished !== 'boolean') return `${where} has a finished field that is not true or false`;
   for (const [index, gate] of run.gates.entries()) {
     const problem = gateProblem(gate, `gate ${index} of ${where}`);
     if (problem !== undefined) return problem;
@@ -253,6 +255,12 @@ export function mergeTrees(before: TreeState, after: TreeState): TreeState {
   const changes = [...new Set([...before.changes, ...after.changes])];
   const commitChanged = before.commit !== after.commit;
   return { commit: before.commit, clean: before.clean && after.clean && !commitChanged, changes, ...(commitChanged ? { commitAfter: after.commit } : {}) };
+}
+
+export const UNFINISHED_REASON = `certify did not finish this run, because the process ended before the last gate. Fix: run ${CERTIFY_COMMAND} again, and let it end.`;
+
+export function unfinishedRun(startedAt: string, tree: TreeState, gates: readonly GateResult[]): CertifyRun {
+  return { startedAt, commit: tree.commit, tree: tree.clean ? 'clean' : 'dirty', changes: tree.changes, state: 'stopped', reasons: [UNFINISHED_REASON], gates: [...gates], finished: false };
 }
 
 export function stateOf(reasons: readonly string[]): CertifyState {
