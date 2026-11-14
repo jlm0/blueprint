@@ -26,6 +26,15 @@ if (mode === 'wait') {
   const until = Date.now() + 10000;
   while (!existsSync(\`release-\${file}\`) && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 50));
 }
+if (mode === 'hang-tree') {
+  const { spawn } = await import('node:child_process');
+  const grandchild = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 120000)'], { stdio: 'ignore' });
+  writeFileSync(\`grandchild-\${file}\`, String(grandchild.pid));
+}
+if (mode === 'hang' || mode === 'hang-tree') {
+  await new Promise(resolve => setTimeout(resolve, 120000));
+  writeFileSync(\`ended-\${file}\`, 'ended');
+}
 process.exitCode = mode === 'fail' ? 1 : 0;
 `;
 
@@ -58,7 +67,7 @@ function fileOf(name: string): string {
   return name.replace(/[^a-z0-9-]/gi, '-');
 }
 
-function setMode(name: string, mode: 'pass' | 'fail' | 'todo' | 'kill-parent' | 'wait'): void {
+function setMode(name: string, mode: 'pass' | 'fail' | 'todo' | 'kill-parent' | 'wait' | 'hang' | 'hang-tree'): void {
   writeFileSync(path.join(directory, `mode-${fileOf(name)}`), mode);
 }
 
@@ -96,10 +105,10 @@ function certifyInChild(gates: readonly Gate[] = FAKE_GATES): ReturnType<typeof 
   return spawnSync(process.execPath, driverArgs(gates), { encoding: 'utf8', env: childEnv() });
 }
 
-async function waitFor(condition: () => boolean, what: string): Promise<void> {
-  const until = Date.now() + 15000;
+async function waitFor(condition: () => boolean, what: string, limitMs = 15000): Promise<void> {
+  const until = Date.now() + limitMs;
   while (!condition()) {
-    if (Date.now() > until) throw new Error(`The test waited 15 s for ${what}. Fix: read the gate script and the runner, and correct the step that did not happen.`);
+    if (Date.now() > until) throw new Error(`The test waited ${limitMs / 1000} s for ${what}. Fix: read the gate script and the runner, and correct the step that did not happen.`);
     await new Promise(resolve => setTimeout(resolve, 50));
   }
 }
@@ -112,6 +121,16 @@ function processExists(pid: number): boolean {
     return false;
   }
 }
+
+function pidFrom(name: string): number {
+  return Number(readFileSync(path.join(directory, name), 'utf8'));
+}
+
+function killLeftOver(pids: readonly number[]): void {
+  for (const pid of pids.filter(processExists)) process.kill(pid, 'SIGKILL');
+}
+
+const SIGNAL_END_MS = 5000;
 
 function lockPath(): string {
   return path.join(directory, 'certification', 'certify.lock');
@@ -275,17 +294,40 @@ describe('the certify runner on fake gates', () => {
     assert.equal(existsSync(lockPath()), false, 'Fix: release the lock in a finally block.');
   });
 
-  it('releases the lock and stops the gate on SIGTERM, and keeps the run as not finished', async () => {
-    setMode('alpha', 'wait');
+  it('releases the lock and ends the gate on SIGTERM, and keeps the run as not finished', async () => {
+    setMode('alpha', 'hang');
     const child = spawn(process.execPath, driverArgs(FAKE_GATES), { env: childEnv(), stdio: 'ignore' });
     const exited = new Promise<number | null>(resolve => child.on('exit', code => resolve(code)));
     await waitFor(() => existsSync(path.join(directory, 'pid-alpha')), 'the child run to start the gate alpha');
-    const gatePid = Number(readFileSync(path.join(directory, 'pid-alpha'), 'utf8'));
-    child.kill('SIGTERM');
-    assert.equal(await exited, 143, 'Fix: exit with 128 plus the signal number after the release.');
-    assert.equal(existsSync(lockPath()), false, 'Fix: release the lock on a signal.');
-    await waitFor(() => !processExists(gatePid), 'the gate process to end after the signal');
-    assert.equal(record().runs[0].finished, false);
+    const gatePid = pidFrom('pid-alpha');
+    try {
+      child.kill('SIGTERM');
+      assert.equal(await exited, 143, 'Fix: exit with 128 plus the signal number after the release.');
+      assert.equal(existsSync(lockPath()), false, 'Fix: release the lock on a signal.');
+      await waitFor(() => !processExists(gatePid), 'the gate process to end after the signal', SIGNAL_END_MS);
+      assert.equal(existsSync(path.join(directory, 'ended-alpha')), false, 'Fix: send the signal to the gate, so that the gate does not run to its end.');
+      assert.equal(record().runs[0].finished, false);
+    } finally {
+      killLeftOver([gatePid]);
+    }
+  });
+
+  it('ends the gate and each process that the gate started on SIGINT', async () => {
+    setMode('alpha', 'hang-tree');
+    const child = spawn(process.execPath, driverArgs(FAKE_GATES), { env: childEnv(), stdio: 'ignore' });
+    const exited = new Promise<number | null>(resolve => child.on('exit', code => resolve(code)));
+    await waitFor(() => existsSync(path.join(directory, 'grandchild-alpha')), 'the gate alpha to start its own child process');
+    const gatePid = pidFrom('pid-alpha');
+    const grandchildPid = pidFrom('grandchild-alpha');
+    try {
+      child.kill('SIGINT');
+      assert.equal(await exited, 130, 'Fix: exit with 128 plus the signal number after the release.');
+      assert.equal(existsSync(lockPath()), false, 'Fix: release the lock on a signal.');
+      await waitFor(() => !processExists(gatePid), 'the gate process to end after the signal', SIGNAL_END_MS);
+      await waitFor(() => !processExists(grandchildPid), 'the child process of the gate to end after the signal', SIGNAL_END_MS);
+    } finally {
+      killLeftOver([gatePid, grandchildPid]);
+    }
   });
 
   it('gives pass to a pass on a new hash after a failure', async () => {

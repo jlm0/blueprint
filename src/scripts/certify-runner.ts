@@ -176,7 +176,7 @@ export function takeLock(lockPath: string, holder: LockHolder, file: string): ()
 function runCommand(command: GateCommand, cwd: string, onSpawn: (child: ChildProcess | undefined) => void): Promise<{ code: number; output: string }> {
   return new Promise(resolve => {
     const chunks: Buffer[] = [];
-    const child = spawn(command.file, command.args, { cwd, env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(command.file, command.args, { cwd, env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     onSpawn(child);
     child.stdout.on('data', (chunk: Buffer) => chunks.push(chunk));
     child.stderr.on('data', (chunk: Buffer) => chunks.push(chunk));
@@ -188,6 +188,15 @@ function runCommand(command: GateCommand, cwd: string, onSpawn: (child: ChildPro
       resolve({ code: code ?? 1, output: Buffer.concat(chunks).toString('utf8') });
     });
   });
+}
+
+function killGroup(child: ChildProcess, signal: NodeJS.Signals): void {
+  if (child.pid === undefined) return;
+  try {
+    process.kill(-child.pid, signal);
+  } catch {
+    child.kill(signal);
+  }
 }
 
 export function readRecord(recordPath: string, cwd: string): CertifyRecord {
@@ -251,7 +260,7 @@ export async function runCertify(options: CertifyOptions): Promise<CertifyOutcom
   const release = takeLock(lockPath, { pid: process.pid, startedAt }, path.relative(options.cwd, lockPath));
   let active: ChildProcess | undefined;
   const onSignal = (signal: NodeJS.Signals): void => {
-    active?.kill(signal);
+    if (active !== undefined) killGroup(active, signal);
     release();
     process.exit(128 + constants.signals[signal]);
   };
