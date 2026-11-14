@@ -116,15 +116,15 @@ export interface ReasonInput {
   earlierRuns: readonly CertifyRun[];
 }
 
-function retry(log: string | undefined): string {
-  return log === undefined ? `run ${CERTIFY_COMMAND} again` : `read ${log}, and run ${CERTIFY_COMMAND} again`;
+function retry(log: string | undefined, change: string): string {
+  return log === undefined ? `${change}, and run ${CERTIFY_COMMAND} again` : `read ${log}, ${change}, and run ${CERTIFY_COMMAND} again`;
 }
 
 function gateReasons(gate: GateResult, input: ReasonInput): string[] {
   const reasons: string[] = [];
   if (gate.status === 'fail') {
     const cause = gate.error === undefined ? '' : ` ${gate.error}`;
-    reasons.push(`The gate "${gate.name}" failed on the hash ${gate.hash ?? 'with no hash'}.${cause} Fix: correct the failure, ${retry(gate.log)}.`);
+    reasons.push(`The gate "${gate.name}" failed on the hash ${gate.hash ?? 'with no hash'}.${cause} Fix: ${retry(gate.log, 'correct the failure')}.`);
   }
   if (gate.status === 'flaky') {
     reasons.push(`The gate "${gate.name}" passed on the hash ${gate.hash}, and the record holds a failure of "${gate.name}" on the same hash, so the gate is flaky. Fix: find the cause of the earlier failure in the logs of the record, correct it, and run ${CERTIFY_COMMAND} again.`);
@@ -133,7 +133,7 @@ function gateReasons(gate: GateResult, input: ReasonInput): string[] {
     reasons.push(`The gate "${gate.name}" is skipped with no reason. Fix: write the reason in the skip of "${gate.name}" in src/scripts/certify-gates.ts, or remove the skip.`);
   }
   if (input.testGates.has(gate.name) && (gate.status === 'pass' || gate.status === 'flaky') && gate.tests === undefined) {
-    reasons.push(`The test gate "${gate.name}" printed no node:test summary, so certify cannot count its todo tests. Fix: make "${gate.name}" print the node:test summary lines "ℹ pass", "ℹ fail", and "ℹ todo", ${retry(gate.log)}.`);
+    reasons.push(`The test gate "${gate.name}" printed no node:test summary, so certify cannot count its todo tests. Fix: ${retry(gate.log, `make "${gate.name}" print the node:test summary lines "ℹ pass", "ℹ fail", and "ℹ todo"`)}.`);
   }
   if (gate.tests !== undefined && gate.tests.todo > 0) {
     const names = gate.tests.todoNames.length > 0 ? `: ${gate.tests.todoNames.map(name => `"${name}"`).join(', ')}` : '';
