@@ -14,3 +14,9 @@ describe('a suite with todo tests', () => {
     assert.equal(1 + 1, 3);
   });
 });
+
+describe('a todo suite', { todo: 'the suite waits for a rule' }, () => {
+  it('runs inside a todo suite', () => {
+    assert.equal(1 + 1, 2);
+  });
+});

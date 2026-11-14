@@ -102,7 +102,7 @@ describe('the certify runner on fake gates', () => {
     assert.equal(saved.runs[0].state, 'certified');
     assert.equal(saved.runs[0].tree, 'clean');
     assert.equal(saved.runs[0].commit, 'c1');
-    assert.deepEqual(saved.runs[0].gates[1].tests, { passed: 2, failed: 0, todo: 0, todoNames: [] });
+    assert.deepEqual(saved.runs[0].gates[1].tests, { passed: 2, failed: 0, todo: 0, todoNames: [], todoNamesIncludeSuites: false });
     assert.deepEqual(saved.results.alpha.h1, { pass: 1, fail: 0, lastRunAt: saved.runs[0].startedAt });
     assert.equal(saved.lastCertified?.startedAt, saved.runs[0].startedAt);
     const log = saved.runs[0].gates[0].log ?? '';
@@ -204,7 +204,7 @@ describe('the parser of certify on live node:test output', () => {
     delete env.NODE_TEST_CONTEXT;
     const result = spawnSync(process.execPath, ['--import', 'tsx', '--test', 'tests/data/certify/todo.fixture.ts'], { encoding: 'utf8', env });
     assert.equal(result.status, 0, `${result.stdout}${result.stderr}Fix: a todo test must not fail its suite.`);
-    assert.deepEqual(parseTestCounts(`${result.stdout}${result.stderr}`), { passed: 1, failed: 0, todo: 2, todoNames: ['waits for the record parser', 'fails and stays a todo'] });
+    assert.deepEqual(parseTestCounts(`${result.stdout}${result.stderr}`), { passed: 1, failed: 0, todo: 3, todoNames: ['waits for the record parser', 'fails and stays a todo', 'runs inside a todo suite'], todoNamesIncludeSuites: false });
   });
 });
 

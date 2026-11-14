@@ -13,6 +13,7 @@ export interface TestCounts {
   failed: number;
   todo: number;
   todoNames: string[];
+  todoNamesIncludeSuites?: boolean;
 }
 
 export interface GateResult {
@@ -75,8 +76,32 @@ export function gateListProblems(gates: readonly Gate[]): string[] {
 }
 
 const SUMMARY_LINE = /ℹ (pass|fail|todo) (\d+)\s*$/;
-const TODO_LINE = /[✔⚠] (.+) \([\d.]+m?s\) # .+$/;
+const GROUP_START = /^(.*?)▶ (.+)$/;
+const END_LINE = /^(.*?)[✔✖⚠] (.+) \([\d.]+m?s\)( # .+)?$/;
 const SUMMARY_START = /ℹ tests \d+\s*$/;
+
+function todoNamesOf(lines: readonly string[], todo: number): Pick<TestCounts, 'todoNames' | 'todoNamesIncludeSuites'> {
+  const open: Array<{ lead: string; name: string }> = [];
+  const leaves: string[] = [];
+  const groups: string[] = [];
+  for (const line of lines) {
+    const start = GROUP_START.exec(line);
+    if (start) {
+      open.push({ lead: start[1], name: start[2] });
+      continue;
+    }
+    const end = END_LINE.exec(line);
+    if (!end) continue;
+    const top = open.at(-1);
+    const closesGroup = top !== undefined && top.lead === end[1] && top.name === end[2];
+    if (closesGroup) open.pop();
+    if (end[3] === undefined) continue;
+    (closesGroup ? groups : leaves).push(end[2]);
+  }
+  return leaves.length === todo || groups.length === 0
+    ? { todoNames: leaves, todoNamesIncludeSuites: false }
+    : { todoNames: [...leaves, ...groups], todoNamesIncludeSuites: true };
+}
 
 export function parseTestCounts(output: string): TestCounts | undefined {
   const lines = output.split(/\r?\n/);
@@ -88,11 +113,8 @@ export function parseTestCounts(output: string): TestCounts | undefined {
     if (match && !counts.has(match[1])) counts.set(match[1], Number(match[2]));
   }
   if (!counts.has('pass') || !counts.has('fail') || !counts.has('todo')) return undefined;
-  const todoNames = lines.slice(0, summaryStart).flatMap(line => {
-    const match = TODO_LINE.exec(line);
-    return match ? [match[1]] : [];
-  });
-  return { passed: counts.get('pass') ?? 0, failed: counts.get('fail') ?? 0, todo: counts.get('todo') ?? 0, todoNames };
+  const todo = counts.get('todo') ?? 0;
+  return { passed: counts.get('pass') ?? 0, failed: counts.get('fail') ?? 0, todo, ...todoNamesOf(lines.slice(0, summaryStart), todo) };
 }
 
 export function statusAfterRun(passed: boolean, earlier: HashResult | undefined): 'pass' | 'fail' | 'flaky' {
@@ -136,7 +158,8 @@ function gateReasons(gate: GateResult, input: ReasonInput): string[] {
     reasons.push(`The test gate "${gate.name}" printed no node:test summary, so certify cannot count its todo tests. Fix: ${retry(gate.log, `make "${gate.name}" print the node:test summary lines "ℹ pass", "ℹ fail", and "ℹ todo"`)}.`);
   }
   if (gate.tests !== undefined && gate.tests.todo > 0) {
-    const names = gate.tests.todoNames.length > 0 ? `: ${gate.tests.todoNames.map(name => `"${name}"`).join(', ')}` : '';
+    const listed = gate.tests.todoNames.map(name => `"${name}"`).join(', ');
+    const names = listed === '' ? '' : gate.tests.todoNamesIncludeSuites === true ? `. The todo tests and suites are ${listed}` : `: ${listed}`;
     reasons.push(`The gate "${gate.name}" holds ${gate.tests.todo} todo tests${names}. Fix: finish each todo test, remove its todo option, and run ${CERTIFY_COMMAND} again.`);
   }
   const streak = failureStreak([...input.earlierRuns.map(run => run.gates.find(earlier => earlier.name === gate.name)?.status), gate.status]);

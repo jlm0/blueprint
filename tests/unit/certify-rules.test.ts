@@ -26,6 +26,7 @@ import {
 const REAL_OUTPUT = readFileSync('tests/data/certify/todo-output.txt', 'utf8');
 const CLEAN: TreeState = { commit: 'abc', clean: true, changes: [] };
 const FIX_SENTENCE = /Fix: [^\n]+\.$/;
+const FIXTURE_COUNTS = { passed: 1, failed: 0, todo: 3, todoNames: ['waits for the record parser', 'fails and stays a todo', 'runs inside a todo suite'], todoNamesIncludeSuites: false };
 
 function gate(name: string, status: GateStatus, hash: string | null = `${name}-hash`): GateResult {
   return { name, hash, status, source: 'executed', durationMs: 10 };
@@ -97,12 +98,26 @@ describe('the failure budget of certify', () => {
 
 describe('the todo rule of certify', () => {
   it('reads the counts and the todo names from a real node:test summary', () => {
-    assert.deepEqual(parseTestCounts(REAL_OUTPUT), { passed: 1, failed: 0, todo: 2, todoNames: ['waits for the record parser', 'fails and stays a todo'] });
+    assert.deepEqual(parseTestCounts(REAL_OUTPUT), FIXTURE_COUNTS);
   });
 
   it('reads the same summary through the turbo line prefix', () => {
     const prefixed = REAL_OUTPUT.split('\n').map(line => `test:unit: ${line}`).join('\n');
-    assert.deepEqual(parseTestCounts(prefixed), { passed: 1, failed: 0, todo: 2, todoNames: ['waits for the record parser', 'fails and stays a todo'] });
+    assert.deepEqual(parseTestCounts(prefixed), FIXTURE_COUNTS);
+  });
+
+  it('names only the todo tests, not a todo suite, so that the count of names equals the summary count', () => {
+    const counts = parseTestCounts(REAL_OUTPUT);
+    assert.ok(!counts?.todoNames.includes('a todo suite'), `Fix: leave the end line of a suite out of the todo names. Received: ${counts?.todoNames.join(', ')}.`);
+    assert.equal(counts?.todoNames.length, counts?.todo, 'Fix: name each todo test once, and name no suite.');
+  });
+
+  it('names the todo tests and suites when a todo test has subtests, and says so in the reason', () => {
+    const output = ['▶ parent todo', '  ✔ child (0.2ms) # TODO', '✔ parent todo (0.5ms) # TODO', 'ℹ tests 2', 'ℹ pass 0', 'ℹ fail 0', 'ℹ todo 2'].join('\n');
+    const counts = parseTestCounts(output);
+    assert.deepEqual(counts, { passed: 0, failed: 0, todo: 2, todoNames: ['child', 'parent todo'], todoNamesIncludeSuites: true });
+    const reasons = reasonsFor({ gates: [{ ...gate('test:unit', 'pass'), tests: counts }], testGates: new Set(['test:unit']) });
+    assert.ok(reasons.some(reason => reason.includes('holds 2 todo tests. The todo tests and suites are "child", "parent todo"')), reasons.join('\n'));
   });
 
   it('gives no counts for output with no summary', () => {
