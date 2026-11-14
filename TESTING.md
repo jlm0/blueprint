@@ -103,4 +103,4 @@ The loop ends in one of 2 states: certified, or stopped with a report. A finding
 - A certify run that a hard kill ends leaves its lock file `.blueprint-artifacts/certification/certify.lock`. The next run refuses to start and names the file to remove.
 - The record is local. Git does not track it.
 - `npm run mutate` runs only the direct test files of a file. A mutant that only another test file kills counts as a survivor.
-- The first mutation run of a file is slow. At concurrency 7, `src/core/markup.ts` with 889 mutants took about 130 s, and a second run with no change took about 3 s.
+- The first mutation run of a file is slow. At concurrency 7, `src/core/markup.ts` with 889 mutants took about 130 s, and a second run with no change took about 3 s. `npm run mutate -- --all` took about 54 minutes for 69 files and 14106 mutants, with 26 files skipped because they have no direct test file.
