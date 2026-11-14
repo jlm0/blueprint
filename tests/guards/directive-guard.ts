@@ -314,13 +314,17 @@ function layoutFailures({ readme, sources }: DirectiveText): string[] {
 }
 
 const GATE_SCRIPTS = ['verify', 'e2e'];
+const ROOT_COMMAND = { name: 'certify', entry: 'src/scripts/certify.ts' } as const;
 
 function scriptFailures({ readme, scripts }: DirectiveText): string[] {
   const table = between(readme, '## Scripts', 'Generated evidence') ?? '';
   const named = captured(table, /^\| `npm (?:run )?([a-z:]+)` \|/gm);
   const failures = named.length === 0 ? ['README.md has no script table.'] : [];
   failures.push(...named.filter(name => !(name in scripts)).map(name => `README.md names the script "${name}", which package.json does not hold.`));
-  const gated = named.filter(name => !['dev', ...GATE_SCRIPTS].includes(name));
+  if (named.includes(ROOT_COMMAND.name) && !(scripts[ROOT_COMMAND.name] ?? '').includes(ROOT_COMMAND.entry)) {
+    failures.push(`README.md names the root command "${ROOT_COMMAND.name}", and its script does not run ${ROOT_COMMAND.entry}. Fix: set the script "${ROOT_COMMAND.name}" in package.json to "node --import tsx ${ROOT_COMMAND.entry}".`);
+  }
+  const gated = named.filter(name => !['dev', ...GATE_SCRIPTS, ROOT_COMMAND.name].includes(name));
   failures.push(...gated.filter(name => !GATE_SCRIPTS.some(gate => runsScript(scripts[gate] ?? '', name))).map(name => (
     `README.md names the script "${name}", and neither verify nor e2e runs it. Fix: add "${name}" to the turbo run task list of verify, or add "npm run ${name}" to e2e.`
   )));

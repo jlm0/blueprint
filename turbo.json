@@ -41,6 +41,14 @@
     "build": {
       "inputs": ["$TURBO_DEFAULT$", "!tests/**"],
       "outputs": ["dist/**"]
+    },
+    "test:e2e": {
+      "cache": false,
+      "inputs": ["$TURBO_DEFAULT$", "!tests/unit/**", "!tests/guards/**", "!tests/integration/**"]
+    },
+    "smoke": {
+      "cache": false,
+      "inputs": ["$TURBO_DEFAULT$", "!tests/unit/**", "!tests/guards/**", "!tests/integration/**"]
     }
   }
 }

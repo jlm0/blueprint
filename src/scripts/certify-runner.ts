@@ -1,0 +1,186 @@
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import type { Gate } from './certify-gates';
+import {
+  earlierResult,
+  emptyRecord,
+  exitCodeOf,
+  formatGateLine,
+  formatRunEnd,
+  gateListProblems,
+  parseTestCounts,
+  recordRun,
+  runId,
+  runReasons,
+  shouldStop,
+  stateOf,
+  statusAfterRun,
+  type CertifyRecord,
+  type CertifyRun,
+  type GateResult,
+  type TreeState
+} from './certify-rules';
+
+export interface GatePlan {
+  hash: string;
+  cached: boolean;
+}
+
+export interface GateCommand {
+  file: string;
+  args: string[];
+}
+
+export interface CertifyHost {
+  plan(gate: Gate): GatePlan;
+  command(gate: Gate): GateCommand;
+  tree(): TreeState;
+}
+
+export interface CertifyOptions {
+  gates: readonly Gate[];
+  host: CertifyHost;
+  directory: string;
+  cwd: string;
+  keepGoing: boolean;
+  print: (line: string) => void;
+  now?: () => Date;
+}
+
+export interface CertifyOutcome {
+  run: CertifyRun;
+  exitCode: number;
+  recordPath: string;
+}
+
+const OUTPUT_LIMIT = 512 * 1024 * 1024;
+
+export function childEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env, TURBO_TELEMETRY_DISABLED: '1' };
+  delete env.NODE_TEST_CONTEXT;
+  return env;
+}
+
+function runSync(cwd: string, file: string, args: readonly string[]): string {
+  const result = spawnSync(file, args, { cwd, env: childEnv(), encoding: 'utf8', maxBuffer: OUTPUT_LIMIT });
+  if (result.error !== undefined || result.status !== 0) {
+    throw new Error(`"${[path.basename(file), ...args].join(' ')}" failed: ${String(result.error ?? result.stderr).trim()} Fix: run that command in ${cwd} and correct its error.`);
+  }
+  return result.stdout;
+}
+
+export function turboHost(cwd: string): CertifyHost {
+  const turbo = path.join(cwd, 'node_modules', '.bin', 'turbo');
+  return {
+    plan(gate) {
+      const summary = JSON.parse(runSync(cwd, turbo, ['run', gate.name, '--dry=json'])) as { tasks: Array<{ task: string; hash: string; cache: { status: string } }> };
+      const task = summary.tasks.find(planned => planned.task === gate.name);
+      if (task === undefined) throw new Error(`turbo planned no task "${gate.name}". Fix: declare the task "${gate.name}" in turbo.json.`);
+      return { hash: task.hash, cached: gate.mode === 'cached' && task.cache.status === 'HIT' };
+    },
+    command(gate) {
+      const force = gate.mode === 'always' ? ['--force'] : [];
+      return { file: turbo, args: ['run', gate.name, '--concurrency=1', '--output-logs=full', ...force] };
+    },
+    tree() {
+      const commit = runSync(cwd, 'git', ['rev-parse', 'HEAD']).trim();
+      const changes = runSync(cwd, 'git', ['status', '--porcelain=v1', '--untracked-files=normal']).split('\n').filter(Boolean).map(line => line.slice(3));
+      return { commit, clean: changes.length === 0, changes };
+    }
+  };
+}
+
+function runCommand(command: GateCommand, cwd: string): Promise<{ code: number; output: string }> {
+  return new Promise(resolve => {
+    const chunks: Buffer[] = [];
+    const child = spawn(command.file, command.args, { cwd, env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
+    child.stdout.on('data', (chunk: Buffer) => chunks.push(chunk));
+    child.stderr.on('data', (chunk: Buffer) => chunks.push(chunk));
+    child.on('error', error => {
+      chunks.push(Buffer.from(`\n${String(error)}\n`));
+    });
+    child.on('close', code => resolve({ code: code ?? 1, output: Buffer.concat(chunks).toString('utf8') }));
+  });
+}
+
+export function readRecord(recordPath: string): CertifyRecord {
+  if (!existsSync(recordPath)) return emptyRecord();
+  const record = JSON.parse(readFileSync(recordPath, 'utf8')) as CertifyRecord;
+  if (record.version !== 1 || !Array.isArray(record.runs)) {
+    throw new Error(`${recordPath} is not a certify record of version 1. Fix: move ${recordPath} away, and run npm run certify again.`);
+  }
+  return record;
+}
+
+function writeRecord(recordPath: string, record: CertifyRecord): void {
+  const temporary = `${recordPath}.tmp`;
+  writeFileSync(temporary, `${JSON.stringify(record, null, 2)}\n`);
+  renameSync(temporary, recordPath);
+}
+
+function pruneLogs(logRoot: string, record: CertifyRecord): void {
+  const kept = new Set(record.runs.map(run => runId(run.startedAt)));
+  for (const entry of readdirSync(logRoot, { withFileTypes: true })) {
+    if (entry.isDirectory() && !kept.has(entry.name)) rmSync(path.join(logRoot, entry.name), { recursive: true, force: true });
+  }
+}
+
+function mergeTrees(before: TreeState, after: TreeState): TreeState {
+  const changes = [...new Set([...before.changes, ...after.changes])];
+  return { commit: before.commit, clean: before.clean && after.clean && before.commit === after.commit, changes };
+}
+
+async function runGate(gate: Gate, options: CertifyOptions, record: CertifyRecord, logDirectory: string): Promise<GateResult> {
+  if (gate.skip !== undefined) return { name: gate.name, hash: null, status: 'skipped', source: null, durationMs: 0, skipReason: gate.skip };
+  const started = Date.now();
+  let plan;
+  try {
+    plan = options.host.plan(gate);
+  } catch (error) {
+    return { name: gate.name, hash: null, status: 'fail', source: null, durationMs: Date.now() - started, error: error instanceof Error ? error.message : String(error) };
+  }
+  const { code, output } = await runCommand(options.host.command(gate), options.cwd);
+  const logPath = path.join(logDirectory, `${gate.name.replace(/[^a-z0-9-]/gi, '-')}.log`);
+  writeFileSync(logPath, output);
+  const tests = gate.tests ? parseTestCounts(output) : undefined;
+  return {
+    name: gate.name,
+    hash: plan.hash,
+    status: statusAfterRun(code === 0, earlierResult(record, gate.name, plan.hash)),
+    source: plan.cached ? 'cached' : 'executed',
+    durationMs: Date.now() - started,
+    ...(tests === undefined ? {} : { tests }),
+    log: path.relative(options.cwd, logPath)
+  };
+}
+
+export async function runCertify(options: CertifyOptions): Promise<CertifyOutcome> {
+  const recordPath = path.join(options.directory, 'record.json');
+  const logRoot = path.join(options.directory, 'logs');
+  const record = readRecord(recordPath);
+  const startedAt = (options.now ?? (() => new Date()))().toISOString();
+  const logDirectory = path.join(logRoot, runId(startedAt));
+  mkdirSync(logDirectory, { recursive: true });
+  const problems = gateListProblems(options.gates);
+  const before = options.host.tree();
+  const gates: GateResult[] = [];
+  let stopped = problems.length > 0;
+  for (const gate of options.gates) {
+    const result: GateResult = stopped
+      ? { name: gate.name, hash: null, status: 'not-run', source: null, durationMs: 0 }
+      : await runGate(gate, options, record, logDirectory);
+    gates.push(result);
+    options.print(formatGateLine(result));
+    if (shouldStop(result.status, options.keepGoing)) stopped = true;
+  }
+  const tree = mergeTrees(before, options.host.tree());
+  const reasons = [...problems, ...runReasons({ gates, testGates: new Set(options.gates.filter(gate => gate.tests).map(gate => gate.name)), tree, earlierRuns: record.runs })];
+  const state = stateOf(reasons);
+  const run: CertifyRun = { startedAt, commit: tree.commit, tree: tree.clean ? 'clean' : 'dirty', changes: tree.changes, state, reasons, gates };
+  const next = recordRun(record, run);
+  writeRecord(recordPath, next);
+  pruneLogs(logRoot, next);
+  for (const line of formatRunEnd(run, path.relative(options.cwd, recordPath))) options.print(line);
+  return { run, exitCode: exitCodeOf(state), recordPath };
+}
