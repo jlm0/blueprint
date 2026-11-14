@@ -139,6 +139,8 @@ tests/e2e/      browser tests and the browser smoke
 
 ### Scripts
 
+[`TESTING.md`](TESTING.md) says which tests a change needs and how a release gets certified.
+
 | Command | Runs |
 | --- | --- |
 | `npm run dev` | Vite dev server for the canvas |
