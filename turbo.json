@@ -18,7 +18,11 @@
       "outputs": []
     },
     "test:unit": {
-      "inputs": ["$TURBO_DEFAULT$", "!tests/guards/**", "!tests/integration/**", "!tests/e2e/**"],
+      "inputs": ["$TURBO_DEFAULT$", "!tests/property/**", "!tests/guards/**", "!tests/integration/**", "!tests/e2e/**"],
+      "outputs": []
+    },
+    "test:property": {
+      "inputs": ["$TURBO_DEFAULT$", "!tests/unit/**", "!tests/guards/**", "!tests/integration/**", "!tests/e2e/**"],
       "outputs": []
     },
     "test:guards": {
@@ -27,7 +31,7 @@
     },
     "test:integration": {
       "dependsOn": ["build"],
-      "inputs": ["$TURBO_DEFAULT$", "!tests/unit/**", "!tests/guards/**", "!tests/e2e/**"],
+      "inputs": ["$TURBO_DEFAULT$", "!tests/unit/**", "!tests/property/**", "!tests/guards/**", "!tests/e2e/**"],
       "outputs": []
     },
     "extract:artifacts": {
@@ -44,11 +48,11 @@
     },
     "test:e2e": {
       "cache": false,
-      "inputs": ["$TURBO_DEFAULT$", "!tests/unit/**", "!tests/guards/**", "!tests/integration/**"]
+      "inputs": ["$TURBO_DEFAULT$", "!tests/unit/**", "!tests/property/**", "!tests/guards/**", "!tests/integration/**"]
     },
     "smoke": {
       "cache": false,
-      "inputs": ["$TURBO_DEFAULT$", "!tests/unit/**", "!tests/guards/**", "!tests/integration/**"]
+      "inputs": ["$TURBO_DEFAULT$", "!tests/unit/**", "!tests/property/**", "!tests/guards/**", "!tests/integration/**"]
     }
   }
 }

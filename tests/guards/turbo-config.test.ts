@@ -27,8 +27,8 @@ const MUST_FAIL: ReadonlyArray<{ name: string; mutate: (setup: TurboSetup) => Tu
   },
   {
     name: 'a new test script that verify does not run',
-    mutate: ({ scripts, tasks }) => ({ scripts: { ...scripts, 'test:property': 'node --test tests/property/*.test.ts' }, tasks }),
-    reports: 'package.json has the test script "test:property", and verify does not run it.'
+    mutate: ({ scripts, tasks }) => ({ scripts: { ...scripts, 'test:fuzz': 'node --test tests/fuzz/*.test.ts' }, tasks }),
+    reports: 'package.json has the test script "test:fuzz", and verify does not run it.'
   },
   {
     name: 'a script that calls turbo with telemetry on',

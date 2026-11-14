@@ -14,6 +14,7 @@ export const GATES: readonly Gate[] = [
   { name: 'scan:scope', mode: 'cached', tests: false },
   { name: 'extract:artifacts', mode: 'cached', tests: false },
   { name: 'test:unit', mode: 'cached', tests: true },
+  { name: 'test:property', mode: 'cached', tests: true },
   { name: 'test:guards', mode: 'cached', tests: true },
   { name: 'test:integration', mode: 'cached', tests: true },
   { name: 'build', mode: 'always', tests: false },

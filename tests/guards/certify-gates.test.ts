@@ -23,8 +23,8 @@ const MUST_FAIL: ReadonlyArray<{ name: string; mutate: (setup: CertifySetup) => 
   },
   {
     name: 'a new task of verify that is not a gate',
-    mutate: setup => ({ ...setup, scripts: { ...setup.scripts, verify: replaced(setup.scripts.verify, ' scan:scope', ' scan:scope test:property') } }),
-    reports: 'verify runs the task "test:property", and certify has no gate "test:property".'
+    mutate: setup => ({ ...setup, scripts: { ...setup.scripts, verify: replaced(setup.scripts.verify, ' scan:scope', ' scan:scope test:fuzz') } }),
+    reports: 'verify runs the task "test:fuzz", and certify has no gate "test:fuzz".'
   },
   {
     name: 'a script of e2e that is not a gate',
