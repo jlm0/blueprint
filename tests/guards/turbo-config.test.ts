@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { describe, it } from 'node:test';
+import { collectTurboConfigFailures, type TurboSetup } from './turbo-config';
+
+function readSetup(): TurboSetup {
+  const { scripts } = JSON.parse(readFileSync('package.json', 'utf8')) as { scripts: Record<string, string> };
+  const { tasks } = JSON.parse(readFileSync('turbo.json', 'utf8')) as Pick<TurboSetup, 'tasks'>;
+  return { scripts, tasks };
+}
+
+function replaced(text: string, from: string, to: string): string {
+  assert.ok(text.includes(from), `The must-fail row needs the text "${from}". Fix: update this row to the current script.`);
+  return text.replace(from, to);
+}
+
+const MUST_FAIL: ReadonlyArray<{ name: string; mutate: (setup: TurboSetup) => TurboSetup; reports: string }> = [
+  {
+    name: 'a task of verify that has no script',
+    mutate: ({ scripts, tasks }) => ({ scripts: { ...scripts, verify: replaced(scripts.verify, ' scan:scope', ' scan:scopes') }, tasks }),
+    reports: 'verify runs the turbo task "scan:scopes", and package.json has no script "scan:scopes".'
+  },
+  {
+    name: 'a test script that verify does not run',
+    mutate: ({ scripts, tasks }) => ({ scripts: { ...scripts, verify: replaced(scripts.verify, ' test:integration', '') }, tasks }),
+    reports: 'package.json has the test script "test:integration", and verify does not run it.'
+  },
+  {
+    name: 'a new test script that verify does not run',
+    mutate: ({ scripts, tasks }) => ({ scripts: { ...scripts, 'test:property': 'node --test tests/property/*.test.ts' }, tasks }),
+    reports: 'package.json has the test script "test:property", and verify does not run it.'
+  },
+  {
+    name: 'a script that calls turbo with telemetry on',
+    mutate: ({ scripts, tasks }) => ({ scripts: { ...scripts, verify: replaced(scripts.verify, 'TURBO_TELEMETRY_DISABLED=1 ', '') }, tasks }),
+    reports: 'The script "verify" calls turbo and does not set TURBO_TELEMETRY_DISABLED=1.'
+  },
+  {
+    name: 'a task that lists inputs without $TURBO_DEFAULT$',
+    mutate: ({ scripts, tasks }) => ({ scripts, tasks: { ...tasks, 'test:unit': { inputs: ['src/**', 'tests/unit/**'] } } }),
+    reports: 'The turbo task "test:unit" lists inputs without $TURBO_DEFAULT$'
+  }
+];
+
+describe('the turbo setup of verify', () => {
+  const setup = readSetup();
+
+  it('runs each test suite except e2e, keeps telemetry off, and keeps the default inputs of each task', () => {
+    assert.deepEqual(collectTurboConfigFailures(setup), [], 'Fix: change package.json or turbo.json so that each listed rule holds.');
+  });
+
+  it('accepts a task with no inputs list', () => {
+    const tasks = { ...setup.tasks, lint: {} };
+    assert.deepEqual(collectTurboConfigFailures({ ...setup, tasks }), [], 'A task with no inputs list takes the default inputs. Fix: accept a task with no inputs key in collectTurboConfigFailures.');
+  });
+
+  for (const { name, mutate, reports } of MUST_FAIL) {
+    it(`reports ${name}`, () => {
+      const failures = collectTurboConfigFailures(mutate(setup));
+      assert.ok(
+        failures.some(failure => failure.includes(reports) && /Fix: [^\n]+\.$/.test(failure)),
+        `Expected a failure with "${reports}" that ends with a Fix: sentence. Received:\n${failures.join('\n')}\nFix: restore this rule in tests/guards/turbo-config.ts.`
+      );
+    });
+  }
+});
