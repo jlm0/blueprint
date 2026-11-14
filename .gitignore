@@ -4,6 +4,7 @@ dist/
 build/
 coverage/
 .blueprint-artifacts/
+certify.local.json
 .env
 .env.*
 !.env.example

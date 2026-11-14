@@ -1,0 +1,5 @@
+{
+  "sidecars": [
+    { "name": "example-app", "path": "../example-app/design/blueprint" }
+  ]
+}

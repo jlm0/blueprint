@@ -34,6 +34,7 @@
     "test:integration": "node --import tsx --test --test-timeout=300000 tests/integration/*.test.ts",
     "test:e2e": "node --import tsx --test tests/e2e/*.test.ts",
     "check:fixtures": "node --import tsx src/scripts/validate-fixtures.ts",
+    "check:sidecars": "node --import tsx src/scripts/check-sidecars.ts",
     "generate:schema": "node --import tsx src/scripts/generate-project-schema.ts",
     "scan:scope": "node --import tsx src/scripts/scope-scan.ts",
     "extract:artifacts": "node --import tsx src/scripts/create-extraction-artifacts.ts",
