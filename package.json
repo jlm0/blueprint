@@ -28,7 +28,7 @@
     "lint": "oxlint --ignore-pattern 'tests/data/lint-fixtures/**' .",
     "lint:fix": "oxlint --ignore-pattern 'tests/data/lint-fixtures/**' --fix .",
     "typecheck": "tsc --noEmit",
-    "test:unit": "node --import tsx --import ./tests/unit/no-external-work.ts --test --test-timeout=300000 tests/unit/*.test.ts",
+    "test:unit": "node --import tsx --import ./tests/support/no-external-work.ts --test --test-timeout=300000 tests/unit/*.test.ts",
     "test:guards": "node --import tsx --test --test-timeout=300000 tests/guards/*.test.ts",
     "test:integration": "node --import tsx --test --test-timeout=300000 tests/integration/*.test.ts",
     "test:e2e": "node --import tsx --test tests/e2e/*.test.ts",

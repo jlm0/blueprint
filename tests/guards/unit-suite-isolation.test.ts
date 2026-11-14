@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 
-const PRELOAD = './tests/unit/no-external-work.ts';
+const PRELOAD = './tests/support/no-external-work.ts';
 const FIXTURES = 'tests/data/unit-guard';
 const FIX_TEXT = /Fix: move this test file to tests\/integration, or pass an in-process option where one exists, such as inProcessValidator for the core operations\./;
 
