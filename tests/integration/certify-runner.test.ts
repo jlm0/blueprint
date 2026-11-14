@@ -477,7 +477,7 @@ describe('the parser of certify on live node:test output', () => {
 });
 
 describe('the turbo host of certify', () => {
-  it('gives each gate a hash, also a gate that always executes', () => {
+  it('plans a 16-digit hex turbo hash for each gate in GATES', () => {
     const host = turboHost(process.cwd());
     for (const gate of GATES) {
       const plan = host.plan(gate);
