@@ -1175,3 +1175,462 @@ function applyCssEdits(css: string, edits: readonly CssEdit[]): string {
   parts.push(css.slice(cursor));
   return parts.join('');
 }
+
+export interface ShadowCssScopeOptions {
+  readonly viewportWidth: number;
+  readonly viewportHeight: number;
+  readonly rootSelector?: string;
+  readonly bodySelector?: string;
+  readonly hostSelector?: string;
+  readonly evaluateMedia?: boolean;
+  readonly rewriteViewportUnits?: boolean;
+  readonly extractFontFaces?: boolean;
+}
+
+export interface ScopedShadowCss {
+  readonly css: string;
+  readonly fontFaces: readonly string[];
+}
+
+const SHADOW_WIDTH_VIEWPORT_UNITS: ReadonlySet<string> = new Set([
+  'vw', 'svw', 'lvw', 'dvw', 'vi', 'svi', 'lvi', 'dvi'
+]);
+const SHADOW_HEIGHT_VIEWPORT_UNITS: ReadonlySet<string> = new Set([
+  'vh', 'svh', 'lvh', 'dvh', 'vb', 'svb', 'lvb', 'dvb'
+]);
+const SHADOW_MIN_VIEWPORT_UNITS: ReadonlySet<string> = new Set(['vmin', 'svmin', 'lvmin', 'dvmin']);
+const SHADOW_MAX_VIEWPORT_UNITS: ReadonlySet<string> = new Set(['vmax', 'svmax', 'lvmax', 'dvmax']);
+const KEYFRAME_AT_RULE = /^(?:-webkit-|-moz-)?keyframes$/i;
+const MEDIA_LENGTH_VALUE = /^(-?(?:\d+|\d*\.\d+))(px|rem|em|pt|pc|in)?$/i;
+const MEDIA_RATIO_VALUE = /^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/;
+
+type MediaEvalResult = 'true' | 'false' | { readonly runtime: string };
+
+/** Scopes prototype CSS for Shadow DOM hosts with static @media, selector, viewport-unit, and @font-face transforms. */
+export function scopeCssForShadowRoot(css: string, options: ShadowCssScopeOptions): ScopedShadowCss {
+  if (!css.trim()) return { css, fontFaces: [] };
+  const rootClass = stripLeadingDot(options.rootSelector ?? '.bp-shadow-root');
+  const bodyClass = stripLeadingDot(options.bodySelector ?? '.bp-shadow-body');
+  const hostSelector = options.hostSelector ?? ':host';
+  const evaluateMedia = options.evaluateMedia !== false;
+  const rewriteViewportUnits = options.rewriteViewportUnits !== false;
+  const extractFontFaces = options.extractFontFaces !== false;
+  const root = parse(css) as Root;
+  const fontFaces: string[] = [];
+
+  transformShadowContainer(root, {
+    viewportWidth: options.viewportWidth,
+    viewportHeight: options.viewportHeight,
+    rootClass,
+    bodyClass,
+    hostSelector,
+    evaluateMedia,
+    rewriteViewportUnits,
+    extractFontFaces,
+    fontFaces,
+    inKeyframes: false
+  });
+
+  return { css: root.toString(), fontFaces };
+}
+
+interface ShadowTransformContext {
+  readonly viewportWidth: number;
+  readonly viewportHeight: number;
+  readonly rootClass: string;
+  readonly bodyClass: string;
+  readonly hostSelector: string;
+  readonly evaluateMedia: boolean;
+  readonly rewriteViewportUnits: boolean;
+  readonly extractFontFaces: boolean;
+  readonly fontFaces: string[];
+  readonly inKeyframes: boolean;
+}
+
+function stripLeadingDot(selector: string): string {
+  return selector.startsWith('.') ? selector.slice(1) : selector;
+}
+
+function transformShadowContainer(container: Root | AtRule, context: ShadowTransformContext): void {
+  const children = container.nodes ? [...container.nodes] : [];
+  for (const child of children) {
+    if (child.type === 'decl') {
+      if (context.rewriteViewportUnits) {
+        child.value = rewriteViewportUnitsInValue(child.value, context.viewportWidth, context.viewportHeight);
+      }
+      continue;
+    }
+    if (child.type === 'rule') {
+      if (!context.inKeyframes) {
+        child.selector = rewriteShadowRuleSelector(child.selector, context.hostSelector, context.rootClass, context.bodyClass);
+      }
+      if (context.rewriteViewportUnits) {
+        child.walkDecls(decl => {
+          decl.value = rewriteViewportUnitsInValue(decl.value, context.viewportWidth, context.viewportHeight);
+        });
+      }
+      continue;
+    }
+    if (child.type !== 'atrule') continue;
+
+    const name = child.name.toLowerCase();
+    if (name === 'font-face' && context.extractFontFaces) {
+      context.fontFaces.push(child.toString());
+      child.remove();
+      continue;
+    }
+    if (name === 'media' && context.evaluateMedia) {
+      const evaluated = evaluateMediaQueryList(child.params, context.viewportWidth, context.viewportHeight);
+      if (evaluated === 'false') {
+        child.remove();
+        continue;
+      }
+      transformShadowContainer(child, context);
+      if (evaluated === 'true') {
+        if (child.nodes && child.nodes.length > 0) {
+          child.replaceWith(...child.nodes);
+        } else {
+          child.remove();
+        }
+        continue;
+      }
+      child.params = evaluated.runtime;
+      continue;
+    }
+    if (KEYFRAME_AT_RULE.test(name)) {
+      transformShadowContainer(child, { ...context, inKeyframes: true });
+      continue;
+    }
+    if (child.nodes) {
+      transformShadowContainer(child, context);
+    }
+  }
+}
+
+function rewriteShadowRuleSelector(
+  selectorText: string,
+  hostSelector: string,
+  rootClass: string,
+  bodyClass: string
+): string {
+  const processor = selectorParser(selectors => {
+    for (const selector of selectors.nodes.slice()) {
+      const nonCommentNodes = selector.nodes.filter(node => node.type !== 'comment');
+      const standaloneRoot =
+        nonCommentNodes.length === 1 &&
+        nonCommentNodes[0].type === 'pseudo' &&
+        nonCommentNodes[0].value.toLowerCase() === ':root';
+      if (standaloneRoot) {
+        const hostSel = selectorParser.selector({
+          value: hostSelector,
+          nodes: [selectorParser.pseudo({ value: hostSelector })]
+        });
+        const classSel = selectorParser.selector({
+          value: `.${rootClass}`,
+          nodes: [selectorParser.className({ value: rootClass })]
+        });
+        selector.replaceWith(hostSel, classSel);
+        continue;
+      }
+
+      selector.walk(node => {
+        if (node.type === 'pseudo' && node.value.toLowerCase() === ':root') {
+          node.replaceWith(selectorParser.className({ value: rootClass, spaces: node.spaces }));
+          return;
+        }
+        if (node.type === 'tag') {
+          const tag = node.value.toLowerCase();
+          if (tag === 'html') {
+            node.replaceWith(selectorParser.className({ value: rootClass, spaces: node.spaces }));
+          } else if (tag === 'body') {
+            node.replaceWith(selectorParser.className({ value: bodyClass, spaces: node.spaces }));
+          }
+        }
+      });
+    }
+  });
+  try {
+    return processor.processSync(selectorText);
+  } catch {
+    return selectorText;
+  }
+}
+
+function rewriteViewportUnitsInValue(value: string, viewportWidth: number, viewportHeight: number): string {
+  if (!/v[whib]|vmin|vmax/i.test(value)) return value;
+  const parsed = valueParser(value);
+  let changed = false;
+  parsed.walk(node => {
+    if (node.type === 'function' && node.value.toLowerCase() === 'url') {
+      return false;
+    }
+    if (node.type !== 'word') return;
+    const unit = valueParser.unit(node.value);
+    if (!unit || !unit.unit) return;
+    const lowerUnit = unit.unit.toLowerCase();
+    let basis: number | undefined;
+    if (SHADOW_WIDTH_VIEWPORT_UNITS.has(lowerUnit)) basis = viewportWidth;
+    else if (SHADOW_HEIGHT_VIEWPORT_UNITS.has(lowerUnit)) basis = viewportHeight;
+    else if (SHADOW_MIN_VIEWPORT_UNITS.has(lowerUnit)) basis = Math.min(viewportWidth, viewportHeight);
+    else if (SHADOW_MAX_VIEWPORT_UNITS.has(lowerUnit)) basis = Math.max(viewportWidth, viewportHeight);
+    if (basis === undefined) return;
+    const numeric = Number(unit.number);
+    if (!Number.isFinite(numeric)) return;
+    node.value = `${formatShadowPx((numeric * basis) / 100)}px`;
+    changed = true;
+  });
+  return changed ? parsed.toString() : value;
+}
+
+function formatShadowPx(value: number): string {
+  if (Object.is(value, -0) || value === 0) return '0';
+  return String(Number(value.toFixed(4)));
+}
+
+function splitTopLevelMedia(text: string, delimiter: ',' | 'and' | 'or'): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  let quote: string | undefined;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (quote) {
+      if (ch === '\\') {
+        i += 1;
+      } else if (ch === quote) {
+        quote = undefined;
+      }
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (ch === '(') depth += 1;
+    else if (ch === ')' && depth > 0) depth -= 1;
+    if (depth !== 0) continue;
+
+    if (delimiter === ',') {
+      if (ch === ',') {
+        parts.push(text.slice(start, i));
+        start = i + 1;
+      }
+      continue;
+    }
+    const keyword = delimiter;
+    if (
+      text.slice(i, i + keyword.length).toLowerCase() === keyword &&
+      (i === 0 || /\s|\)/.test(text[i - 1])) &&
+      (i + keyword.length === text.length || /\s|\(/.test(text[i + keyword.length]))
+    ) {
+      parts.push(text.slice(start, i));
+      i += keyword.length - 1;
+      start = i + 1;
+    }
+  }
+  parts.push(text.slice(start));
+  return parts;
+}
+
+function stripOuterParens(text: string): string {
+  let trimmed = text.trim();
+  while (trimmed.startsWith('(') && trimmed.endsWith(')')) {
+    let depth = 0;
+    let wrapsAll = true;
+    for (let i = 0; i < trimmed.length; i += 1) {
+      if (trimmed[i] === '(') depth += 1;
+      else if (trimmed[i] === ')') depth -= 1;
+      if (depth === 0 && i < trimmed.length - 1) {
+        wrapsAll = false;
+        break;
+      }
+    }
+    if (!wrapsAll || depth !== 0) break;
+    trimmed = trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
+function evaluateMediaQueryList(params: string, width: number, height: number): MediaEvalResult {
+  const clean = params.replace(LEGACY_COMMENT, ' ').trim();
+  if (!clean) return 'true';
+  const branches = splitTopLevelMedia(clean, ',').map(part => evaluateSingleMediaBranch(part, width, height));
+  if (branches.some(result => result === 'true')) return 'true';
+  const runtimeBranches = branches.filter((result): result is { readonly runtime: string } => typeof result === 'object');
+  if (runtimeBranches.length === 0) return 'false';
+  return { runtime: runtimeBranches.map(branch => branch.runtime).join(', ') };
+}
+
+function evaluateSingleMediaBranch(rawBranch: string, width: number, height: number): MediaEvalResult {
+  let branch = rawBranch.trim();
+  if (!branch) return 'false';
+
+  let negated = false;
+  const modifierMatch = /^(not|only)\s+([\s\S]+)$/i.exec(branch);
+  if (modifierMatch) {
+    negated = modifierMatch[1].toLowerCase() === 'not';
+    branch = modifierMatch[2].trim();
+  }
+
+  let parts = splitTopLevelMedia(branch, 'and').map(part => part.trim()).filter(Boolean);
+  if (parts.length === 0) return 'false';
+
+  let typeKnown = true;
+  if (!parts[0].startsWith('(')) {
+    const mediaType = parts[0].toLowerCase();
+    parts = parts.slice(1);
+    if (mediaType === 'print' || mediaType === 'speech') {
+      typeKnown = false;
+    } else if (mediaType !== 'screen' && mediaType !== 'all') {
+      typeKnown = false;
+    }
+  }
+
+  if (!typeKnown) {
+    return negated ? 'true' : 'false';
+  }
+
+  if (parts.length === 0) {
+    return negated ? 'false' : 'true';
+  }
+
+  const evaluatedClauses = parts.map(part => evaluateMediaGroup(part, width, height));
+  if (evaluatedClauses.some(result => result === 'false')) {
+    return negated ? 'true' : 'false';
+  }
+  const runtimeClauses = evaluatedClauses.filter((result): result is { readonly runtime: string } => typeof result === 'object');
+  if (runtimeClauses.length === 0) {
+    return negated ? 'false' : 'true';
+  }
+  const combined = runtimeClauses.map(clause => clause.runtime).join(' and ');
+  return { runtime: negated ? `not all and ${combined}` : combined };
+}
+
+function evaluateMediaGroup(rawClause: string, width: number, height: number): MediaEvalResult {
+  const trimmed = rawClause.trim();
+  const notParen = /^not\s+(\([\s\S]+\))$/i.exec(trimmed);
+  if (notParen) {
+    const inner = evaluateMediaGroup(notParen[1], width, height);
+    if (inner === 'true') return 'false';
+    if (inner === 'false') return 'true';
+    return { runtime: `not ${inner.runtime}` };
+  }
+
+  const unwrapped = stripOuterParens(trimmed);
+  const orParts = splitTopLevelMedia(unwrapped, 'or').map(part => part.trim()).filter(Boolean);
+  if (orParts.length > 1) {
+    const results = orParts.map(part => evaluateMediaGroup(part, width, height));
+    if (results.some(result => result === 'true')) return 'true';
+    const remaining = results.filter((result): result is { readonly runtime: string } => typeof result === 'object');
+    if (remaining.length === 0) return 'false';
+    if (remaining.length === 1) return remaining[0];
+    return { runtime: `(${remaining.map(item => item.runtime).join(' or ')})` };
+  }
+
+  const andParts = splitTopLevelMedia(unwrapped, 'and').map(part => part.trim()).filter(Boolean);
+  if (andParts.length > 1) {
+    const results = andParts.map(part => evaluateMediaGroup(part, width, height));
+    if (results.some(result => result === 'false')) return 'false';
+    const remaining = results.filter((result): result is { readonly runtime: string } => typeof result === 'object');
+    if (remaining.length === 0) return 'true';
+    if (remaining.length === 1) return remaining[0];
+    return { runtime: `(${remaining.map(item => item.runtime).join(' and ')})` };
+  }
+
+  const evaluated = evaluateMediaFeature(unwrapped, width, height);
+  if (typeof evaluated === 'boolean') return evaluated ? 'true' : 'false';
+  return { runtime: `(${unwrapped})` };
+}
+
+function evaluateMediaFeature(feature: string, width: number, height: number): boolean | undefined {
+  const colonIdx = feature.indexOf(':');
+  if (colonIdx !== -1) {
+    const name = feature.slice(0, colonIdx).trim().toLowerCase();
+    const rawValue = feature.slice(colonIdx + 1).trim().toLowerCase();
+    if (name === 'orientation') {
+      if (rawValue === 'portrait') return height >= width;
+      if (rawValue === 'landscape') return width > height;
+      return undefined;
+    }
+    if (name === 'aspect-ratio' || name === 'min-aspect-ratio' || name === 'max-aspect-ratio' ||
+        name === 'device-aspect-ratio' || name === 'min-device-aspect-ratio' || name === 'max-device-aspect-ratio') {
+      const target = parseMediaRatio(rawValue);
+      if (target === undefined) return undefined;
+      const actual = width / Math.max(height, 1);
+      if (name.startsWith('min-')) return actual >= target;
+      if (name.startsWith('max-')) return actual <= target;
+      return Math.abs(actual - target) < 0.0001;
+    }
+    const px = parseMediaLengthPx(rawValue);
+    if (px === undefined) return undefined;
+    if (name === 'width' || name === 'device-width') return width === px;
+    if (name === 'min-width' || name === 'min-device-width') return width >= px;
+    if (name === 'max-width' || name === 'max-device-width') return width <= px;
+    if (name === 'height' || name === 'device-height') return height === px;
+    if (name === 'min-height' || name === 'min-device-height') return height >= px;
+    if (name === 'max-height' || name === 'max-device-height') return height <= px;
+    return undefined;
+  }
+
+  // Media Queries Level 4 range expressions: `(width >= 768px)` or `(400px <= width < 900px)`
+  const dualRange = /^(.+?)\s*(<=|<|>=|>)\s*(width|device-width|height|device-height)\s*(<=|<|>=|>)\s*(.+)$/i.exec(feature);
+  if (dualRange) {
+    const leftPx = parseMediaLengthPx(dualRange[1].trim());
+    const rightPx = parseMediaLengthPx(dualRange[5].trim());
+    if (leftPx === undefined || rightPx === undefined) return undefined;
+    const metric = dualRange[3].toLowerCase().includes('height') ? height : width;
+    return compareMediaNumber(leftPx, dualRange[2], metric) && compareMediaNumber(metric, dualRange[4], rightPx);
+  }
+
+  const singleLeft = /^(width|device-width|height|device-height)\s*(<=|<|>=|>|=)\s*(.+)$/i.exec(feature);
+  if (singleLeft) {
+    const rightPx = parseMediaLengthPx(singleLeft[3].trim());
+    if (rightPx === undefined) return undefined;
+    const metric = singleLeft[1].toLowerCase().includes('height') ? height : width;
+    return compareMediaNumber(metric, singleLeft[2], rightPx);
+  }
+
+  const singleRight = /^(.+?)\s*(<=|<|>=|>|=)\s*(width|device-width|height|device-height)$/i.exec(feature);
+  if (singleRight) {
+    const leftPx = parseMediaLengthPx(singleRight[1].trim());
+    if (leftPx === undefined) return undefined;
+    const metric = singleRight[3].toLowerCase().includes('height') ? height : width;
+    return compareMediaNumber(leftPx, singleRight[2], metric);
+  }
+
+  return undefined;
+}
+
+function compareMediaNumber(left: number, op: string, right: number): boolean {
+  if (op === '<') return left < right;
+  if (op === '<=') return left <= right;
+  if (op === '>') return left > right;
+  if (op === '>=') return left >= right;
+  return left === right;
+}
+
+function parseMediaLengthPx(rawValue: string): number | undefined {
+  const match = MEDIA_LENGTH_VALUE.exec(rawValue);
+  if (!match) return undefined;
+  const num = Number(match[1]);
+  if (!Number.isFinite(num)) return undefined;
+  const unit = (match[2] ?? 'px').toLowerCase();
+  if (num === 0 && !match[2]) return 0;
+  if (!match[2] && num !== 0) return undefined;
+  if (unit === 'px') return num;
+  if (unit === 'rem' || unit === 'em' || unit === 'pc') return num * 16;
+  if (unit === 'pt') return (num * 96) / 72;
+  if (unit === 'in') return num * 96;
+  return undefined;
+}
+
+function parseMediaRatio(rawValue: string): number | undefined {
+  const ratio = MEDIA_RATIO_VALUE.exec(rawValue);
+  if (ratio) {
+    const num = Number(ratio[1]);
+    const den = Number(ratio[2]);
+    return den > 0 ? num / den : undefined;
+  }
+  const scalar = Number(rawValue);
+  return Number.isFinite(scalar) && scalar > 0 ? scalar : undefined;
+}

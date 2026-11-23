@@ -13,7 +13,7 @@ import type {
   TokenFile
 } from '../core/types';
 import { brandMarkSourceIssues } from '../core/brand-lint';
-import { cssHasImport, isCssParamValue, rewriteCssUrls, splitReducedMotionBlocks } from '../core/css';
+import { cssHasImport, isCssParamValue, rewriteCssUrls, scopeCssForShadowRoot, splitReducedMotionBlocks } from '../core/css';
 import { PARAM_ATTRIBUTE_PREFIX, axisIds } from '../core/reusable-contract';
 import {
   applyMarkupEdits,
@@ -74,6 +74,30 @@ export interface CompilePrototypeDocumentOptions {
 export interface CompileLinkedPrototypeDocumentOptions extends Omit<CompilePrototypeDocumentOptions, 'bundle'> {
   bundle: CanvasProjectBundle;
   assetOrigin: string;
+}
+
+export interface CompilePrototypeShadowOptions extends Omit<CompilePrototypeDocumentOptions, 'bundle'> {
+  /** Loaded sidecar bundle (inline or linked assets). */
+  bundle: CanvasProjectBundle;
+  /** Optional `serve` server origin used to resolve linked asset URLs. */
+  assetOrigin?: string;
+  /** Virtual viewport width in CSS pixels used for static @media and viewport-unit scoping. */
+  viewportWidth?: number;
+  /** Virtual viewport height in CSS pixels used for static @media and viewport-unit scoping. */
+  viewportHeight?: number;
+  /** Optional shared compile session to deduplicate work across frames in one pass. */
+  session?: CompileSession;
+}
+
+export interface CompiledPrototypeShadow {
+  css: string;
+  tokenCss: string;
+  bodyHtml: string;
+  fontFaces: readonly string[];
+  targetBoundaryId: string;
+  state: string;
+  observedUses: readonly ObservedPrototypeUse[];
+  brandMarks: readonly PlacedBrandMark[];
 }
 
 /**
@@ -174,7 +198,7 @@ interface CompilerContext {
 }
 
 /** State shared by the documents compiled in one call, such as one validation pass. */
-interface CompileSession {
+export interface CompileSession {
   fragments: Map<string, CompiledFragment>;
   preparedSources: Map<string, PreparedSource>;
   reusableSheetOrder?: Map<string, number>;
@@ -306,8 +330,33 @@ function assetDataUrl(asset: { mediaType: string; base64: string }): string {
   return `data:${asset.mediaType};base64,${asset.base64}`;
 }
 
-function createCompileSession(): CompileSession {
+/** Creates a shared compile cache reused across documents in one pass. */
+export function createCompileSession(): CompileSession {
   return { fragments: new Map(), preparedSources: new Map() };
+}
+
+/** Compiles one screen or reusable target directly into Shadow-DOM CSS, tokens, fonts, and body markup. */
+export function compilePrototypeShadow(options: CompilePrototypeShadowOptions): CompiledPrototypeShadow {
+  const output: AssetOutput = options.assetOrigin !== undefined
+    ? { kind: 'linked', assetSource: reviewServerAssetSource(options.assetOrigin) }
+    : { kind: 'inline' };
+  const parts = compileDocumentParts(options, options.session ?? createCompileSession(), output);
+  const boundaryKind = options.target.kind;
+  const viewportWidth = options.viewportWidth ?? options.framePreset?.width ?? 1280;
+  const viewportHeight = options.viewportHeight ?? options.framePreset?.height ?? (boundaryKind === 'screen' ? 800 : 0);
+  const scopedApp = scopeCssForShadowRoot(parts.combinedAppCss, { viewportWidth, viewportHeight });
+  const scopedTokens = scopeCssForShadowRoot(parts.safeTokenCss, { viewportWidth, viewportHeight, extractFontFaces: false });
+
+  return {
+    css: resolveAssetTokens(parts.context, scopedApp.css, output),
+    tokenCss: resolveAssetTokens(parts.context, scopedTokens.css, output),
+    bodyHtml: resolveAssetTokens(parts.context, parts.body, output),
+    fontFaces: scopedApp.fontFaces.map(face => resolveAssetTokens(parts.context, face, output)),
+    targetBoundaryId: parts.targetBoundaryId,
+    state: parts.state,
+    observedUses: parts.context.observedUses,
+    brandMarks: parts.context.brandMarks
+  };
 }
 
 function compileDocument(options: CompileInput, session: CompileSession, output: AssetOutput): CompiledPrototypeDocument {
@@ -315,6 +364,50 @@ function compileDocument(options: CompileInput, session: CompileSession, output:
 }
 
 function compileDocumentOutput(options: CompileInput, session: CompileSession, output: AssetOutput): { compiled: CompiledPrototypeDocument; sheets: string[]; body: string } {
+  const parts = compileDocumentParts(options, session, output);
+  const title = `${options.bundle.manifest.project.name} · ${parts.boundaryName}`;
+  const html = [
+    '<!doctype html>',
+    `<html lang="en" data-blueprint-state="${escapeAttribute(parts.state)}">`,
+    '<head>',
+    '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(output.kind === 'linked' ? prototypeContentSecurityPolicy(output.assetSource) : PROTOTYPE_CONTENT_SECURITY_POLICY)}">`,
+    `<title>${escapeHtml(title)}</title>`,
+    `<style data-blueprint-app-styles>${parts.combinedAppCss}</style>`,
+    `<style data-blueprint-token-overrides>${parts.safeTokenCss}</style>`,
+    '</head>',
+    `<body>${parts.body}</body>`,
+    '</html>'
+  ].join('');
+
+  return {
+    compiled: {
+      html: resolveAssetTokens(parts.context, html, output),
+      targetBoundaryId: parts.targetBoundaryId,
+      state: parts.state,
+      observedUses: parts.context.observedUses,
+      brandMarks: parts.context.brandMarks
+    },
+    sheets: parts.sheets,
+    body: parts.body
+  };
+}
+
+function compileDocumentParts(
+  options: CompileInput,
+  session: CompileSession,
+  _output: AssetOutput
+): {
+  context: CompilerContext;
+  boundaryName: string;
+  targetBoundaryId: string;
+  state: string;
+  sheets: string[];
+  combinedAppCss: string;
+  safeTokenCss: string;
+  body: string;
+} {
   assertIsolatedHostPolicy(options.bundle);
   const boundary = resolveBoundary(options.bundle, options.target);
   const state = resolveState(boundary, options.state);
@@ -356,31 +449,16 @@ function compileDocumentOutput(options: CompileInput, session: CompileSession, o
     : `${safeStyleText(baseDocumentCss())}\n${safeStyleText(safeAreaCss(options.framePreset))}\n${safeStyleText(specimenCanvasCss(options.bundle, boundary, topLevelAxes.variant, true))}`;
   const tokenCss = createTokenCss(options.bundle);
   const targetBoundaryId = boundaryId(options.bundle, boundary);
-  const title = `${options.bundle.manifest.project.name} · ${boundary.name}`;
-  const html = [
-    '<!doctype html>',
-    `<html lang="en" data-blueprint-state="${escapeAttribute(state)}">`,
-    '<head>',
-    '<meta charset="utf-8">',
-    '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(output.kind === 'linked' ? prototypeContentSecurityPolicy(output.assetSource) : PROTOTYPE_CONTENT_SECURITY_POLICY)}">`,
-    `<title>${escapeHtml(title)}</title>`,
-    `<style data-blueprint-app-styles>@layer ${DOCUMENT_LAYER},${REUSABLE_LAYER},${SCREEN_LAYER};@layer ${DOCUMENT_LAYER}{${documentCss}}\n${safeStyleText(appCss)}</style>`,
-    `<style data-blueprint-token-overrides>${safeStyleText(tokenCss)}</style>`,
-    '</head>',
-    `<body>${fragment}</body>`,
-    '</html>'
-  ].join('');
+  const combinedAppCss = `@layer ${DOCUMENT_LAYER},${REUSABLE_LAYER},${SCREEN_LAYER};@layer ${DOCUMENT_LAYER}{${documentCss}}\n${safeStyleText(appCss)}`;
 
   return {
-    compiled: {
-      html: resolveAssetTokens(context, html, output),
-      targetBoundaryId,
-      state,
-      observedUses: context.observedUses,
-      brandMarks: context.brandMarks
-    },
+    context,
+    boundaryName: boundary.name,
+    targetBoundaryId,
+    state,
     sheets,
+    combinedAppCss,
+    safeTokenCss: safeStyleText(tokenCss),
     body: fragment
   };
 }
