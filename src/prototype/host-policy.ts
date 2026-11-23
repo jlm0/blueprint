@@ -45,6 +45,22 @@ export function createBlueprintResponseHeaders(options: BlueprintResponsePolicyO
   };
 }
 
+/** Builds the strict nonced CSP header for the loopback Blueprint canvas host page. */
+export function createCanvasHostCsp(nonce: string): string {
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}'`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    "connect-src 'self'",
+    "frame-src 'self'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "frame-ancestors 'none'"
+  ].join('; ');
+}
+
 /**
  * Headers for one content-addressed asset. Opaque-origin canvas frames load it as an
  * image (which needs a cross-origin resource policy) or a font (which needs CORS).

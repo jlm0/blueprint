@@ -114,20 +114,27 @@ describe('the copy button of a canvas frame', () => {
     });
   }
 
-  async function readCanvasToken(): Promise<string> {
-    const canvasToken = /"canvasToken":"([^"]+)"/.exec(await (await fetch(served.url)).text())?.[1];
-    assert.ok(canvasToken, 'The canvas page must hold the canvas token, or this test proves nothing.');
-    return canvasToken;
+  async function readCanvasCookie(): Promise<string> {
+    const response = await fetch(served.url);
+    const html = await response.text();
+    assert.doesNotMatch(html, /"canvasToken"/, 'The canvas host HTML must not embed the raw canvas token.');
+    const setCookie = response.headers.get('set-cookie') ?? '';
+    const cookie = setCookie.split(';')[0]?.trim() ?? '';
+    assert.match(cookie, /^__blueprint_canvas=/, 'The canvas page must set the HttpOnly session cookie.');
+    return cookie;
   }
 
-  function requestCapture(query: string, canvasToken: string, signal?: AbortSignal): Promise<Response> {
-    return fetch(new URL(`/__blueprint/capture?${query}`, served.url), { headers: { 'X-Blueprint-Canvas-Token': canvasToken }, signal });
+  function requestCapture(query: string, cookie: string, signal?: AbortSignal): Promise<Response> {
+    return fetch(new URL(`/__blueprint/capture?${query}`, served.url), {
+      headers: { Cookie: cookie, 'X-Blueprint-Canvas-Request': '1' },
+      signal
+    });
   }
 
-  async function captureOnRoute(query: string, canvasToken?: string): Promise<Buffer> {
-    const token = canvasToken ?? await readCanvasToken();
+  async function captureOnRoute(query: string, cookie?: string): Promise<Buffer> {
+    const authCookie = cookie ?? await readCanvasCookie();
     const started = Date.now();
-    const response = await requestCapture(query, token);
+    const response = await requestCapture(query, authCookie);
     const elapsedMs = Date.now() - started;
     assert.equal(response.status, 200, await response.clone().text());
     assert.equal(response.headers.get('content-type'), 'image/png');
@@ -178,10 +185,10 @@ describe('the copy button of a canvas frame', () => {
       firstLaunch();
       return await launch(options);
     });
-    const canvasToken = await readCanvasToken();
-    const first = captureOnRoute('screen=hub&viewport=phone', canvasToken);
+    const canvasCookie = await readCanvasCookie();
+    const first = captureOnRoute('screen=hub&viewport=phone', canvasCookie);
     const leave = new AbortController();
-    const waiting = requestCapture('screen=launch', canvasToken, leave.signal).then(() => 'answered', () => 'closed');
+    const waiting = requestCapture('screen=launch', canvasCookie, leave.signal).then(() => 'answered', () => 'closed');
     await firstLaunched;
     leave.abort();
     assert.equal(await waiting, 'closed');

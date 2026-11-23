@@ -705,12 +705,16 @@ describe('runtime snapshot for focus and selection', () => {
       try {
         const runtime = await findLiveBlueprintActivityRuntime(await blueprintServeRuntimeKey(project));
         assert.ok(runtime);
-        const page = await (await fetch(served.url)).text();
-        const canvasToken = /"canvasToken":"([^"]+)"/.exec(page)?.[1] ?? '';
+        const pageResponse = await fetch(served.url);
+        const page = await pageResponse.text();
+        assert.doesNotMatch(page, /"canvasToken"/);
+        const setCookie = pageResponse.headers.get('set-cookie') ?? '';
+        const canvasCookie = setCookie.split(';')[0]?.trim() ?? '';
+        assert.match(canvasCookie, /^__blueprint_canvas=/);
         const selection = { boundaryId: 'umbra-gaming/screen/launch', kind: 'screen', localId: 'launch', label: 'Launch', context: [] };
         const put = await fetch(new URL('/__blueprint/selection', served.url), {
           method: 'PUT',
-          headers: { 'x-blueprint-canvas-token': canvasToken },
+          headers: { cookie: canvasCookie, 'x-blueprint-canvas-request': '1' },
           body: JSON.stringify({ selection })
         });
         assert.equal(put.status, 204);

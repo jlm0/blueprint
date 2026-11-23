@@ -22,6 +22,8 @@ export const BLUEPRINT_PROJECT_SNAPSHOT_PATH = '/__blueprint/project';
 export const BLUEPRINT_SELECTION_PATH = '/__blueprint/selection';
 export const BLUEPRINT_CAPTURE_PATH = '/__blueprint/capture';
 export const BLUEPRINT_CANVAS_TOKEN_HEADER = 'x-blueprint-canvas-token';
+export const BLUEPRINT_CANVAS_REQUEST_HEADER = 'x-blueprint-canvas-request';
+export const BLUEPRINT_CANVAS_SESSION_COOKIE = '__blueprint_canvas';
 export const BLUEPRINT_ACTIVITY_TOKEN_HEADER = 'x-blueprint-activity-token';
 export const BLUEPRINT_ACTIVITY_RUNTIME_VERSION = 1;
 

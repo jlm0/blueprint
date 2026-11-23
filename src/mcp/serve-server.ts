@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, watch } from 'node:fs';
 import { readFile, realpath } from 'node:fs/promises';
 import {
@@ -19,6 +19,7 @@ import { ChromiumDependencyError } from '../prototype/browser-preflight';
 import { PROTOTYPE_CONTENT_SECURITY_POLICY } from '../prototype/compiler';
 import {
   createBlueprintResponseHeaders,
+  createCanvasHostCsp,
   createPrototypeAssetResponseHeaders,
   evaluateLoopbackHost,
   PROTOTYPE_ASSET_PATH_PREFIX
@@ -35,6 +36,8 @@ import {
   BLUEPRINT_ACTIVITY_POST_PATH,
   BLUEPRINT_ACTIVITY_STREAM_PATH,
   BLUEPRINT_ACTIVITY_TOKEN_HEADER,
+  BLUEPRINT_CANVAS_REQUEST_HEADER,
+  BLUEPRINT_CANVAS_SESSION_COOKIE,
   BLUEPRINT_CANVAS_TOKEN_HEADER,
   BLUEPRINT_CAPTURE_PATH,
   BLUEPRINT_PROJECT_SNAPSHOT_PATH,
@@ -305,6 +308,31 @@ async function receiveActivity({ state, request, response }: ServeExchange): Pro
   }
 }
 
+function parseCookieValue(cookieHeader: string | undefined, cookieName: string): string | undefined {
+  if (!cookieHeader) return undefined;
+  for (const part of cookieHeader.split(';')) {
+    const trimmed = part.trim();
+    const equals = trimmed.indexOf('=');
+    if (equals === -1) continue;
+    if (trimmed.slice(0, equals).trim() === cookieName) {
+      return trimmed.slice(equals + 1).trim();
+    }
+  }
+  return undefined;
+}
+
+function hasCanvasAuth(request: IncomingMessage, canvasToken: string): boolean {
+  if (request.headers[BLUEPRINT_CANVAS_TOKEN_HEADER] === canvasToken) {
+    return true;
+  }
+  const cookieToken = parseCookieValue(request.headers.cookie, BLUEPRINT_CANVAS_SESSION_COOKIE);
+  return cookieToken === canvasToken && request.headers[BLUEPRINT_CANVAS_REQUEST_HEADER] === '1';
+}
+
+function createCanvasCookieHeader(canvasToken: string): string {
+  return `${BLUEPRINT_CANVAS_SESSION_COOKIE}=${canvasToken}; HttpOnly; SameSite=Strict; Path=/`;
+}
+
 async function exchangeCanvasSelection({ state, request, response }: ServeExchange): Promise<void> {
   if (request.method === 'GET') {
     if (!hasActivityToken(state, request)) {
@@ -317,7 +345,7 @@ async function exchangeCanvasSelection({ state, request, response }: ServeExchan
     response.end(JSON.stringify({ version: 1, selection, ...(files ? { files } : {}) }));
     return;
   }
-  if (request.headers[BLUEPRINT_CANVAS_TOKEN_HEADER] !== state.canvasToken) {
+  if (!hasCanvasAuth(request, state.canvasToken)) {
     writePlainText(response, 403, 'Forbidden');
     return;
   }
@@ -445,7 +473,7 @@ async function sendPrototypeReview(exchange: ServeExchange): Promise<void> {
 
 async function sendScreenCapture(exchange: ServeExchange): Promise<void> {
   const { state, request, response } = exchange;
-  if (request.headers[BLUEPRINT_CANVAS_TOKEN_HEADER] !== state.canvasToken) {
+  if (!hasCanvasAuth(request, state.canvasToken)) {
     writePlainText(response, 403, 'Forbidden');
     return;
   }
@@ -488,12 +516,23 @@ async function sendInspoImage({ state, request, response, pathname }: ServeExcha
 
 async function sendCanvasPage({ state, response }: ServeExchange): Promise<void> {
   const snapshot = await state.snapshots.settled();
-  response.writeHead(200, createBlueprintResponseHeaders({ contentType: 'text/html; charset=utf-8' }));
+  const nonce = randomBytes(16).toString('base64url');
+  response.writeHead(200, createBlueprintResponseHeaders({
+    contentType: 'text/html; charset=utf-8',
+    contentSecurityPolicy: createCanvasHostCsp(nonce),
+    additionalHeaders: { 'Set-Cookie': createCanvasCookieHeader(state.canvasToken) }
+  }));
   if (!snapshot.linkedBundle) {
-    response.end(createServeErrorHtml(snapshot.error ?? 'Unable to load Blueprint project.', snapshot.outdatedFiles));
+    response.end(createServeErrorHtml(snapshot.error ?? 'Unable to load Blueprint project.', snapshot.outdatedFiles, nonce));
     return;
   }
-  response.end(injectProjectBundle(state.indexHtml, snapshot.linkedBundle, snapshot.revision, snapshot.error === undefined ? undefined : { message: snapshot.error, outdatedFiles: snapshot.outdatedFiles }, state.canvasToken));
+  response.end(injectProjectBundle(
+    state.indexHtml,
+    snapshot.linkedBundle,
+    snapshot.revision,
+    snapshot.error === undefined ? undefined : { message: snapshot.error, outdatedFiles: snapshot.outdatedFiles },
+    nonce
+  ));
 }
 
 async function sendSiteFile({ state, response, pathname }: ServeExchange): Promise<void> {
@@ -517,18 +556,17 @@ function injectProjectBundle(
   bundle: LinkedProjectBundle,
   revision: string,
   loadError: BlueprintProjectLoadError | undefined,
-  canvasToken: string
+  nonce: string
 ): string {
   const injection = [
-    '<script>',
+    `<script nonce="${escapeHtml(nonce)}">`,
     `window.__BLUEPRINT_PROJECT_BUNDLE__=${serializeForInlineScript(bundle)};`,
     `window.__BLUEPRINT_LIVE_RUNTIME__=${serializeForInlineScript({
       eventsPath: BLUEPRINT_ACTIVITY_STREAM_PATH,
       snapshotPath: BLUEPRINT_PROJECT_SNAPSHOT_PATH,
       selectionPath: BLUEPRINT_SELECTION_PATH,
       capturePath: BLUEPRINT_CAPTURE_PATH,
-      revision,
-      canvasToken
+      revision
     })};`,
     loadError ? `window.__BLUEPRINT_PROJECT_LOAD_ERROR__=${serializeForInlineScript(loadError)};` : 'delete window.__BLUEPRINT_PROJECT_LOAD_ERROR__;',
     '</script>'
@@ -544,7 +582,7 @@ function serializeForInlineScript(value: unknown): string {
 }
 
 /** The page serve shows while the project has never loaded; it reloads once the project validates. */
-function createServeErrorHtml(message: string, outdatedFiles: BlueprintOutdatedFile[]): string {
+function createServeErrorHtml(message: string, outdatedFiles: BlueprintOutdatedFile[], nonce: string): string {
   const needsMigrate = outdatedFiles.length > 0;
   const body = needsMigrate
     ? [
@@ -557,7 +595,7 @@ function createServeErrorHtml(message: string, outdatedFiles: BlueprintOutdatedF
       '<p>Fix the errors below. Each one names the change to make.</p>',
       `<pre>${escapeHtml(message)}</pre>`
     ].join('');
-  const reload = `<script>new EventSource(${serializeForInlineScript(BLUEPRINT_ACTIVITY_STREAM_PATH)}).addEventListener('project-changed',()=>location.reload());</script>`;
+  const reload = `<script nonce="${escapeHtml(nonce)}">new EventSource(${serializeForInlineScript(BLUEPRINT_ACTIVITY_STREAM_PATH)}).addEventListener('project-changed',()=>location.reload());</script>`;
   return `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${needsMigrate ? 'Blueprint: migrate this sidecar' : 'Blueprint project error'}</title><style>${SERVE_ERROR_CSS}</style></head><body><main id="blueprint-serve-error" data-reason="${needsMigrate ? 'migrate' : 'invalid'}"><p class="eyebrow">Blueprint</p>${body}<p class="hint">This page reloads by itself when the project is valid.</p></main>${reload}</body></html>`;
 }
 

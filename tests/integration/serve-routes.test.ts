@@ -32,6 +32,22 @@ const PLAIN_TEXT_HEADERS: HeaderPairs = [...DEFENSIVE_HEADERS, ['Content-Type', 
 const JSON_HEADERS: HeaderPairs = [...DEFENSIVE_HEADERS, ['Content-Type', 'application/json; charset=utf-8']];
 const PROBLEM_HEADERS: HeaderPairs = [...DEFENSIVE_HEADERS, ['Content-Type', 'application/problem+json; charset=utf-8']];
 const HTML_HEADERS: HeaderPairs = [...DEFENSIVE_HEADERS, ['Content-Type', 'text/html; charset=utf-8']];
+
+function assertCanvasPageHeaders(page: RouteResponse): void {
+  const byName = new Map<string, string>();
+  for (const [name, value] of page.headers) {
+    byName.set(name, value);
+  }
+  for (const [name, value] of HTML_HEADERS) {
+    assert.equal(byName.get(name), value);
+  }
+  const csp = byName.get('Content-Security-Policy') ?? '';
+  assert.match(csp, /script-src 'self' 'nonce-[A-Za-z0-9_-]+'/);
+  assert.match(csp, /object-src 'none'/);
+  assert.match(csp, /frame-ancestors 'none'/);
+  const setCookie = byName.get('Set-Cookie') ?? '';
+  assert.match(setCookie, /^__blueprint_canvas=[^;]+; HttpOnly; SameSite=Strict; Path=\/$/);
+}
 const HOP_BY_HOP_HEADERS = new Set(['date', 'connection', 'keep-alive', 'content-length', 'transfer-encoding']);
 
 type HeaderPairs = Array<[string, string]>;
@@ -122,7 +138,7 @@ describe('serve routes on a valid project', () => {
       it(`has no method rule on /index.html or a site file for ${method}`, async () => {
         const page = await send({ method, path: '/index.html' });
         assert.equal(page.status, 200);
-        assert.deepEqual(page.headers, HTML_HEADERS);
+        assertCanvasPageHeaders(page);
         assert.match(page.text, /window\.__BLUEPRINT_PROJECT_BUNDLE__/);
 
         const script = builtSiteFile('.js');
@@ -272,10 +288,24 @@ describe('serve routes on a valid project', () => {
       assertRoute(await get(target.canvasToken), { status: 403, headers: PLAIN_TEXT_HEADERS, text: 'Forbidden' });
     });
 
-    it('refuses PUT without the canvas token with 403', async () => {
+    it('refuses PUT without the canvas token or valid cookie+header with 403, and accepts HttpOnly cookie with X-Blueprint-Canvas-Request', async () => {
       const refused = await send({ method: 'PUT', path: '/__blueprint/selection', body: '{"selection":null}' });
       assertRoute(refused, { status: 403, headers: PLAIN_TEXT_HEADERS, text: 'Forbidden' });
       assertRoute(await put('{"selection":null}', target.activityToken), { status: 403, headers: PLAIN_TEXT_HEADERS, text: 'Forbidden' });
+      const cookieOnly = await send({
+        method: 'PUT',
+        path: '/__blueprint/selection',
+        headers: { Cookie: `__blueprint_canvas=${target.canvasToken}` },
+        body: '{"selection":null}'
+      });
+      assertRoute(cookieOnly, { status: 403, headers: PLAIN_TEXT_HEADERS, text: 'Forbidden' });
+      const cookieWithHeader = await send({
+        method: 'PUT',
+        path: '/__blueprint/selection',
+        headers: { Cookie: `__blueprint_canvas=${target.canvasToken}`, 'X-Blueprint-Canvas-Request': '1' },
+        body: '{"selection":null}'
+      });
+      assert.equal(cookieWithHeader.status, 204);
     });
 
     it('answers a body that is not JSON or not a selection with 400', async () => {
@@ -532,7 +562,7 @@ describe('serve routes on a valid project', () => {
       it(`answers GET ${routePath} with the built page and the injected runtime`, async () => {
         const page = await send({ path: routePath });
         assert.equal(page.status, 200);
-        assert.deepEqual(page.headers, HTML_HEADERS);
+        assertCanvasPageHeaders(page);
 
         const built = readFileSync(path.join(siteRoot, 'index.html'), 'utf8');
         const moduleScript = built.indexOf('<script type="module"');
@@ -540,6 +570,7 @@ describe('serve routes on a valid project', () => {
         assert.ok(page.text.endsWith(built.slice(moduleScript)));
         assert.match(page.text, /window\.__BLUEPRINT_PROJECT_BUNDLE__=\{/);
         assert.match(page.text, /delete window\.__BLUEPRINT_PROJECT_LOAD_ERROR__;/);
+        assert.doesNotMatch(page.text, /"canvasToken"/);
 
         const runtime = JSON.parse(/window\.__BLUEPRINT_LIVE_RUNTIME__=(.*?);(?:delete|window)/s.exec(page.text)![1]!) as Record<string, string>;
         assert.deepEqual(runtime, {
@@ -547,8 +578,7 @@ describe('serve routes on a valid project', () => {
           snapshotPath: '/__blueprint/project',
           selectionPath: '/__blueprint/selection',
           capturePath: '/__blueprint/capture',
-          revision: await currentRevision(target.port),
-          canvasToken: target.canvasToken
+          revision: await currentRevision(target.port)
         });
       });
     }
@@ -618,7 +648,7 @@ describe('serve routes after a live change', () => {
 
       const page = await sendRoute(target.port, { path: '/' });
       assert.equal(page.status, 200);
-      assert.deepEqual(page.headers, HTML_HEADERS);
+      assertCanvasPageHeaders(page);
       assert.match(page.text, /window\.__BLUEPRINT_PROJECT_LOAD_ERROR__=\{"message":"[^"]*schema \\"1\.0\.0\\"/);
 
       const review = await sendRoute(target.port, { path: '/__blueprint/prototype?screen=launch' });
@@ -691,7 +721,7 @@ describe('serve routes on a project that never loaded', () => {
     for (const routePath of ['/', '/index.html']) {
       const page = await sendRoute(target.port, { path: routePath });
       assert.equal(page.status, 200);
-      assert.deepEqual(page.headers, HTML_HEADERS);
+      assertCanvasPageHeaders(page);
       assert.match(page.text, /<main id="blueprint-serve-error" data-reason="invalid">/);
       assert.match(page.text, /<h1>Blueprint cannot load this sidecar<\/h1>/);
       assert.match(page.text, /new EventSource\("\/__blueprint\/events"\)/);
@@ -860,8 +890,11 @@ async function serveCopy(
   try {
     const runtime = await findLiveBlueprintActivityRuntime(await blueprintServeRuntimeKey(project));
     assert.ok(runtime, 'serve registers a live runtime');
-    const page = (await sendRoute(served.port, { path: '/' })).text;
-    const canvasToken = /"canvasToken":"([^"]+)"/.exec(page)?.[1] ?? '';
+    const page = await sendRoute(served.port, { path: '/' });
+    assert.doesNotMatch(page.text, /"canvasToken"/);
+    const setCookie = page.headers.find(([name]) => name.toLowerCase() === 'set-cookie')?.[1] ?? '';
+    const canvasToken = /^__blueprint_canvas=([^;]+)/.exec(setCookie)?.[1] ?? '';
+    assert.ok(canvasToken, 'serve sets __blueprint_canvas cookie on /');
     return { project, served, port: served.port, activityToken: runtime.token, canvasToken, close };
   } catch (error) {
     await close();
