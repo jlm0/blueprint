@@ -35,6 +35,7 @@ import {
   useTagAttributes,
   type MarkupAttribute,
   type MarkupEdit,
+  type MarkupToken,
   type OpenTag,
   type SectionTag,
   type UseElement
@@ -191,7 +192,7 @@ interface CompilerContext {
   allowedAssetRefs: Set<string>;
   recorders: FragmentRecord[];
   observedUses: ObservedPrototypeUse[];
-  observedUseKeysBySource: Map<string, Set<string>>;
+  activeObservedUsesBySource: Map<string, Set<string>>;
   brandMarks: PlacedBrandMark[];
   styleRefs: string[];
   styleRefSet: Set<string>;
@@ -245,8 +246,7 @@ interface CompiledFragment extends FragmentRecord, RenderedFragment {}
 type CompileEvent =
   | { kind: 'styles'; styleRefs: string[] }
   | { kind: 'use'; use: ObservedPrototypeUse }
-  | { kind: 'brand-mark'; mark: PlacedBrandMark }
-  | { kind: 'rendered-uses'; boundary: SourceBoundary; boundaryId: string };
+  | { kind: 'brand-mark'; mark: PlacedBrandMark };
 
 interface ForwardedInvocationAttributes {
   className?: string;
@@ -422,7 +422,7 @@ function compileDocumentParts(
     allowedAssetRefs,
     recorders: [],
     observedUses: [],
-    observedUseKeysBySource: new Map(),
+    activeObservedUsesBySource: new Map(),
     brandMarks: [],
     styleRefs: [],
     styleRefSet: new Set()
@@ -700,10 +700,8 @@ function emit(context: CompilerContext, event: CompileEvent): void {
     addStyleRefs(context, event.styleRefs);
   } else if (event.kind === 'use') {
     recordObservedUse(context, { ...event.use });
-  } else if (event.kind === 'brand-mark') {
-    context.brandMarks.push({ ...event.mark });
   } else {
-    assertRenderedUses(event.boundary, context.observedUseKeysBySource.get(event.boundaryId));
+    context.brandMarks.push({ ...event.mark });
   }
   for (const record of context.recorders) {
     record.events.push(event);
@@ -726,31 +724,38 @@ function compileFragmentSource(
     throw new Error(`Prototype composition cycle detected: ${[...stack, currentBoundaryId].join(' -> ')}. Fix: remove one <blueprint-use> in this chain, so that no boundary renders itself.`);
   }
 
-  emit(context, { kind: 'styles', styleRefs: boundary.prototype.styles });
-  const axes = resolveReusableAxes(boundary, state, invocationAttributes);
-  let fragment = resolveForwardedAxes(context.bundle, prepareSource(context, boundary, currentBoundaryId), boundary, { size: axes.size, state });
-  fragment = applySlots(fragment, invocationChildren, boundary, currentBoundaryId);
-  fragment = selectFragmentState(fragment, state);
-  fragment = applyInvocationAttributes(fragment, axes, boundary);
-  fragment = applyParams(context.bundle, fragment, boundary, invocationAttributes.params);
+  const ownObservedUseKeys = new Set<string>();
+  context.activeObservedUsesBySource.set(currentBoundaryId, ownObservedUseKeys);
+  try {
+    emit(context, { kind: 'styles', styleRefs: boundary.prototype.styles });
+    const axes = resolveReusableAxes(boundary, state, invocationAttributes);
+    let fragment = resolveForwardedAxes(context.bundle, prepareSource(context, boundary, currentBoundaryId), boundary, { size: axes.size, state });
+    const appliedSlots = applySlots(fragment, invocationChildren, boundary, currentBoundaryId);
+    fragment = selectFragmentState(appliedSlots.fragment, state);
+    fragment = applyInvocationAttributes(fragment, axes, boundary);
+    fragment = applyParams(context.bundle, fragment, boundary, invocationAttributes.params);
 
-  const nextStack = [...stack, currentBoundaryId];
-  const ownSections = listSectionTags(fragment);
-  const expansions: MarkupEdit[] = [];
-  const nestedSections: SectionTag[][] = [];
-  for (const use of iterateUseElements(fragment)) {
-    const rendered = expandUse(context, boundary, currentBoundaryId, use, nextStack);
-    expansions.push({ start: use.start, end: use.end, text: rendered.fragment });
-    nestedSections.push(rendered.sections);
+    const nextStack = [...stack, currentBoundaryId];
+    const ownSections = listSectionTags(fragment);
+    const expansions: MarkupEdit[] = [];
+    const nestedSections: SectionTag[][] = [];
+    for (const use of iterateUseElements(fragment)) {
+      const rendered = expandUse(context, boundary, currentBoundaryId, use, nextStack);
+      expansions.push({ start: use.start, end: use.end, text: rendered.fragment });
+      nestedSections.push(rendered.sections);
+    }
+    const sections = composeSections(ownSections, expansions, nestedSections);
+    fragment = applyMarkupEdits(fragment, expansions);
+
+    const replacedSlotUseKeys = collectReplacedSlotUseKeys(context.bundle, boundary, appliedSlots.replacedDefaults);
+    assertRenderedUses(boundary, ownObservedUseKeys, replacedSlotUseKeys);
+    const rendered = boundary.kind === 'screen'
+      ? { fragment: applySectionMetadata(context.bundle, boundary, fragment, sections), sections: [] }
+      : { fragment, sections };
+    return applyBoundaryMetadata(rendered, boundary, currentBoundaryId, state);
+  } finally {
+    context.activeObservedUsesBySource.delete(currentBoundaryId);
   }
-  const sections = composeSections(ownSections, expansions, nestedSections);
-  fragment = applyMarkupEdits(fragment, expansions);
-
-  emit(context, { kind: 'rendered-uses', boundary, boundaryId: currentBoundaryId });
-  const rendered = boundary.kind === 'screen'
-    ? { fragment: applySectionMetadata(context.bundle, boundary, fragment, sections), sections: [] }
-    : { fragment, sections };
-  return applyBoundaryMetadata(rendered, boundary, currentBoundaryId, state);
 }
 
 /** The passes that read only the source itself run once in a session, because each document repeats them on the same text. */
@@ -885,12 +890,7 @@ function expandUse(
 
 function recordObservedUse(context: CompilerContext, use: ObservedPrototypeUse): void {
   context.observedUses.push(use);
-  const fromSource = context.observedUseKeysBySource.get(use.sourceBoundaryId);
-  if (fromSource) {
-    fromSource.add(useKey(use));
-  } else {
-    context.observedUseKeysBySource.set(use.sourceBoundaryId, new Set([useKey(use)]));
-  }
+  context.activeObservedUsesBySource.get(use.sourceBoundaryId)?.add(useKey(use));
 }
 
 function useKey(use: PrototypeUseDeclaration): string {
@@ -1282,7 +1282,18 @@ export function createTokenCss(bundle: Pick<CanvasProjectBundle, 'tokens'>): str
   ].join('\n');
 }
 
-function applySlots(template: string, invocationChildren: string, boundary: SourceBoundary, label: string): string {
+interface ReplacedDefaultSlot {
+  content: string;
+  enclosingUse?: PrototypeUseDeclaration;
+}
+
+/** Replaces declared slots in a single pass so caller-supplied markup is never scanned as template placeholders, and records overridden fallback markup. */
+function applySlots(
+  template: string,
+  invocationChildren: string,
+  boundary: SourceBoundary,
+  label: string
+): { fragment: string; replacedDefaults: ReplacedDefaultSlot[] } {
   const slotContent = collectInvocationSlots(invocationChildren);
   const slots = boundary.reusable?.slots ?? [];
   const declaredSlots = slots.map(slot => slot.id);
@@ -1302,66 +1313,165 @@ function applySlots(template: string, invocationChildren: string, boundary: Sour
     }
   }
 
-  let result = template;
-  for (const slotName of declaredSlots.filter(id => id !== 'default')) {
-    const content = slotContent.get(slotName);
-    result = replaceNamedSlotElements(result, slotName, content);
-    result = replaceDataSlotContents(result, slotName, content);
-  }
-  const defaultContent = slotContent.get('default');
-  const hadDefaultPlaceholder = listOpenTags(result).some(tag => tag.name === 'slot');
-  result = replaceDefaultSlotElements(result, defaultContent);
-  if (defaultContent && !hadDefaultPlaceholder) {
+  const substituted = substituteSlotPlaceholders(template, slotContent, declaredSlots);
+  if (slotContent.get('default') && !substituted.hadDefaultPlaceholder) {
     throw new Error(`${label} received default slot content but declares no default slot placeholder. Fix: add a <slot> element to the source of this boundary, or remove the content from this <blueprint-use>.`);
   }
-  return result;
+  return { fragment: substituted.fragment, replacedDefaults: substituted.replacedDefaults };
 }
 
-function replaceNamedSlotElements(template: string, name: string, content: string | undefined): string {
-  return replaceSlotElements(template, tag => quotedAttribute(tag, 'name')?.value === name, content);
-}
-
-function replaceDefaultSlotElements(template: string, content: string | undefined): string {
-  return replaceSlotElements(template, isDefaultSlot, content);
-}
-
-function replaceSlotElements(template: string, matches: (tag: OpenTag) => boolean, content: string | undefined): string {
+function substituteSlotPlaceholders(
+  template: string,
+  slotContent: ReadonlyMap<string, string>,
+  declaredSlots: readonly string[]
+): { fragment: string; replacedDefaults: ReplacedDefaultSlot[]; hadDefaultPlaceholder: boolean } {
+  const declaredNamedSlots = new Set(declaredSlots.filter(id => id !== 'default'));
+  const defaultContent = slotContent.get('default');
   const tokens = listMarkupTokens(template);
   const edits: MarkupEdit[] = [];
+  const replacedDefaults: ReplacedDefaultSlot[] = [];
+  const enclosingUseStack: Array<PrototypeUseDeclaration | undefined> = [];
+  let hadDefaultPlaceholder = false;
+
   for (let index = 0; index < tokens.length; index += 1) {
-    const tag = tokens[index];
-    if (tag.kind !== 'open' || tag.name !== 'slot' || !matches(tag)) continue;
-    if (tag.selfClosing) {
-      edits.push({ start: tag.start, end: tag.end, text: content ?? '' });
+    const token = tokens[index];
+    if (token.kind === 'close') {
+      if (token.name === 'blueprint-use') enclosingUseStack.pop();
       continue;
     }
-    const closeIndex = elementCloseIndex(tokens, index);
-    if (closeIndex === -1) continue;
-    const close = tokens[closeIndex];
-    edits.push({ start: tag.start, end: close.end, text: content ?? template.slice(tag.end, close.start) });
-    index = closeIndex;
-  }
-  return applyMarkupEdits(template, edits);
-}
+    if (token.kind !== 'open') continue;
 
-function replaceDataSlotContents(template: string, name: string, content: string | undefined): string {
-  if (content === undefined) {
-    return template;
-  }
-  const tokens = listMarkupTokens(template);
-  const edits: MarkupEdit[] = [];
-  for (let index = 0; index < tokens.length; index += 1) {
-    const tag = tokens[index];
-    if (tag.kind !== 'open' || quotedAttribute(tag, 'data-blueprint-slot')?.value !== name) continue;
-    const closeIndex = elementCloseIndex(tokens, index);
-    if (closeIndex !== -1) {
-      edits.push({ start: tag.end, end: tokens[closeIndex].start, text: content });
-      index = closeIndex;
-    } else if (tag.selfClosing) {
-      edits.push({ start: tag.start, end: tag.end, text: content });
+    if (token.name === 'slot') {
+      const slotName = quotedAttribute(token, 'name')?.value;
+      if (slotName && declaredNamedSlots.has(slotName)) {
+        index = editSlotElement(template, tokens, index, token, slotContent.get(slotName), enclosingUseStack[enclosingUseStack.length - 1], edits, replacedDefaults);
+      } else if (isDefaultSlot(token)) {
+        hadDefaultPlaceholder = true;
+        index = editSlotElement(template, tokens, index, token, defaultContent, enclosingUseStack[enclosingUseStack.length - 1], edits, replacedDefaults);
+      }
+      continue;
+    }
+
+    const dataSlotName = quotedAttribute(token, 'data-blueprint-slot')?.value;
+    if (dataSlotName && declaredNamedSlots.has(dataSlotName)) {
+      const content = slotContent.get(dataSlotName);
+      if (content !== undefined) {
+        const replacedIndex = editDataSlotElement(template, tokens, index, token, content, enclosingUseStack[enclosingUseStack.length - 1], edits, replacedDefaults);
+        if (replacedIndex !== undefined) {
+          index = replacedIndex;
+          continue;
+        }
+      }
+    }
+
+    if (token.name === 'blueprint-use' && !token.selfClosing) {
+      enclosingUseStack.push(parseUseDeclarationFromTag(token));
     }
   }
-  return applyMarkupEdits(template, edits);
+
+  edits.sort((left, right) => left.start - right.start);
+  return { fragment: applyMarkupEdits(template, edits), replacedDefaults, hadDefaultPlaceholder };
+}
+
+function editSlotElement(
+  template: string,
+  tokens: readonly MarkupToken[],
+  index: number,
+  tag: OpenTag,
+  content: string | undefined,
+  enclosingUse: PrototypeUseDeclaration | undefined,
+  edits: MarkupEdit[],
+  replacedDefaults: ReplacedDefaultSlot[]
+): number {
+  if (tag.selfClosing) {
+    edits.push({ start: tag.start, end: tag.end, text: content ?? '' });
+    return index;
+  }
+  const closeIndex = elementCloseIndex(tokens, index);
+  if (closeIndex === -1) return index;
+  const close = tokens[closeIndex];
+  if (content !== undefined) {
+    replacedDefaults.push({ content: template.slice(tag.end, close.start), enclosingUse });
+    edits.push({ start: tag.start, end: close.end, text: content });
+    return closeIndex;
+  }
+  edits.push({ start: tag.start, end: tag.end, text: '' }, { start: close.start, end: close.end, text: '' });
+  return index;
+}
+
+function editDataSlotElement(
+  template: string,
+  tokens: readonly MarkupToken[],
+  index: number,
+  tag: OpenTag,
+  content: string,
+  enclosingUse: PrototypeUseDeclaration | undefined,
+  edits: MarkupEdit[],
+  replacedDefaults: ReplacedDefaultSlot[]
+): number | undefined {
+  const closeIndex = elementCloseIndex(tokens, index);
+  if (closeIndex !== -1) {
+    replacedDefaults.push({ content: template.slice(tag.end, tokens[closeIndex].start), enclosingUse });
+    edits.push({ start: tag.end, end: tokens[closeIndex].start, text: content });
+    return closeIndex;
+  }
+  if (tag.selfClosing) {
+    edits.push({ start: tag.start, end: tag.end, text: content });
+    return index;
+  }
+  return undefined;
+}
+
+function parseUseDeclarationFromTag(tag: OpenTag): PrototypeUseDeclaration | undefined {
+  const kind = quotedAttribute(tag, 'kind')?.value;
+  const id = quotedAttribute(tag, 'ref')?.value;
+  return (kind === 'primitive' || kind === 'component') && id ? { kind, id } : undefined;
+}
+
+function findReusableBoundary(bundle: CanvasProjectBundle, target: PrototypeUseDeclaration): SourceBoundary | undefined {
+  if (target.kind === 'primitive') {
+    const primitive = bundle.primitives.primitives.find(candidate => candidate.id === target.id);
+    return primitive?.prototype ? primitiveBoundary(primitive) : undefined;
+  }
+  const component = bundle.components.components.find(candidate => candidate.id === target.id);
+  return component ? componentBoundary(component) : undefined;
+}
+
+/** Collects declared dependencies present inside fallback slot markup that caller overrides replaced. */
+function collectReplacedSlotUseKeys(
+  bundle: CanvasProjectBundle,
+  boundary: SourceBoundary,
+  replacedDefaults: readonly ReplacedDefaultSlot[]
+): Set<string> {
+  const keys = new Set<string>();
+  const selfAuthor = `${boundary.kind}:${boundary.id}`;
+  const label = `${boundary.kind} "${boundary.id}"`;
+
+  const collect = (markup: string, enclosingContainer: SourceBoundary | undefined): void => {
+    for (const use of iterateUseElements(markup)) {
+      const attributes = parseUseAttributes(use.attributes, label);
+      const slotAuthor = attributes.get(SLOT_AUTHOR_ATTRIBUTE);
+      const kind = attributes.get('kind');
+      const id = attributes.get('ref');
+      if ((kind !== 'primitive' && kind !== 'component') || !id) continue;
+      const declaration: PrototypeUseDeclaration = { kind, id };
+      if (!slotAuthor) {
+        if (declaresUse(boundary, declaration)) keys.add(useKey(declaration));
+      } else if (slotAuthor === selfAuthor) {
+        if (!(enclosingContainer && declaresUse(enclosingContainer, declaration)) && declaresUse(boundary, declaration)) {
+          keys.add(useKey(declaration));
+        }
+      }
+      if (use.hasNestedUse) {
+        collect(use.children, findReusableBoundary(bundle, declaration));
+      }
+    }
+  };
+
+  for (const entry of replacedDefaults) {
+    collect(entry.content, entry.enclosingUse ? findReusableBoundary(bundle, entry.enclosingUse) : undefined);
+  }
+  return keys;
 }
 
 function requiredParsedUseAttribute(attributes: Map<string, string>, name: string, boundary: string): string {
@@ -1674,11 +1784,17 @@ function assertDeclaredUse(boundary: SourceBoundary, use: PrototypeUseDeclaratio
   }
 }
 
-function assertRenderedUses(boundary: SourceBoundary, observedKeys: ReadonlySet<string> | undefined): void {
+function assertRenderedUses(
+  boundary: SourceBoundary,
+  observedKeys: ReadonlySet<string> | undefined,
+  replacedSlotKeys: ReadonlySet<string> = new Set()
+): void {
   const declaredKeys = new Set(boundary.renderedUses.map(useKey));
-  const matches = (observedKeys?.size ?? 0) === declaredKeys.size && [...declaredKeys].every(key => observedKeys?.has(key));
+  const effectiveKeys = new Set<string>(observedKeys);
+  for (const key of replacedSlotKeys) effectiveKeys.add(key);
+  const matches = effectiveKeys.size === declaredKeys.size && [...declaredKeys].every(key => effectiveKeys.has(key));
   if (!matches) {
-    const rendered = [...(observedKeys ?? [])].sort().join(', ');
+    const rendered = [...effectiveKeys].sort().join(', ');
     throw new Error(
       `${boundary.kind} "${boundary.id}" rendered uses do not match its declared reusable dependencies. Fix: ${rendered ? `make the uses of this ${boundary.kind} list exactly what its source renders: ${rendered}` : `remove each entry from the uses of this ${boundary.kind}, because its source renders no reusable`}.`
     );

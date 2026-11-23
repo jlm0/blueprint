@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import {
   compilePrototypeDocument,
+  inspectPrototypeSourceGraph,
   PROTOTYPE_CONTENT_SECURITY_POLICY,
   selectPrototypeReviewCondition
 } from '../../src/prototype/compiler';
@@ -895,6 +897,172 @@ describe('canonical prototype compiler', () => {
         css
       );
     }
+  });
+
+  it('accounts for overridden default-slot dependencies across all placeholder forms regardless of placement order', async () => {
+    const slotForms: Array<{ label: string; slotId: string; template: string; override: string }> = [
+      {
+        label: 'data-blueprint-slot',
+        slotId: 'field',
+        template: '<div data-blueprint-component="defaulted-band"><div data-blueprint-slot="field"><blueprint-use kind="primitive" ref="badge" state="default"><span slot="label">Live</span></blueprint-use></div></div>',
+        override: '<div slot="field">Loading</div>'
+      },
+      {
+        label: 'named <slot>',
+        slotId: 'field',
+        template: '<div data-blueprint-component="defaulted-band"><slot name="field"><blueprint-use kind="primitive" ref="badge" state="default"><span slot="label">Live</span></blueprint-use></slot></div>',
+        override: '<div slot="field">Loading</div>'
+      },
+      {
+        label: 'default <slot>',
+        slotId: 'default',
+        template: '<div data-blueprint-component="defaulted-band"><slot><blueprint-use kind="primitive" ref="badge" state="default"><span slot="label">Live</span></blueprint-use></slot></div>',
+        override: '<p>Loading</p>'
+      }
+    ];
+    const validateWithVirtualBand = (bundle: BlueprintProjectBundle) => validateProject(bundle, {
+      fileExists: filePath => existsSync(filePath) || filePath.endsWith('defaulted-band.html')
+    });
+    const appendUseToChat = (bundle: BlueprintProjectBundle, markup: string): void => {
+      const chat = bundle.screens.screens.find(candidate => candidate.id === 'chat');
+      assert.ok(chat?.prototype);
+      chat.sections[0].uses.push({ kind: 'component', id: 'defaulted-band', reason: 'Loading band placement.' });
+      if (chat.prototype.renderedUses) {
+        chat.prototype.renderedUses.push({ kind: 'component', id: 'defaulted-band' });
+      }
+      bundle.prototypeSourceContents[chatSource] = bundle.prototypeSourceContents[chatSource].replace(/<\/div>\s*$/, `${markup}</div>`);
+    };
+
+    for (const form of slotForms) {
+      const onlyOverrideBundle = await loadProjectFromFs(fixtureRoot);
+      const [templateComponent] = onlyOverrideBundle.components.components;
+      onlyOverrideBundle.prototypeSourceContents['prototype/components/defaulted-band.html'] = form.template;
+      onlyOverrideBundle.components.components.push({
+        ...structuredClone(templateComponent),
+        id: 'defaulted-band',
+        name: 'Defaulted band',
+        uses: [{ kind: 'primitive', id: 'badge', reason: 'Default band badge.' }],
+        unsupported: [],
+        slots: [{ id: form.slotId, name: 'Field', description: 'Optional band field.', accepts: ['text', 'primitive:badge'] }],
+        prototype: { source: 'prototype/components/defaulted-band.html', styles: [], localValueExceptions: [] }
+      });
+
+      const singleBundle = structuredClone(onlyOverrideBundle);
+      appendUseToChat(singleBundle, `<blueprint-use kind="component" ref="defaulted-band">${form.override}</blueprint-use>`);
+      const single = compilePrototypeDocument({ bundle: singleBundle, target: { kind: 'screen', id: 'chat' } });
+      assert.match(single.html, /Loading/, form.label);
+      assert.ok(single.observedUses.some(use => use.kind === 'component' && use.id === 'defaulted-band'), form.label);
+      assert.equal(single.observedUses.some(use => use.sourceBoundaryId.endsWith('/defaulted-band') && use.id === 'badge'), false, form.label);
+      const singleValidation = validateWithVirtualBand(singleBundle);
+      assert.equal(singleValidation.ok, true, `${form.label}: ${singleValidation.errors.join('\n')}`);
+
+      const mixedOrderBundle = structuredClone(onlyOverrideBundle);
+      appendUseToChat(
+        mixedOrderBundle,
+        `<blueprint-use kind="component" ref="defaulted-band">${form.override}</blueprint-use><blueprint-use kind="component" ref="defaulted-band"></blueprint-use>`
+      );
+      const mixedOrder = compilePrototypeDocument({ bundle: mixedOrderBundle, target: { kind: 'screen', id: 'chat' } });
+      assert.equal(mixedOrder.observedUses.filter(use => use.sourceBoundaryId.endsWith('/defaulted-band') && use.id === 'badge').length, 1, form.label);
+      const mixedValidation = validateWithVirtualBand(mixedOrderBundle);
+      assert.equal(mixedValidation.ok, true, `${form.label} mixed: ${mixedValidation.errors.join('\n')}`);
+
+      const unusedDeclaredBundle = structuredClone(singleBundle);
+      const band = unusedDeclaredBundle.components.components.find(component => component.id === 'defaulted-band');
+      assert.ok(band);
+      band.uses.push({ kind: 'primitive', id: 'icon', reason: 'Absent dependency.' });
+      assert.throws(
+        () => compilePrototypeDocument({ bundle: unusedDeclaredBundle, target: { kind: 'screen', id: 'chat' } }),
+        /component "defaulted-band" rendered uses do not match its declared reusable dependencies/,
+        `${form.label} unused declared`
+      );
+    }
+  });
+
+  it('accounts for nested uses authored inside replaced default slots and rejects undeclared ones', async () => {
+    const bundle = await loadProjectFromFs(fixtureRoot);
+    const [templateComponent] = bundle.components.components;
+    const onlyDefault = { default: 'default', values: [{ id: 'default', name: 'Default', description: 'Default value.' }] };
+    bundle.prototypeSourceContents['prototype/components/inner-box.html'] = '<section data-blueprint-component="inner-box"><div data-blueprint-slot="body">Empty</div></section>';
+    bundle.prototypeSourceContents['prototype/components/outer-band.html'] =
+      '<div data-blueprint-component="outer-band"><div data-blueprint-slot="main"><blueprint-use kind="component" ref="inner-box"><div slot="body"><blueprint-use kind="primitive" ref="badge" state="default"><span slot="label">Live</span></blueprint-use></div></blueprint-use></div></div>';
+    bundle.components.components.push(
+      {
+        ...structuredClone(templateComponent),
+        id: 'inner-box',
+        name: 'Inner box',
+        uses: [{ kind: 'primitive', id: 'button', reason: 'baseline' }],
+        variants: structuredClone(onlyDefault),
+        sizes: structuredClone(onlyDefault),
+        states: structuredClone(onlyDefault),
+        unsupported: [],
+        slots: [{ id: 'body', name: 'Body', description: 'Box body.', accepts: ['text', 'primitive:badge'] }],
+        prototype: { source: 'prototype/components/inner-box.html', styles: [], localValueExceptions: [] }
+      },
+      {
+        ...structuredClone(templateComponent),
+        id: 'outer-band',
+        name: 'Outer band',
+        uses: [
+          { kind: 'component', id: 'inner-box', reason: 'default box container' },
+          { kind: 'primitive', id: 'badge', reason: 'default slotted badge authored by outer-band' }
+        ],
+        variants: structuredClone(onlyDefault),
+        sizes: structuredClone(onlyDefault),
+        states: structuredClone(onlyDefault),
+        unsupported: [],
+        slots: [{ id: 'main', name: 'Main', description: 'Main region.', accepts: ['text', 'component:inner-box'] }],
+        prototype: { source: 'prototype/components/outer-band.html', styles: [], localValueExceptions: [] }
+      }
+    );
+    const innerBox = bundle.components.components.find(component => component.id === 'inner-box');
+    assert.ok(innerBox);
+    innerBox.uses = [];
+    focusChat(
+      bundle,
+      '<main><blueprint-use kind="component" ref="outer-band"><p slot="main">Overridden</p></blueprint-use></main>',
+      [{ kind: 'component', id: 'outer-band', reason: 'overridden outer band' }]
+    );
+
+    const compiled = compilePrototypeDocument({ bundle, target: { kind: 'screen', id: 'chat' } });
+    assert.match(compiled.html, /Overridden/);
+    assert.equal(inspectPrototypeSourceGraph(bundle).filter(issue => issue.boundaryId.endsWith('/outer-band') || issue.boundaryId.endsWith('/chat')).length, 0);
+
+    const missingCredit = structuredClone(bundle);
+    const outer = missingCredit.components.components.find(component => component.id === 'outer-band');
+    assert.ok(outer);
+    outer.uses = [{ kind: 'component', id: 'inner-box', reason: 'container only' }];
+    assert.throws(
+      () => compilePrototypeDocument({ bundle: missingCredit, target: { kind: 'component', id: 'outer-band' } }),
+      /outer-band" renders undeclared primitive "badge" inside component "inner-box"/
+    );
+  });
+
+  it('replaces slots in a single pass without rewriting data-blueprint-slot markup supplied inside another slot', async () => {
+    const bundle = await loadProjectFromFs(fixtureRoot);
+    const [templateComponent] = bundle.components.components;
+    bundle.prototypeSourceContents['prototype/components/two-slot.html'] =
+      '<div data-blueprint-component="two-slot"><blueprint-use kind="primitive" ref="badge" state="default"><span slot="label">Item</span></blueprint-use><div data-blueprint-slot="a">A</div><div data-blueprint-slot="b">B</div></div>';
+    bundle.components.components.push({
+      ...structuredClone(templateComponent),
+      id: 'two-slot',
+      name: 'Two slot',
+      uses: [{ kind: 'primitive', id: 'badge', reason: 'Item badge.' }],
+      unsupported: [],
+      slots: [
+        { id: 'a', name: 'A', description: 'First slot.', accepts: ['text'] },
+        { id: 'b', name: 'B', description: 'Second slot.', accepts: ['text'] }
+      ],
+      prototype: { source: 'prototype/components/two-slot.html', styles: [], localValueExceptions: [] }
+    });
+    focusChat(
+      bundle,
+      '<main><blueprint-use kind="component" ref="two-slot"><div slot="a"><span data-blueprint-slot="b">Keep literal inside A</span></div><div slot="b">Updated B</div></blueprint-use></main>',
+      [{ kind: 'component', id: 'two-slot', reason: 'two-slot test' }]
+    );
+
+    const compiled = compilePrototypeDocument({ bundle, target: { kind: 'screen', id: 'chat' } });
+    assert.match(compiled.html, /data-blueprint-slot="a"><div><span data-blueprint-slot="b">Keep literal inside A<\/span><\/div><\/div>/);
+    assert.match(compiled.html, /data-blueprint-slot="b"><div>Updated B<\/div><\/div>/);
   });
 
   it('parses component selectors through the public boundary-address contract', () => {

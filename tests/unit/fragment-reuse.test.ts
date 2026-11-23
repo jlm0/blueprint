@@ -173,4 +173,43 @@ describe('fragment reuse under a stack that holds a reused reusable', () => {
     assert.equal(issuesFor(bundle, 'ping')[0]?.message, cycleMessage('ping', 'pong', 'ping'));
     assert.equal(issuesFor(bundle, 'pong')[0]?.message, cycleMessage('pong', 'ping', 'pong'));
   });
+
+  it('isolates rendered-uses verification per component invocation regardless of placement order', async () => {
+    const wrapperPlacement = use('panel', `<div slot="body">${use('wrapper')}</div>`);
+    const filledFirst = await bundleWith([
+      ...panelAndCard,
+      { id: 'wrapper', source: '<span>Wrap</span>' },
+      { id: 'shell', uses: ['panel'], source: `<div>${wrapperPlacement}${use('panel', panelFilledWithText)}</div>` }
+    ]);
+    const unfilledFirst = await bundleWith([
+      ...panelAndCard,
+      { id: 'wrapper', source: '<span>Wrap</span>' },
+      { id: 'shell', uses: ['panel'], source: `<div>${use('panel', panelFilledWithText)}${wrapperPlacement}</div>` }
+    ]);
+    for (const bundle of [filledFirst, unfilledFirst]) {
+      const panel = bundle.components.components.find(component => component.id === 'panel');
+      assert.ok(panel);
+      panel.uses = [{ kind: 'component', id: 'wrapper', reason: 'Missing from panel source.' }];
+      assert.throws(
+        () => compilePrototypeDocument({ bundle, target: { kind: 'component', id: 'shell' } }),
+        /component "panel" rendered uses do not match its declared reusable dependencies/
+      );
+    }
+  });
+
+  it('validates components whose default-slot dependency is overridden regardless of document graph order', async () => {
+    const pieces: Piece[] = [
+      ...panelAndCard,
+      { id: 'defaulted', uses: ['card'], source: `<section><div data-blueprint-slot="body">${use('card')}</div></section>` },
+      { id: 'overrider', uses: ['defaulted'], source: `<div>${use('defaulted', panelFilledWithText)}</div>` },
+      { id: 'keeper', uses: ['defaulted'], source: `<div>${use('defaulted')}</div>` }
+    ];
+    const [overriderFirst, keeperFirst] = [pieces, [pieces[0], pieces[1], pieces[2], pieces[4], pieces[3]]];
+    for (const ordered of [overriderFirst, keeperFirst]) {
+      const bundle = await bundleWith(ordered);
+      for (const id of ['defaulted', 'overrider', 'keeper']) {
+        assert.deepEqual(issuesFor(bundle, id), [], id);
+      }
+    }
+  });
 });
