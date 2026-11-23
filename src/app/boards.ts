@@ -4,17 +4,21 @@ import {
   type MountedBoard,
   activeBoardId,
   boardState,
+  currentCanvasViewKey,
   focusedReviewIsRequested,
+  getSavedCanvasView,
   project,
+  saveCanvasView,
   setActiveBoardId
 } from './canvas-state';
-import { canvas, documentView, explorationNavigator, viewport, world } from './chrome';
+import { canvas, documentView, explorationNavigator, gpuBackend, viewport, world } from './chrome';
 import { el } from './dom';
 import { waitForFrameLoads } from './frame-loads';
 import type { FrameMounter } from './frame-mounting';
 import { fitIcon } from './icons';
 import { refreshCanvasReviewState } from './review-state';
 import { activeItem, activeSection } from './sections';
+import { prototypeShadowSurfaceForHost } from './shadow-surface';
 
 export const frameMounterByRoot = new WeakMap<HTMLElement, FrameMounter>();
 
@@ -34,12 +38,48 @@ export function wireBoards(wiring: {
 }
 
 let fitButton: HTMLButtonElement;
+let canvasControls: HTMLElement;
+let zoomReadout: HTMLButtonElement;
+let shortcutsWired = false;
+
+/** Returns the bottom-right zoom & fit toolbar container mounted on canvas views. */
+export function canvasControlsBar(): HTMLElement {
+  return canvasControls;
+}
 
 export function createFitButton(): HTMLElement {
+  canvasControls = el('div', 'bp-chrome-canvas-controls');
+  canvasControls.setAttribute('role', 'group');
+  canvasControls.setAttribute('aria-label', 'Canvas zoom controls');
+
+  const zoomOut = el('button', 'bp-chrome-zoom-out bp-chrome-canvas-control-btn', '−') as HTMLButtonElement;
+  zoomOut.type = 'button';
+  zoomOut.title = 'Zoom out (-)';
+  zoomOut.setAttribute('aria-label', 'Zoom out');
+  zoomOut.addEventListener('click', () => {
+    const size = canvas.viewportSize();
+    canvas.zoomAt(size.width / 2, size.height / 2, 0.8);
+  });
+
+  zoomReadout = el('button', 'bp-chrome-zoom-readout bp-chrome-canvas-control-btn', '100%') as HTMLButtonElement;
+  zoomReadout.type = 'button';
+  zoomReadout.title = 'Reset zoom to 100% (Cmd/Ctrl+0)';
+  zoomReadout.setAttribute('aria-label', 'Reset zoom to 100%');
+  zoomReadout.addEventListener('click', () => canvas.zoomToScale(1, { durationMs: 180 }));
+
+  const zoomIn = el('button', 'bp-chrome-zoom-in bp-chrome-canvas-control-btn', '+') as HTMLButtonElement;
+  zoomIn.type = 'button';
+  zoomIn.title = 'Zoom in (+)';
+  zoomIn.setAttribute('aria-label', 'Zoom in');
+  zoomIn.addEventListener('click', () => {
+    const size = canvas.viewportSize();
+    canvas.zoomAt(size.width / 2, size.height / 2, 1.25);
+  });
+
   // Quiet chrome verb: jump back out to a fitted view of the active board.
   fitButton = el('button', 'bp-chrome-fit') as HTMLButtonElement;
   fitButton.type = 'button';
-  fitButton.title = 'Zoom to fit the canvas';
+  fitButton.title = 'Zoom to fit the canvas (Shift+1)';
   fitButton.setAttribute('aria-label', 'Zoom to fit the canvas');
   fitButton.innerHTML = `${fitIcon()}<span>Fit</span>`;
   fitButton.addEventListener('click', () => {
@@ -47,7 +87,56 @@ export function createFitButton(): HTMLElement {
       boardState.get(activeBoardId)?.mounted.fit();
     }
   });
-  return fitButton;
+
+  canvasControls.append(zoomOut, zoomReadout, zoomIn, fitButton);
+  canvas.onViewChange(view => {
+    zoomReadout.textContent = `${Math.max(1, Math.round(view.s * 100))}%`;
+  });
+  wireCanvasShortcuts();
+  return canvasControls;
+}
+
+function wireCanvasShortcuts(): void {
+  if (shortcutsWired) return;
+  shortcutsWired = true;
+  window.addEventListener('keydown', event => {
+    if (viewport.hidden || activeBoardId !== 'screens') return;
+    if (event.target instanceof Element && event.target.closest('input, select, textarea, [contenteditable]')) return;
+
+    if ((event.metaKey || event.ctrlKey) && event.key === '0') {
+      event.preventDefault();
+      canvas.zoomToScale(1, { durationMs: 180 });
+      return;
+    }
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+
+    if (event.key === '+' || event.key === '=') {
+      event.preventDefault();
+      const size = canvas.viewportSize();
+      canvas.zoomAt(size.width / 2, size.height / 2, 1.25);
+      return;
+    }
+    if (event.key === '-' || event.key === '_') {
+      event.preventDefault();
+      const size = canvas.viewportSize();
+      canvas.zoomAt(size.width / 2, size.height / 2, 0.8);
+      return;
+    }
+    const root = boardState.get('screens')?.root;
+    if (!root) return;
+    if (event.shiftKey && (event.code === 'Digit1' || event.key === '!')) {
+      event.preventDefault();
+      const slots = [...root.querySelectorAll<HTMLElement>('.frame-slot')];
+      canvas.fitTo(slots, { animate: true, overview: true });
+      return;
+    }
+    if (event.shiftKey && (event.code === 'Digit2' || event.key === '@')) {
+      event.preventDefault();
+      const selected = root.querySelector<HTMLElement>('.frame-slot:has(.bp-chrome-selected, .bp-chrome-selection-layer)');
+      const slots = selected ? [selected] : [...root.querySelectorAll<HTMLElement>('.frame-slot')];
+      canvas.fitTo(slots, { animate: true, overview: true });
+    }
+  });
 }
 
 export function showBoard(id: BoardId): void {
@@ -69,6 +158,7 @@ export function showBoard(id: BoardId): void {
   const onCanvas = config.surface === 'canvas';
   viewport.hidden = !onCanvas;
   documentView.hidden = onCanvas;
+  canvasControls.hidden = !onCanvas;
   fitButton.hidden = !onCanvas;
   state.mounted.configure();
   setActiveBoardId(id);
@@ -90,10 +180,11 @@ export function showBoard(id: BoardId): void {
   }
   history.replaceState(null, '', url);
 
+  const restoredView = onCanvas ? (state.view ?? getSavedCanvasView(currentCanvasViewKey(id))) : undefined;
   if (!onCanvas) {
     documentView.scrollTop = state.scrollTop ?? 0;
-  } else if (state.view) {
-    canvas.setView(state.view);
+  } else if (restoredView) {
+    canvas.setView(restoredView);
   } else {
     requestAnimationFrame(() => state.mounted.fit());
   }
@@ -104,7 +195,9 @@ export function showBoard(id: BoardId): void {
 
 function rememberBoardView(id: BoardId, state: MountedBoard): void {
   if (boardConfigs[id].surface === 'canvas') {
-    state.view = canvas.snapshot();
+    const snapshot = canvas.snapshot();
+    state.view = snapshot;
+    saveCanvasView(currentCanvasViewKey(id), snapshot);
   } else {
     state.scrollTop = documentView.scrollTop;
   }
@@ -133,7 +226,11 @@ function ensureBoard(id: BoardId, config: BoardConfig): MountedBoard {
 }
 
 export function discardBoard(id: BoardId): void {
-  boardState.get(id)?.root.remove();
+  const root = boardState.get(id)?.root;
+  if (root) {
+    gpuBackend?.unregisterWithin(root);
+    root.remove();
+  }
   boardState.delete(id);
 }
 
@@ -172,6 +269,7 @@ export async function replaceMountedBoard(id: BoardId): Promise<boolean> {
   }
 
   const fitsNewFrames = onCanvas && !current.root.querySelector('.frame-slot') && nextRoot.querySelector('.frame-slot') !== null;
+  gpuBackend?.unregisterWithin(current.root);
   current.root.remove();
   nextRoot.style.removeProperty('visibility');
   nextRoot.style.removeProperty('position');
@@ -199,5 +297,9 @@ async function waitForBoardFrames(root: HTMLElement): Promise<void> {
 
 export async function waitForPrototypeFrames(root: HTMLElement): Promise<void> {
   const frames = [...root.querySelectorAll<HTMLIFrameElement>('iframe.canonical-prototype-iframe, iframe.canonical-primitive-iframe')];
-  await waitForFrameLoads(frames, 500);
+  const surfaces = [...root.querySelectorAll<HTMLElement>('.canonical-prototype-surface, .canonical-primitive-surface')];
+  await Promise.all([
+    waitForFrameLoads(frames, 500),
+    ...surfaces.map(host => prototypeShadowSurfaceForHost(host)?.ready ?? Promise.resolve())
+  ]);
 }

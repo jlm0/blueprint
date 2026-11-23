@@ -112,3 +112,26 @@ export function isVisibleBoard(board: BoardDefinition): board is BoardDefinition
 export function isBoardId(value: unknown): value is BoardId {
   return value === 'primitives' || value === 'screens';
 }
+
+let savedCanvasViews: Map<string, CanvasView> | undefined;
+
+function savedViewMap(): Map<string, CanvasView> {
+  savedCanvasViews ??= new Map();
+  return savedCanvasViews;
+}
+
+/** Returns a stable camera memory key for the current board/page/mode. */
+export function currentCanvasViewKey(boardId: BoardId = activeBoardId ?? 'screens'): string {
+  const mode = focusedReviewIsRequested() ? 'focused' : 'board';
+  const page = activeScreenPage ?? 'all';
+  return `${boardId}:${page}:${mode}`;
+}
+
+export function getSavedCanvasView(key: string): CanvasView | undefined {
+  const saved = savedViewMap().get(key);
+  return saved ? { ...saved } : undefined;
+}
+
+export function saveCanvasView(key: string, view: CanvasView): void {
+  savedViewMap().set(key, { ...view });
+}

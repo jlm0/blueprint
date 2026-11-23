@@ -1,5 +1,6 @@
 import { type CanvasController, createCanvasController } from './canvas-controller';
 import { el } from './dom';
+import { GpuCanvasBackend } from './gpu/backend';
 
 const SUBNAV_STORAGE_KEY = 'blueprint.subnav';
 
@@ -20,6 +21,7 @@ export let world: HTMLElement;
 export let documentView: HTMLElement;
 export let stage: HTMLElement;
 export let canvas: CanvasController;
+export let gpuBackend: GpuCanvasBackend | undefined;
 
 export function createChrome(app: HTMLElement, exitFocusedReview: () => void): void {
   shell = el('div');
@@ -84,14 +86,32 @@ export function createChrome(app: HTMLElement, exitFocusedReview: () => void): v
     fallbackWidth: 320,
     fallbackHeight: 260
   });
-  const chromeScaleStyle = document.head.appendChild(document.createElement('style'));
-  let chromeScale = Number.NaN;
-  // Setting the scale on the world would restyle every frame on each zoom step, so only the heads that read it get it.
-  canvas.onViewSettled(view => {
-    if (view.s === chromeScale) return;
-    chromeScale = view.s;
-    chromeScaleStyle.textContent = `.bp-chrome-frame-head, .bp-chrome-world-label { --bp-chrome-canvas-scale: ${view.s}; }`;
+  gpuBackend = new GpuCanvasBackend(viewport, canvas);
+  void gpuBackend.init();
+  let lastScale = Number.NaN;
+  const syncFrameHeaderDensity = (scale: number): void => {
+    for (const slot of world.querySelectorAll<HTMLElement>('.frame-slot')) {
+      const frameEl = slot.querySelector<HTMLElement>(':scope > .frame');
+      const head = slot.querySelector<HTMLElement>(':scope > .bp-chrome-frame-head');
+      const rawWidth = frameEl ? parseFloat(frameEl.style.getPropertyValue('--frame-width')) : 0;
+      const logicalWidth = Number.isFinite(rawWidth) && rawWidth > 0 ? rawWidth : (slot.offsetWidth || 393);
+      const projected = logicalWidth * scale;
+      const density = projected < 72 ? 'hidden' : projected < 190 ? 'compact' : 'full';
+      if (slot.dataset.headDensity !== density) {
+        slot.dataset.headDensity = density;
+      }
+      if (head && head.dataset.headDensity !== density) {
+        head.dataset.headDensity = density;
+      }
+    }
+  };
+  canvas.onViewChange(view => {
+    if (view.s === lastScale) return;
+    lastScale = view.s;
+    world.style.setProperty('--bp-chrome-canvas-scale', String(view.s));
+    syncFrameHeaderDensity(view.s);
   });
+  canvas.onViewSettled(view => syncFrameHeaderDensity(view.s));
 }
 
 function setSubnavCollapsed(collapsed: boolean, remember = !narrowViewport.matches): void {
