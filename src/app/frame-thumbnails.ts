@@ -1,18 +1,31 @@
 import { PROTOTYPE_ASSET_PATH_PREFIX } from '../prototype/host-policy';
+import type { PrototypeShadowSurface } from './shadow-surface';
 import { textHash } from './text-hash';
 
 export const FRAME_THUMBNAIL_LIMIT = 256;
 const FRAME_THUMBNAIL_PIXEL_RATIO = 0.5;
 // Parsing, serializing, and encoding a document take about 8.6 ms per MB on an M-series Mac, so a larger document blocks input for more than 50 ms.
 export const FRAME_THUMBNAIL_DOCUMENT_LIMIT = 4 * 1024 * 1024;
+const LINKED_ASSET_CACHE_LIMIT = 256;
 // An SVG image holds a CSS animation at its first keyframe and a transition at its start, and `html` is not its root, so a margin collapses out of `html` and no background reaches a canvas. These rules give the frame its resting look, and `:where` lets each rule of the document win.
-const FRAME_AT_REST_CSS = ':where(html,body){display:flow-root;min-height:100vh}*,*::before,*::after{animation-delay:-99999s!important;transition:none!important}';
+const FRAME_AT_REST_CSS = ':where(html,body,.bp-shadow-root,.bp-shadow-body){display:flow-root;min-height:100vh}*,*::before,*::after{animation-delay:-99999s!important;transition:none!important}';
 const ASSET_HASH = /^[0-9a-f]{64}$/;
 const BASE64_GROWTH = 4 / 3;
 const BINARY_CHUNK = 0x8000;
 
+let linkedAssetCache: Map<string, string> | undefined;
+
+function getLinkedAssetCache(): Map<string, string> {
+  linkedAssetCache ??= new Map();
+  return linkedAssetCache;
+}
+
 /** An SVG image loads no file, so each link to an asset becomes a data URL that repeats the bytes of the asset. The answer is undefined when the document grows over the limit. */
-export async function inlineLinkedAssets(markup: string, origin: string): Promise<string | undefined> {
+export async function inlineLinkedAssets(
+  markup: string,
+  origin: string,
+  cache?: Map<string, string>
+): Promise<string | undefined> {
   const source = `${origin}${PROTOTYPE_ASSET_PATH_PREFIX}`;
   const links = new Map<string, number>();
   for (const rest of markup.split(source).slice(1)) {
@@ -22,11 +35,25 @@ export async function inlineLinkedAssets(markup: string, origin: string): Promis
   let inlined = markup;
   for (const [hash, count] of links) {
     const url = `${source}${hash}`;
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`Blueprint could not load asset ${hash}.`);
-    const blob = await response.blob();
-    if (inlined.length + count * blob.size * BASE64_GROWTH > FRAME_THUMBNAIL_DOCUMENT_LIMIT) return undefined;
-    const data = await dataUrl(blob);
+    let data = cache?.get(url);
+    if (data !== undefined && cache) {
+      cache.delete(url);
+      cache.set(url, data);
+    } else {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`Blueprint could not load asset ${hash}.`);
+      const blob = await response.blob();
+      if (inlined.length + count * blob.size * BASE64_GROWTH > FRAME_THUMBNAIL_DOCUMENT_LIMIT) return undefined;
+      data = await dataUrl(blob);
+      if (cache) {
+        cache.set(url, data);
+        if (cache.size > LINKED_ASSET_CACHE_LIMIT) {
+          const oldest = cache.keys().next().value;
+          if (oldest !== undefined) cache.delete(oldest);
+        }
+      }
+    }
+    if (inlined.length + count * data.length > FRAME_THUMBNAIL_DOCUMENT_LIMIT) return undefined;
     inlined = inlined.replaceAll(url, () => data);
   }
   return inlined;
@@ -48,7 +75,7 @@ export async function renderFrameThumbnail(html: string, width: number, height: 
   const rest = parsed.createElement('style');
   rest.textContent = FRAME_AT_REST_CSS;
   parsed.head.append(rest);
-  const markup = await inlineLinkedAssets(new XMLSerializer().serializeToString(parsed.documentElement), location.origin);
+  const markup = await inlineLinkedAssets(new XMLSerializer().serializeToString(parsed.documentElement), location.origin, getLinkedAssetCache());
   if (markup === undefined) return null;
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(width * pixelRatio));
@@ -67,6 +94,33 @@ export async function renderFrameThumbnail(html: string, width: number, height: 
   } finally {
     host.remove();
   }
+  return new Promise(resolve => canvas.toBlob(resolve));
+}
+
+/** Renders a thumbnail Blob from a mounted Shadow DOM prototype surface. */
+export async function renderShadowThumbnail(
+  surface: PrototypeShadowSurface,
+  width: number,
+  height: number,
+  pixelRatio = FRAME_THUMBNAIL_PIXEL_RATIO
+): Promise<Blob | null> {
+  const { compiled } = surface;
+  const serializedBody = new XMLSerializer().serializeToString(surface.root);
+  const rawHtml = [
+    '<html xmlns="http://www.w3.org/1999/xhtml"><head>',
+    `<style>${compiled.css}\n${compiled.tokenCss}\n${FRAME_AT_REST_CSS}</style>`,
+    `</head><body>${serializedBody}</body></html>`
+  ].join('');
+  if (rawHtml.length > FRAME_THUMBNAIL_DOCUMENT_LIMIT) return null;
+  const markup = await inlineLinkedAssets(rawHtml, location.origin, getLinkedAssetCache());
+  if (markup === undefined) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(width * pixelRatio));
+  canvas.height = Math.max(1, Math.round(height * pixelRatio));
+  const image = new Image();
+  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><foreignObject x="0" y="0" width="100%" height="100%">${markup}</foreignObject></svg>`)}`;
+  await image.decode();
+  canvas.getContext('2d')?.drawImage(image, 0, 0, canvas.width, canvas.height);
   return new Promise(resolve => canvas.toBlob(resolve));
 }
 

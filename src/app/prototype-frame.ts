@@ -1,5 +1,6 @@
 import { screenFrameLabel } from '../core/screen-naming';
 import type { CanvasProjectBundle } from '../core/types';
+import type { CompileSession } from '../prototype/compiler';
 import { domSelectionState, setCanvasSelection } from './canvas-selection';
 import { designFindings, frameFindingBoundaryIds, openFindingsPanel } from './design-findings';
 import { mountDeviceChrome } from './device-chrome';
@@ -20,7 +21,8 @@ export function createPrototypeFrame(
   bundle: CanvasProjectBundle,
   tokenIndex: TokenIndex,
   layout: ScreenFrameLayout,
-  mounter: FrameMounter
+  mounter: FrameMounter,
+  session?: CompileSession
 ): HTMLElement {
   const { screen, preset, x, y, prototypeSelection, selectionError } = layout;
   // The frame lives inside an unclipped slot: the canonical frame clips its own
@@ -110,7 +112,7 @@ export function createPrototypeFrame(
 
   // Canonical screens render inside device/browser chrome that lives OUTSIDE the
   // captured screen host, keeping MCP/canvas captures at exact preset content pixels.
-  const canonicalScreen = createCanonicalPrototypeScreen(bundle, screen, preset, prototypeSelection, selectionError, x, y);
+  const canonicalScreen = createCanonicalPrototypeScreen(bundle, screen, preset, prototypeSelection, selectionError, x, y, session);
   const screenEl = canonicalScreen.element;
   const screenFrame = canonicalScreen.frame;
   const findingsButton = el('button', 'bp-chrome-frame-findings') as HTMLButtonElement;

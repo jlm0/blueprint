@@ -1,13 +1,11 @@
-import type { PrototypeReviewSelectionRequest } from '../prototype/compiler';
-import { frameMounterByRoot } from './boards';
+import { type PrototypeReviewSelectionRequest, createCompileSession } from '../prototype/compiler';
 import type { CanvasController } from './canvas-controller';
 import { type BoardContext, type BoardMount, activeScreenPage } from './canvas-state';
-import { canvas, viewport } from './chrome';
 import { el } from './dom';
 import { mountExplorationScreens, mountHistoryScreens } from './focused-review';
-import { type FrameMounter, createFrameMounter } from './frame-mounting';
 import { createPrototypeFrame } from './prototype-frame';
 import { frameExtentHeight, layoutScreenFrames } from './screen-layout';
+import { createScreenFrameMounter } from './screen-mounter';
 import { createTokenIndex } from './tokens';
 
 export function mountScreens({ root, canvas: boardCanvas, project: bundle }: BoardContext): BoardMount {
@@ -35,7 +33,8 @@ export function mountScreens({ root, canvas: boardCanvas, project: bundle }: Boa
     : 900;
   const configure = (): CanvasController =>
     boardCanvas.configure({
-      minScale: 0.15,
+      minScale: 0.04,
+      maxScale: 16,
       readableScale: 0.55,
       fallbackWidth,
       fallbackHeight
@@ -43,6 +42,7 @@ export function mountScreens({ root, canvas: boardCanvas, project: bundle }: Boa
   const controller = configure();
   const tokenIndex = createTokenIndex(bundle);
   const mounter = createScreenFrameMounter(root);
+  const session = createCompileSession();
   frameLayouts.forEach(layout => {
     if (layout.pageLabel) {
       const label = el('div', 'screen-page-label bp-chrome-world-label', layout.pageLabel.text);
@@ -50,33 +50,11 @@ export function mountScreens({ root, canvas: boardCanvas, project: bundle }: Boa
       label.style.top = `${layout.pageLabel.y}px`;
       root.append(label);
     }
-    root.append(createPrototypeFrame(bundle, tokenIndex, layout, mounter));
+    root.append(createPrototypeFrame(bundle, tokenIndex, layout, mounter, session));
   });
 
   return {
     configure,
     fit: () => controller.fitTo([...root.querySelectorAll<HTMLElement>('.frame-slot')])
   };
-}
-
-function createScreenFrameMounter(root: HTMLElement): FrameMounter {
-  const schedule = (): void => mounter.schedule();
-  let stopViewChanges = (): void => undefined;
-  const mounter = createFrameMounter({
-    view: () => canvas.view,
-    viewport: () => ({ width: viewport.clientWidth || window.innerWidth, height: viewport.clientHeight || window.innerHeight }),
-    state: () => !root.isConnected ? 'disposed' : root.hidden || viewport.hidden ? 'hidden' : canvas.gesturing() ? 'paused' : 'active',
-    onDisposed: () => {
-      stopViewChanges();
-      window.removeEventListener('resize', schedule);
-    }
-  });
-  stopViewChanges = canvas.onViewSettled(() => canvas.gesturing() ? mounter.mountOne() : mounter.schedule());
-  window.addEventListener('resize', schedule);
-  // A new board fits its view in the next animation frame, so the first batch waits for that view.
-  const release = mounter.hold();
-  requestAnimationFrame(() => window.setTimeout(release));
-  window.setTimeout(release, 100);
-  frameMounterByRoot.set(root, mounter);
-  return mounter;
 }

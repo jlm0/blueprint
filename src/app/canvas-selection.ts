@@ -5,13 +5,13 @@ import {
   isSelectableBoundaryKind,
   selectionReference
 } from '../core/selection';
-import { type BoundaryExtent, boundaryHitsAtPoint, measureBoundaryInstance } from './boundary-extent';
+import { type BoundaryExtent, hitTestBoundaryRegions, measureBoundaryInstance } from './boundary-extent';
 import { activeBoardId, boardState, project } from './canvas-state';
 import { documentView, viewport } from './chrome';
 import { closeFindingsPanel, findingsPanelState } from './design-findings';
 import { copyText, el, findBoundaryElement } from './dom';
 import { requestFrameMount, screenFrameByHost } from './frame-host';
-import { mountedPrototypeIframe, prototypeDocument, readPrototypeTwin } from './frame-overlay';
+import { getCachedBoundaryRegions, mountedPrototypeSurface } from './frame-overlay';
 import { stepDocumentItem } from './navigation';
 
 interface SelectionNode extends BlueprintSelectedBoundary {
@@ -30,8 +30,6 @@ interface CanvasSelectionState {
 export let canvasSelectionState: CanvasSelectionState | undefined;
 
 let selectionPointerStart: { x: number; y: number } | undefined;
-
-let selectionHitGeneration = 0;
 
 let selectionRenderGeneration = 0;
 
@@ -65,7 +63,7 @@ export function wireCanvasSelection(): void {
       selectionPointerStart = { x: event.clientX, y: event.clientY };
     }, { capture: true });
     surface.addEventListener('click', event => {
-      void selectAtPointer(event);
+      selectAtPointer(event);
     });
   }
   window.addEventListener('keydown', event => {
@@ -77,15 +75,58 @@ export function wireCanvasSelection(): void {
       }
       return;
     }
+    if (event.target instanceof Element && event.target.closest('input, select, textarea, [contenteditable]')) return;
     if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && activeBoardId === 'primitives' && !event.altKey && !event.metaKey && !event.ctrlKey) {
-      if (event.target instanceof Element && event.target.closest('input, select, textarea, [contenteditable]')) return;
       event.preventDefault();
       stepDocumentItem(event.key === 'ArrowRight' ? 1 : -1);
+      return;
+    }
+    if (!canvasSelectionState || event.altKey || event.metaKey || event.ctrlKey) return;
+    if (event.key === 'ArrowUp' || (event.key === 'Enter' && event.shiftKey)) {
+      if (event.target instanceof Element && event.target.closest('button, a, [role="button"]')) return;
+      if (stepSelectionHierarchy(-1)) {
+        event.preventDefault();
+      }
+      return;
+    }
+    if (event.key === 'ArrowDown' || (event.key === 'Enter' && !event.shiftKey)) {
+      if (event.target instanceof Element && event.target.closest('button, a, [role="button"]')) return;
+      if (stepSelectionHierarchy(1)) {
+        event.preventDefault();
+      }
     }
   });
 }
 
-async function selectAtPointer(event: MouseEvent): Promise<void> {
+function stepSelectionHierarchy(direction: -1 | 1): boolean {
+  const state = canvasSelectionState;
+  if (!state) return false;
+  if (direction < 0) {
+    if (state.index + 1 >= state.chain.length) return false;
+    setCanvasSelection({ ...state, index: state.index + 1 }, true);
+    return true;
+  }
+  if (state.index > 0) {
+    setCanvasSelection({ ...state, index: state.index - 1 }, true);
+    return true;
+  }
+  const host = state.measuredHost;
+  const currentNode = state.chain[state.index];
+  if (!host || !currentNode) return false;
+  const regions = getCachedBoundaryRegions(host);
+  const child = regions.find(region => (
+    region.parentBoundaryId === currentNode.boundaryId
+    || (currentNode.kind === 'screen' && !region.parentBoundaryId && region.boundaryId !== currentNode.boundaryId)
+  ));
+  if (!child) return false;
+  const node = selectionNodeForBoundaryId(child.boundaryId);
+  if (!node) return false;
+  const childNode: SelectionNode = node.kind === 'screen' ? node : { ...node, instance: child.instance, extent: child.extent };
+  setCanvasSelection({ ...state, chain: [childNode, ...state.chain], index: 0 }, true);
+  return true;
+}
+
+function selectAtPointer(event: MouseEvent): void {
   const start = selectionPointerStart;
   if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4) return;
   const target = event.target instanceof Element ? event.target : null;
@@ -96,8 +137,8 @@ async function selectAtPointer(event: MouseEvent): Promise<void> {
     return;
   }
   const host = target.closest<HTMLElement>('.canonical-prototype-screen');
-  if (host && mountedPrototypeIframe(host)) {
-    await selectInPrototypeFrame(host, event.clientX, event.clientY);
+  if (host && mountedPrototypeSurface(host)) {
+    selectInPrototypeFrame(host, event.clientX, event.clientY);
     return;
   }
   const screenFrame = host ? screenFrameByHost.get(host) : undefined;
@@ -106,22 +147,19 @@ async function selectAtPointer(event: MouseEvent): Promise<void> {
   setCanvasSelection(element ? domSelectionState(element) : undefined, element !== null);
 }
 
-async function selectInPrototypeFrame(host: HTMLElement, clientX: number, clientY: number): Promise<void> {
-  const iframe = mountedPrototypeIframe(host);
-  const html = iframe ? prototypeDocument(iframe) : undefined;
+function selectInPrototypeFrame(host: HTMLElement, clientX: number, clientY: number): void {
+  const surface = mountedPrototypeSurface(host);
   const frameElement = host.closest<HTMLElement>('.frame');
   if (!frameElement) return;
-  if (!html) {
+  if (!surface) {
     setCanvasSelection(domSelectionState(frameElement), true);
     return;
   }
   const rect = host.getBoundingClientRect();
-  const scale = host.clientWidth > 0 ? rect.width / host.clientWidth : 1;
+  const scale = host.clientWidth > 0 && rect.width > 0 ? rect.width / host.clientWidth : 1;
   const x = (clientX - rect.left) / scale;
   const y = (clientY - rect.top) / scale;
-  const generation = ++selectionHitGeneration;
-  const hits = await readPrototypeTwin(html, host.clientWidth, host.clientHeight, twinDocument => boundaryHitsAtPoint(twinDocument, x, y), []);
-  if (generation !== selectionHitGeneration || !host.isConnected) return;
+  const hits = hitTestBoundaryRegions(getCachedBoundaryRegions(host), x, y);
   const chain = hits.flatMap(hit => {
     const node = selectionNodeForBoundaryId(hit.boundaryId);
     if (!node) return [];
@@ -212,10 +250,13 @@ function canvasSelectionPayload(state: CanvasSelectionState): BlueprintCanvasSel
 
 function publishCanvasSelection(selection: BlueprintCanvasSelection | undefined): void {
   const runtime = window.__BLUEPRINT_LIVE_RUNTIME__;
-  if (!runtime?.selectionPath || !runtime.canvasToken) return;
-  const request = {
+  if (!runtime?.selectionPath) return;
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', 'X-Blueprint-Canvas-Request': '1' };
+  if (runtime.canvasToken) headers['X-Blueprint-Canvas-Token'] = runtime.canvasToken;
+  const request: RequestInit = {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json', 'X-Blueprint-Canvas-Token': runtime.canvasToken },
+    credentials: 'same-origin',
+    headers,
     body: JSON.stringify({ selection: selection ?? null })
   };
   selectionPublishQueue = selectionPublishQueue
@@ -265,14 +306,14 @@ export function renderCanvasSelection(): void {
     host.append(layer);
   };
   const instance = node.instance;
-  const iframe = mountedPrototypeIframe(host);
-  const html = iframe ? prototypeDocument(iframe) : undefined;
+  const surface = mountedPrototypeSurface(host);
   if (state.measuredHost === host && node.extent) {
     draw(node.extent);
-  } else if (html) {
-    void readPrototypeTwin(html, host.clientWidth, host.clientHeight, twinDocument => (
-      measureBoundaryInstance(twinDocument, node.boundaryId, instance)
-    ), undefined).then(draw);
+  } else if (surface) {
+    const cached = getCachedBoundaryRegions(host).find(
+      region => region.boundaryId === node.boundaryId && region.instance === instance
+    )?.extent;
+    draw(cached ?? measureBoundaryInstance(surface, node.boundaryId, instance));
   }
 }
 

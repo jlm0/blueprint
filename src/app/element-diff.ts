@@ -1,7 +1,9 @@
 import { isEmptyInsetShape } from '../core/css';
+import type { CompiledPrototypeShadow } from '../prototype/compiler';
 import { type BoundaryExtent, measureElementExtent } from './boundary-extent';
 import { yieldToMain } from './frame-mounting';
 import { readPrototypeTwin } from './frame-overlay';
+import { createPrototypeShadowSurface } from './shadow-surface';
 
 const SLICE_MS = 8;
 const SLICE_CHECK_INTERVAL = 128;
@@ -200,10 +202,26 @@ function paintedAttributes(element: Element): string {
     .join('\n');
 }
 
-function boxesDiffer(before: Element, after: Element): boolean {
+interface DiffSurfaceContext {
+  readonly view: Window;
+  readonly rootContainer: Element;
+  readonly rootBody: Element;
+  readonly width: number;
+  readonly height: number;
+  readonly originX: number;
+  readonly originY: number;
+  readonly shadowRoot?: ShadowRoot;
+  readonly getAnimations: () => Animation[];
+}
+
+function boxesDiffer(before: Element, after: Element, beforeCtx: DiffSurfaceContext, afterCtx: DiffSurfaceContext): boolean {
   const beforeBox = before.getBoundingClientRect();
   const afterBox = after.getBoundingClientRect();
-  return beforeBox.left !== afterBox.left || beforeBox.top !== afterBox.top || beforeBox.width !== afterBox.width || beforeBox.height !== afterBox.height;
+  const beforeLeft = beforeBox.left - beforeCtx.originX;
+  const beforeTop = beforeBox.top - beforeCtx.originY;
+  const afterLeft = afterBox.left - afterCtx.originX;
+  const afterTop = afterBox.top - afterCtx.originY;
+  return beforeLeft !== afterLeft || beforeTop !== afterTop || beforeBox.width !== afterBox.width || beforeBox.height !== afterBox.height;
 }
 
 function clipsAll(style: CSSStyleDeclaration): boolean {
@@ -219,14 +237,14 @@ function paintsNothingInBoth(beforeElement: Element, afterElement: Element, befo
 }
 
 /** The walk stops at the topmost element that differs, because its outline already covers what is inside it. */
-async function changedElements(before: Document, after: Document): Promise<ChangedPair[]> {
-  const beforeView = before.defaultView as Window;
-  const afterView = after.defaultView as Window;
+async function changedElements(beforeCtx: DiffSurfaceContext, afterCtx: DiffSurfaceContext): Promise<ChangedPair[]> {
+  const beforeView = beforeCtx.view;
+  const afterView = afterCtx.view;
   const changed: ChangedPair[] = [];
-  if (stylesDiffer(beforeView.getComputedStyle(before.documentElement), afterView.getComputedStyle(after.documentElement), { text: false, shape: false, rounded: false })) {
-    changed.push([before.documentElement, after.documentElement]);
+  if (stylesDiffer(beforeView.getComputedStyle(beforeCtx.rootContainer), afterView.getComputedStyle(afterCtx.rootContainer), { text: false, shape: false, rounded: false })) {
+    changed.push([beforeCtx.rootContainer, afterCtx.rootContainer]);
   }
-  const pending: ChangedPair[] = [[before.body, after.body]];
+  const pending: ChangedPair[] = [[beforeCtx.rootBody, afterCtx.rootBody]];
   let visited = 0;
   let sliceStart = performance.now();
   for (let pair = pending.pop(); pair; pair = pending.pop()) {
@@ -251,7 +269,7 @@ async function changedElements(before: Document, after: Document): Promise<Chang
     if (
       beforeElement.tagName !== afterElement.tagName
       || beforeElement.childElementCount !== afterElement.childElementCount
-      || boxesDiffer(beforeElement, afterElement)
+      || boxesDiffer(beforeElement, afterElement, beforeCtx, afterCtx)
       || (ownPaint && (
         stylesDiffer(beforeStyle, afterStyle, content)
         || ownText(beforeElement) !== text
@@ -270,20 +288,20 @@ async function changedElements(before: Document, after: Document): Promise<Chang
   return changed;
 }
 
-function pauseAnimations(twin: Document): void {
-  for (const animation of twin.getAnimations()) {
+function pauseAnimations(context: DiffSurfaceContext): void {
+  for (const animation of context.getAnimations()) {
     animation.pause();
     animation.currentTime = 0;
   }
 }
 
-function outlineOf(extent: BoundaryExtent, view: Window): BoundaryExtent {
+function outlineOf(extent: BoundaryExtent, width: number, height: number): BoundaryExtent {
   const inside = (value: number, size: number): number => Math.min(Math.max(value, OUTLINE_REACH_PX), size - OUTLINE_REACH_PX);
   return {
-    left: inside(extent.left, view.innerWidth),
-    top: inside(extent.top, view.innerHeight),
-    right: inside(extent.right, view.innerWidth),
-    bottom: inside(extent.bottom, view.innerHeight)
+    left: inside(extent.left, width),
+    top: inside(extent.top, height),
+    right: inside(extent.right, width),
+    bottom: inside(extent.bottom, height)
   };
 }
 
@@ -291,21 +309,21 @@ function extentHolds(outer: BoundaryExtent, inner: BoundaryExtent): boolean {
   return outer.left <= inner.left && outer.top <= inner.top && outer.right >= inner.right && outer.bottom >= inner.bottom;
 }
 
-function extentIn(element: Element): BoundaryExtent | undefined {
-  return measureElementExtent(element, element.ownerDocument.defaultView as Window);
+function extentIn(element: Element, context: DiffSurfaceContext): BoundaryExtent | undefined {
+  return measureElementExtent(element, context.view, context.shadowRoot);
 }
 
 /** A box that moves or shrinks also changes the pixels of the place that it left. */
-function changedExtents([before, after]: ChangedPair): BoundaryExtent[] {
-  const was = extentIn(before);
-  const now = extentIn(after);
+function changedExtents([before, after]: ChangedPair, beforeCtx: DiffSurfaceContext, afterCtx: DiffSurfaceContext): BoundaryExtent[] {
+  const was = extentIn(before, beforeCtx);
+  const now = extentIn(after, afterCtx);
   if (!was || !now) return was ? [was] : now ? [now] : [];
   if (extentHolds(now, was)) return [now];
   return extentHolds(was, now) ? [was] : [was, now];
 }
 
-function coversView(extent: BoundaryExtent, view: Window): boolean {
-  return extent.left <= 0 && extent.top <= 0 && extent.right >= view.innerWidth && extent.bottom >= view.innerHeight;
+function coversView(extent: BoundaryExtent, width: number, height: number): boolean {
+  return extent.left <= 0 && extent.top <= 0 && extent.right >= width && extent.bottom >= height;
 }
 
 export interface DocumentDiff {
@@ -316,15 +334,82 @@ export interface DocumentDiff {
 /** A diff that cannot run must keep the mark, because a missed change is worse than an extra mark. */
 export const UNKNOWN_DIFF: DocumentDiff = { changed: true, outlines: [] };
 
+async function runSurfaceDiff(beforeCtx: DiffSurfaceContext, afterCtx: DiffSurfaceContext): Promise<DocumentDiff> {
+  pauseAnimations(beforeCtx);
+  pauseAnimations(afterCtx);
+  const pairs = await changedElements(beforeCtx, afterCtx);
+  if (pairs.length === 0) return { changed: false, outlines: [] };
+  const extents = pairs.flatMap(pair => changedExtents(pair, beforeCtx, afterCtx));
+  return {
+    changed: true,
+    outlines: extents.some(extent => coversView(extent, afterCtx.width, afterCtx.height))
+      ? []
+      : extents.map(extent => outlineOf(extent, afterCtx.width, afterCtx.height))
+  };
+}
+
+function documentDiffContext(doc: Document): DiffSurfaceContext {
+  const view = doc.defaultView as Window;
+  return {
+    view,
+    rootContainer: doc.documentElement,
+    rootBody: doc.body,
+    width: view.innerWidth,
+    height: view.innerHeight,
+    originX: 0,
+    originY: 0,
+    getAnimations: () => doc.getAnimations()
+  };
+}
+
+function shadowDiffContext(shadow: ShadowRoot, width: number, height: number): DiffSurfaceContext {
+  const rootContainer = shadow.querySelector('.bp-shadow-root') ?? shadow.host;
+  const rootBody = shadow.querySelector('.bp-shadow-body') ?? rootContainer;
+  const rect = rootContainer.getBoundingClientRect();
+  return {
+    view: shadow.host.ownerDocument.defaultView as Window,
+    rootContainer,
+    rootBody,
+    width,
+    height,
+    originX: rect.left,
+    originY: rect.top,
+    shadowRoot: shadow,
+    getAnimations: () => (typeof shadow.getAnimations === 'function' ? shadow.getAnimations() : [])
+  };
+}
+
+/** Compares two compiled Shadow DOM prototype outputs in ephemeral offscreen hosts with zero iframe spawns. */
+export async function diffPrototypeShadows(
+  before: CompiledPrototypeShadow,
+  after: CompiledPrototypeShadow,
+  width: number,
+  height: number
+): Promise<DocumentDiff> {
+  if (width <= 0 || height <= 0 || typeof document === 'undefined') return UNKNOWN_DIFF;
+  const container = document.createElement('div');
+  container.dataset.blueprintDiffContainer = 'true';
+  container.style.cssText = `position:fixed;left:-99999px;top:-99999px;width:${width}px;height:${height}px;pointer-events:none;contain:strict;`;
+  const beforeSurface = createPrototypeShadowSurface(before, { className: 'canonical-prototype-surface', title: 'before', width, height });
+  const afterSurface = createPrototypeShadowSurface(after, { className: 'canonical-prototype-surface', title: 'after', width, height });
+  beforeSurface.host.style.cssText = `position:absolute;left:0;top:0;width:${width}px;height:${height}px;`;
+  afterSurface.host.style.cssText = `position:absolute;left:0;top:0;width:${width}px;height:${height}px;`;
+  container.append(beforeSurface.host, afterSurface.host);
+  document.body.append(container);
+  try {
+    await Promise.all([beforeSurface.ready, afterSurface.ready]);
+    return await runSurfaceDiff(
+      shadowDiffContext(beforeSurface.shadow, width, height),
+      shadowDiffContext(afterSurface.shadow, width, height)
+    );
+  } finally {
+    container.remove();
+  }
+}
+
 /** An element that fills the frame answers no outline, because the frame clips that outline and the mark on the frame says the same thing. */
 export function diffPrototypeDocuments(beforeHtml: string, afterHtml: string, width: number, height: number): Promise<DocumentDiff> {
-  return readPrototypeTwin<DocumentDiff>(beforeHtml, width, height, before => readPrototypeTwin<DocumentDiff>(afterHtml, width, height, async after => {
-    pauseAnimations(before);
-    pauseAnimations(after);
-    const view = after.defaultView as Window;
-    const pairs = await changedElements(before, after);
-    if (pairs.length === 0) return { changed: false, outlines: [] };
-    const extents = pairs.flatMap(changedExtents);
-    return { changed: true, outlines: extents.some(extent => coversView(extent, view)) ? [] : extents.map(extent => outlineOf(extent, view)) };
-  }, UNKNOWN_DIFF), UNKNOWN_DIFF);
+  return readPrototypeTwin<DocumentDiff>(beforeHtml, width, height, before => readPrototypeTwin<DocumentDiff>(afterHtml, width, height, async after => (
+    await runSurfaceDiff(documentDiffContext(before), documentDiffContext(after))
+  ), UNKNOWN_DIFF), UNKNOWN_DIFF);
 }

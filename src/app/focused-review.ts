@@ -8,19 +8,24 @@ import type {
   ScreenDefinition
 } from '../core/types';
 import {
+  type CompileSession,
+  type CompiledPrototypeShadow,
   type PrototypeReviewSelectionRequest,
   type SelectedPrototypeReviewCondition,
+  createCompileSession,
   selectPrototypeReviewCondition
 } from '../prototype/compiler';
 import type { CanvasController } from './canvas-controller';
 import type { BoardMount } from './canvas-state';
-import { explorationTitle } from './chrome';
+import { explorationTitle, gpuBackend } from './chrome';
 import { mountDeviceChrome } from './device-chrome';
 import { el } from './dom';
-import { compileScreenFrame, createCanonicalPrototypeIframe } from './frame-host';
-import { declaredFrameUses, prototypeUsesByHost } from './frame-uses';
+import { compileScreenShadow, createCanonicalPrototypeScreen } from './frame-host';
+import type { FrameMounter } from './frame-mounting';
 import { setBoundary } from './review-state';
 import { frameExtentHeight } from './screen-layout';
+import { createScreenFrameMounter } from './screen-mounter';
+import { mountSplitWipeHandle, syncDomBeforeSurface } from './shadow-surface';
 
 export function mountHistoryScreens(
   root: HTMLElement,
@@ -84,6 +89,8 @@ export function mountHistoryScreens(
     fallbackHeight: frameHeight
   });
   const controller = configure();
+  const mounter = createScreenFrameMounter(root);
+  const session = createCompileSession();
   const startX = 90;
   const gapX = 80;
   const rowGap = 170;
@@ -108,7 +115,9 @@ export function mountHistoryScreens(
     canonicalBoundary: true,
     unavailableNoun: 'Version',
     x,
-    y
+    y,
+    mounter,
+    session
   }));
   x += preset.width + gapX;
   for (const entry of versions) {
@@ -124,8 +133,11 @@ export function mountHistoryScreens(
       label: `V${entry.version}`,
       canonicalBoundary: false,
       unavailableNoun: 'Version',
+      compareBaseline: { bundle, screen },
       x,
-      y
+      y,
+      mounter,
+      session
     }));
     x += preset.width + gapX;
   }
@@ -162,7 +174,9 @@ export function mountHistoryScreens(
       label: 'Starting point',
       canonicalBoundary: false,
       x,
-      y
+      y,
+      mounter,
+      session
     }));
     x += preset.width + gapX;
     for (const candidate of exploration.candidates) {
@@ -177,8 +191,11 @@ export function mountHistoryScreens(
         candidateId: candidate.id,
         label: candidate.id === exploration.selectedCandidateId ? `${candidate.label} · Chosen` : candidate.label,
         canonicalBoundary: false,
+        compareBaseline: { bundle: baselineBundle, screen: baselineBundle.screens.screens[0] ?? baselineScreen },
         x,
-        y
+        y,
+        mounter,
+        session
       }));
       x += preset.width + gapX;
     }
@@ -277,6 +294,8 @@ export function mountExplorationScreens(
       fallbackHeight
     });
   const controller = configure();
+  const mounter = createScreenFrameMounter(root);
+  const session = createCompileSession();
   const startX = 90;
   const y = 180;
   const gapX = 80;
@@ -293,7 +312,9 @@ export function mountExplorationScreens(
     role: 'baseline',
     label: 'Current',
     x,
-    y
+    y,
+    mounter,
+    session
   }));
   x += preset.width + gapX;
 
@@ -309,8 +330,11 @@ export function mountExplorationScreens(
       role: 'candidate',
       candidateId: candidate.id,
       label: candidate.label,
+      compareBaseline: { bundle: baselineBundle, screen: baselineScreen },
       x,
-      y
+      y,
+      mounter,
+      session
     }));
     x += preset.width + gapX;
   }
@@ -358,9 +382,12 @@ interface ExplorationFrameOptions {
   historyVersion?: number;
   canonicalBoundary?: boolean;
   unavailableNoun?: 'Variation' | 'Version';
+  compareBaseline?: { bundle: CanvasProjectBundle; screen: ScreenDefinition };
   label: string;
   x: number;
   y: number;
+  mounter: FrameMounter;
+  session: CompileSession;
 }
 
 function createExplorationPrototypeFrame(options: ExplorationFrameOptions): HTMLElement {
@@ -375,9 +402,12 @@ function createExplorationPrototypeFrame(options: ExplorationFrameOptions): HTML
     historyVersion,
     canonicalBoundary = role === 'baseline' || role === 'current',
     unavailableNoun = 'Variation',
+    compareBaseline,
     label,
     x,
-    y
+    y,
+    mounter,
+    session
   } = options;
   const slot = el('div', 'frame-slot exploration-frame-slot');
   slot.style.left = `${x}px`;
@@ -426,46 +456,95 @@ function createExplorationPrototypeFrame(options: ExplorationFrameOptions): HTML
   note.append(el('span', 'dot'), el('span', 'frame-name', label));
   head.append(note);
 
-  const rendered = createExplorationPrototypeScreen(bundle, screen, preset, selection, label, unavailableNoun);
-  frame.dataset.explorationStatus = rendered.available ? 'available' : 'unavailable';
+  const rendered = createCanonicalPrototypeScreen(bundle, screen, preset, selection, undefined, x, y, session);
+  frame.dataset.explorationStatus = rendered.frame ? 'available' : 'unavailable';
+  let compareBtn: HTMLButtonElement | undefined;
+  if (rendered.frame && compareBaseline) {
+    compareBtn = el('button', 'bp-chrome-frame-compare', 'Compare') as HTMLButtonElement;
+    compareBtn.type = 'button';
+    compareBtn.title = 'Compare against baseline with split wipe';
+    compareBtn.setAttribute('aria-pressed', 'false');
+    head.append(compareBtn);
+  }
+  if (rendered.frame) {
+    const screenFrame = rendered.frame;
+    if (compareBtn && compareBaseline) {
+      let comparing = false;
+      let localWipeRatio = 0.5;
+      let cachedBefore: CompiledPrototypeShadow | undefined;
+      let uploadedBefore = false;
+      compareBtn.addEventListener('click', () => {
+        comparing = !comparing;
+        compareBtn.setAttribute('aria-pressed', String(comparing));
+        if (!comparing) {
+          screenFrame.host.querySelector(':scope > .bp-chrome-before-surface')?.remove();
+          screenFrame.host.querySelector(':scope > .bp-chrome-wipe-handle')?.remove();
+          delete screenFrame.host.dataset.changeView;
+          if (gpuBackend?.mode === 'webgpu') gpuBackend.setComparison(screenFrame.host, 'none');
+          return;
+        }
+        try {
+          cachedBefore ??= compileScreenShadow({
+            bundle: compareBaseline.bundle,
+            screen: compareBaseline.screen,
+            preset,
+            selection
+          }, session);
+        } catch {
+          comparing = false;
+          compareBtn.setAttribute('aria-pressed', 'false');
+          return;
+        }
+        screenFrame.mount();
+        const beforeShadow = cachedBefore;
+        const applyWipe = (): void => {
+          if (!comparing || !screenFrame.host.isConnected) return;
+          screenFrame.host.dataset.changeView = 'wipe';
+          if (gpuBackend?.mode === 'webgpu') {
+            if (!uploadedBefore) {
+              gpuBackend.setBeforeSurface(screenFrame.host, beforeShadow, preset.width, preset.height);
+              uploadedBefore = true;
+            }
+            gpuBackend.setComparison(screenFrame.host, 'wipe', localWipeRatio);
+          } else {
+            syncDomBeforeSurface(screenFrame.host, beforeShadow, preset.width, preset.height, 'wipe', localWipeRatio);
+          }
+          mountSplitWipeHandle(screenFrame.host, localWipeRatio, ratio => {
+            localWipeRatio = ratio;
+            if (gpuBackend?.mode === 'webgpu') {
+              gpuBackend.setComparison(screenFrame.host, 'wipe', ratio);
+            } else {
+              const overlay = screenFrame.host.querySelector<HTMLElement>(':scope > .bp-chrome-before-surface');
+              if (overlay) overlay.style.clipPath = `inset(0 ${((1 - ratio) * 100).toFixed(2)}% 0 0)`;
+            }
+          });
+        };
+        if (screenFrame.surface) {
+          void screenFrame.surface.ready.then(applyWipe);
+        } else {
+          applyWipe();
+        }
+      });
+    }
+    screenFrame.onFailed = () => {
+      compareBtn?.remove();
+      mounter.remove(screenFrame);
+      frame.dataset.explorationStatus = 'unavailable';
+      const unavailable = el('div', 'prototype-compile-error exploration-prototype-error');
+      unavailable.setAttribute('role', 'status');
+      unavailable.append(
+        el('strong', '', `${unavailableNoun} unavailable`),
+        el('span', '', unavailableNoun === 'Variation'
+          ? 'Ask the agent to refresh this exploration.'
+          : 'Ask the agent to check this saved version.')
+      );
+      screenFrame.host.replaceChildren(unavailable);
+    };
+    mounter.add(screenFrame);
+  }
   mountDeviceChrome(frame, bundle, screen, preset, rendered.element);
   slot.append(head, frame);
   return slot;
-}
-
-function createExplorationPrototypeScreen(
-  bundle: CanvasProjectBundle,
-  screen: ScreenDefinition,
-  preset: FramePreset,
-  selection: SelectedPrototypeReviewCondition,
-  label: string,
-  unavailableNoun: 'Variation' | 'Version' = 'Variation'
-): { element: HTMLElement; available: boolean } {
-  const host = el('div', `screen canonical-prototype-screen canonical-prototype-screen-${preset.type}`);
-  host.dataset.frameType = preset.type;
-  host.dataset.prototypeRenderMode = 'canonical-app-owned';
-  try {
-    const compiled = compileScreenFrame({ bundle, screen, preset, selection });
-    host.append(createCanonicalPrototypeIframe(compiled, `${label} · ${screen.name} · ${selection.state} · ${preset.name}`));
-    prototypeUsesByHost.set(host, {
-      ...declaredFrameUses(bundle, screen),
-      targetBoundaryId: compiled.targetBoundaryId,
-      usedBoundaryIds: new Set(compiled.observedUses.map(use => use.targetBoundaryId))
-    });
-    return { element: host, available: true };
-  } catch {
-    host.dataset.explorationStatus = 'unavailable';
-    const message = el('div', 'prototype-compile-error exploration-prototype-error');
-    message.setAttribute('role', 'status');
-    message.append(
-      el('strong', '', `${unavailableNoun} unavailable`),
-      el('span', '', unavailableNoun === 'Variation'
-        ? 'Ask the agent to refresh this exploration.'
-        : 'Ask the agent to check this saved version.')
-    );
-    host.append(message);
-    return { element: host, available: false };
-  }
 }
 
 function createExplorationUnavailablePanel(): HTMLElement {

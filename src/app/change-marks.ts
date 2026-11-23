@@ -1,12 +1,18 @@
 import type { CanvasProjectBundle } from '../core/types';
+import {
+  type CompileSession,
+  type CompiledPrototypeShadow,
+  compilePrototypeShadow,
+  createCompileSession
+} from '../prototype/compiler';
 import type { BoundaryExtent } from './boundary-extent';
 import { canvas, viewport } from './chrome';
 import { el } from './dom';
-import { type DocumentDiff, UNKNOWN_DIFF, diffPrototypeDocuments } from './element-diff';
+import { type DocumentDiff, UNKNOWN_DIFF, diffPrototypeShadows } from './element-diff';
 import { slotScreenFrame } from './frame-host';
 import { yieldToMain } from './frame-mounting';
 import { type FrameOutputTarget, frameTargetIn } from './frame-output';
-import { changedFrameOutputs, compileFrameDocument } from './frame-output-client';
+import { changedFrameOutputs } from './frame-output-client';
 import { framesInChangeScope } from './frame-output-service';
 
 type ChangeMarksState = 'pending' | 'settled';
@@ -22,6 +28,9 @@ interface ChangeMarks {
   /** The element diff cannot read what changed in these frames, so its answer cannot clear the mark. */
   unconfirmable: Set<string>;
   outlines: Map<string, BoundaryExtent[]>;
+  beforeShadows: Map<string, CompiledPrototypeShadow>;
+  beforeSession: CompileSession;
+  afterSession: CompileSession;
   comparing: number;
   queue: FrameOutputTarget[];
   draining: boolean;
@@ -29,6 +38,16 @@ interface ChangeMarks {
 
 let marks: ChangeMarks | undefined;
 let watchingView = false;
+
+/** Returns the `FrameOutputTarget` represented by a `.frame-slot` on the screens board. */
+export function changeMarkTargetForSlot(slot: HTMLElement): FrameOutputTarget | undefined {
+  return frameTarget(slot);
+}
+
+/** Returns true when `key` is currently flagged as changed in the active change marks session. */
+export function isFrameMarkedChanged(key: string): boolean {
+  return Boolean(marks?.changed.has(key));
+}
 
 function frameTarget(slot: HTMLElement): FrameOutputTarget | undefined {
   const frame = slotScreenFrame(slot);
@@ -93,22 +112,60 @@ function slotsByKey(root: HTMLElement): Map<string, HTMLElement> {
   return slots;
 }
 
+function compileTargetShadow(
+  bundle: CanvasProjectBundle,
+  target: FrameOutputTarget | undefined,
+  session: CompileSession
+): CompiledPrototypeShadow | undefined {
+  if (!target) return undefined;
+  return compilePrototypeShadow({
+    bundle,
+    target: { kind: 'screen', id: target.screenId },
+    state: target.state,
+    framePreset: target.preset,
+    viewportWidth: target.preset.width,
+    viewportHeight: target.preset.height,
+    assetOrigin: typeof location === 'object' && location.origin !== 'null' ? location.origin : undefined,
+    session
+  });
+}
+
+/** Returns the retained pre-edit Shadow DOM build for a changed frame when available. */
+export function changeMarkBeforeShadow(target: FrameOutputTarget): CompiledPrototypeShadow | undefined {
+  if (!marks) return undefined;
+  const cached = marks.beforeShadows.get(target.key);
+  if (cached) return cached;
+  try {
+    const compiled = compileTargetShadow(marks.before, frameTargetIn(marks.before, target), marks.beforeSession);
+    if (compiled) marks.beforeShadows.set(target.key, compiled);
+    return compiled;
+  } catch {
+    return undefined;
+  }
+}
+
 async function diffFrame(current: ChangeMarks, target: FrameOutputTarget): Promise<DocumentDiff> {
   try {
-    const [beforeHtml, afterHtml] = await Promise.all([compileFrameDocument(current.before, frameTargetIn(current.before, target)), compileFrameDocument(current.after, target)]);
-    return beforeHtml && afterHtml ? await diffPrototypeDocuments(beforeHtml, afterHtml, target.preset.width, target.preset.height) : UNKNOWN_DIFF;
+    const beforeShadow = current.beforeShadows.get(target.key)
+      ?? compileTargetShadow(current.before, frameTargetIn(current.before, target), current.beforeSession);
+    if (beforeShadow) current.beforeShadows.set(target.key, beforeShadow);
+    const afterShadow = compileTargetShadow(current.after, target, current.afterSession);
+    return beforeShadow && afterShadow
+      ? await diffPrototypeShadows(beforeShadow, afterShadow, target.preset.width, target.preset.height)
+      : UNKNOWN_DIFF;
   } catch {
     return UNKNOWN_DIFF;
   }
 }
 
-/** A hash also changes for a rule that does not paint now, so a frame takes its mark from the diff. A frame keeps its mark from the previous edit until this diff answers. Each diff loads 2 documents, so a frame out of view waits until the view reaches it. */
+/** A hash also changes for a rule that does not paint now, so a frame takes its mark from the diff. A frame keeps its mark from the previous edit until this diff answers. Each diff compares in-memory Shadow DOM trees, so offscreen frames or active gestures defer until settled. */
 async function drainDiffQueue(current: ChangeMarks): Promise<void> {
-  if (current.draining) return;
+  if (current.draining || canvas.gesturing()) return;
   current.draining = true;
   report(current);
   try {
     for (;;) {
+      if (canvas.gesturing()) return;
       const slots = slotsByKey(current.root);
       const next = current.queue.findIndex(({ key }) => {
         const slot = slots.get(key);
@@ -126,7 +183,10 @@ async function drainDiffQueue(current: ChangeMarks): Promise<void> {
       else current.changed.delete(target.key);
       current.outlines.set(target.key, diff.outlines);
       const slot = slotsByKey(current.root).get(target.key);
-      if (slot) applyMark(current, slot);
+      if (slot) {
+        slot.dataset.changeDiffed = 'true';
+        applyMark(current, slot);
+      }
       await yieldToMain();
       if (marks !== current) return;
     }
@@ -180,6 +240,9 @@ export function renderFrameChangeMarks(options: {
       changed: new Set(carried?.changed),
       unconfirmable: new Set(),
       outlines: new Map(carried?.outlines),
+      beforeShadows: carried ? new Map(carried.beforeShadows) : new Map(),
+      beforeSession: carried?.beforeSession ?? createCompileSession(),
+      afterSession: createCompileSession(),
       comparing: 0,
       queue: [],
       draining: false
@@ -210,6 +273,11 @@ export function reportFrameChangeMarks(): boolean {
 }
 
 export function clearFrameChangeMarks(): void {
+  if (marks?.root.isConnected) {
+    for (const slot of marks.root.querySelectorAll<HTMLElement>('.frame-slot[data-change-diffed]')) {
+      delete slot.dataset.changeDiffed;
+    }
+  }
   marks = undefined;
 }
 

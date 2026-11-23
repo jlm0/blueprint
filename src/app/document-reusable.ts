@@ -1,22 +1,20 @@
 import { BASE_PRIMITIVE_CONTRACT, isBasePrimitive, primitiveGroupName } from '../core/base-primitives';
 import { PLATFORMS, REUSABLE_AXES, type SLOT_CONTENT_ACCEPTS, platformsLabel } from '../core/reusable-contract';
 import type { CanvasProjectBundle, Platform, ReusableAxisValue, ReusableDefinition, ReusableKind } from '../core/types';
-import { compilePrototypeDocument } from '../prototype/compiler';
-import { applyPrototypeIframeIsolation } from '../prototype/host-policy';
+import { type CompileSession, compilePrototypeShadow, createCompileSession } from '../prototype/compiler';
 import { createDocumentPage, createDocumentSection } from './document-page';
 import {
   componentPreviewWidth,
   createPreviewFit,
   fitPreviewFrame,
-  measureCanonicalCellSize,
-  measureComponentPreview
+  measureShadowSpecimenSize
 } from './document-preview';
 import { createPrototypeCompileError, el } from './dom';
-import { trackFrameLoad } from './frame-loads';
 import { openDocumentItem } from './navigation';
 import { inferPrimitiveFamily, primitiveCellWidth } from './primitive-families';
 import { setBoundary } from './review-state';
 import type { DocumentSectionId } from './sections';
+import { createPrototypeShadowSurface } from './shadow-surface';
 import type { TokenIndex } from './tokens';
 
 export function createReusablePage(bundle: CanvasProjectBundle, tokenIndex: TokenIndex, kind: ReusableKind, reusable: ReusableDefinition): HTMLElement {
@@ -38,11 +36,56 @@ export function createReusablePage(bundle: CanvasProjectBundle, tokenIndex: Toke
     body.append(el('p', 'bp-chrome-doc-notice', `This is not one of the ${BASE_PRIMITIVE_CONTRACT.length} Blueprint primitives. App-specific pieces belong in components, built from primitives.`));
   }
 
+  const pendingLazyCells = new Map<HTMLElement, () => void>();
+  const mountQueue: Array<() => void> = [];
+  let sliceScheduled = false;
+  let observer: IntersectionObserver | undefined;
+  const drainQueue = (): void => {
+    sliceScheduled = false;
+    const start = performance.now();
+    while (mountQueue.length > 0 && performance.now() - start < 8) {
+      const mount = mountQueue.shift();
+      mount?.();
+    }
+    if (mountQueue.length > 0) {
+      sliceScheduled = true;
+      requestAnimationFrame(drainQueue);
+    }
+  };
+  if (typeof IntersectionObserver === 'function') {
+    observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const target = entry.target as HTMLElement;
+        const mount = pendingLazyCells.get(target);
+        if (!mount) continue;
+        pendingLazyCells.delete(target);
+        observer?.unobserve(target);
+        mountQueue.push(mount);
+      }
+      if (mountQueue.length > 0 && !sliceScheduled) {
+        sliceScheduled = true;
+        requestAnimationFrame(drainQueue);
+      }
+    }, { rootMargin: '400px 0px' });
+  }
+
   const context: SpecimenContext = {
     bundle,
     kind,
     reusable,
-    width: family ? primitiveCellWidth(family, reusable.id) : componentPreviewWidth(bundle, reusable.id)
+    width: family ? primitiveCellWidth(family, reusable.id) : componentPreviewWidth(bundle, reusable.id),
+    session: createCompileSession(),
+    immediateBudget: 8,
+    scheduleMount(cell, mount) {
+      if (context.immediateBudget > 0 || !observer) {
+        context.immediateBudget -= 1;
+        mount();
+        return;
+      }
+      pendingLazyCells.set(cell, mount);
+      observer.observe(cell);
+    }
   };
   const specimens = el('div', 'bp-chrome-doc-specimen canonical-primitive-specimen');
   specimens.dataset.prototypeRenderMode = 'canonical-app-owned';
@@ -186,30 +229,45 @@ function createReusableCell(context: SpecimenContext, variant: string, size: str
     item.append(empty, el('figcaption', 'bp-chrome-specimen-caption', state.name));
     return item;
   }
-  try {
-    const compiled = compilePrototypeDocument({ bundle, target: { kind, id: reusable.id }, state: state.id, variant, size, assetOrigin: location.origin });
-    const iframe = document.createElement('iframe');
-    iframe.className = kind === 'primitive' ? 'canonical-primitive-iframe' : 'canonical-primitive-iframe component-preview-iframe';
-    applyPrototypeIframeIsolation(iframe);
-    iframe.title = `${reusable.name} · ${variant} · ${size} · ${state.id}`;
-    iframe.srcdoc = compiled.html;
-    trackFrameLoad(iframe);
-    iframe.dataset.prototypeTargetBoundary = compiled.targetBoundaryId;
-    iframe.dataset.prototypeObservedUses = JSON.stringify(compiled.observedUses);
-    item.append(createPreviewFit(iframe));
-    if (kind === 'primitive') {
-      // The visible frame keeps its empty-permission sandbox, so its content is
-      // measured through an ephemeral offscreen twin instead; the twin renders
-      // the same CSP-locked no-script document and is removed immediately.
-      measureCanonicalCellSize(compiled.html, width, fitted => fitPreviewFrame(iframe, fitted));
-    } else {
-      fitPreviewFrame(iframe, { width, height: 160 });
-      measureComponentPreview(compiled.html, width, fitted => fitPreviewFrame(iframe, fitted));
+  const fit = createPreviewFit(el('div', 'canonical-primitive-surface bp-chrome-specimen-placeholder'));
+  fit.style.width = `${width}px`;
+  fit.style.height = `${kind === 'component' ? 160 : 48}px`;
+  item.append(fit, el('figcaption', 'bp-chrome-specimen-caption', state.name));
+
+  const mountCell = (): void => {
+    try {
+      const compiled = compilePrototypeShadow({
+        bundle,
+        target: { kind, id: reusable.id },
+        state: state.id,
+        variant,
+        size,
+        viewportWidth: width,
+        viewportHeight: 0,
+        assetOrigin: typeof location === 'object' && location.origin !== 'null' ? location.origin : undefined,
+        session: context.session
+      });
+      const surface = createPrototypeShadowSurface(compiled, {
+        className: kind === 'primitive' ? 'canonical-primitive-surface' : 'canonical-primitive-surface component-preview-surface',
+        title: `${reusable.name} · ${variant} · ${size} · ${state.id}`,
+        width
+      });
+      fit.replaceChildren(surface.host);
+      fit.style.height = '';
+      if (kind !== 'primitive') {
+        fitPreviewFrame(surface.host, { width, height: 160 });
+      }
+      void surface.ready.then(() => {
+        if (!surface.host.isConnected) return;
+        const measured = measureShadowSpecimenSize(surface, width, kind);
+        fitPreviewFrame(surface.host, measured);
+      });
+    } catch (error) {
+      fit.replaceWith(createPrototypeCompileError(error));
     }
-  } catch (error) {
-    item.append(createPrototypeCompileError(error));
-  }
-  item.append(el('figcaption', 'bp-chrome-specimen-caption', state.name));
+  };
+
+  context.scheduleMount(item, mountCell);
   return item;
 }
 
@@ -222,4 +280,7 @@ interface SpecimenContext {
   kind: ReusableKind;
   reusable: ReusableDefinition;
   width: number;
+  session: CompileSession;
+  immediateBudget: number;
+  scheduleMount: (cell: HTMLElement, mount: () => void) => void;
 }

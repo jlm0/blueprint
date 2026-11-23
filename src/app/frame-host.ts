@@ -1,27 +1,31 @@
 import { screenFrameLabel } from '../core/screen-naming';
 import type { CanvasProjectBundle, FramePreset, ScreenDefinition } from '../core/types';
 import {
+  type CompileSession,
   type CompiledPrototypeDocument,
+  type CompiledPrototypeShadow,
   type SelectedPrototypeReviewCondition,
-  compilePrototypeDocument
+  compilePrototypeDocument,
+  compilePrototypeShadow
 } from '../prototype/compiler';
 import { applyPrototypeIframeIsolation } from '../prototype/host-policy';
 import { frameMounterByRoot } from './boards';
-import { canvas } from './chrome';
+import { canvas, gpuBackend } from './chrome';
 import { createPrototypeCompileError, el } from './dom';
 import { trackFrameLoad } from './frame-loads';
 import type { MountableFrame } from './frame-mounting';
-import { prototypeDocument } from './frame-overlay';
+import { getCachedBoundaryRegions, registerMountedSurface } from './frame-overlay';
 import {
   FRAME_THUMBNAIL_LIMIT,
   createFrameThumbnailCache,
   createIdleQueue,
   frameThumbnailKey,
   idleCallback,
-  renderFrameThumbnail
+  renderShadowThumbnail
 } from './frame-thumbnails';
 import { declaredFrameUses, prototypeUsesByHost } from './frame-uses';
 import { PHONE_BEZEL, frameExtentHeight, liveFrameKey } from './screen-layout';
+import { type PrototypeShadowSurface, createPrototypeShadowSurface } from './shadow-surface';
 
 let annotateMountedHost: (host: HTMLElement) => void;
 
@@ -50,6 +54,8 @@ interface ScreenFrameSource {
 export interface ScreenFrame extends MountableFrame {
   host: HTMLElement;
   source: ScreenFrameSource;
+  surface?: PrototypeShadowSurface;
+  session?: CompileSession;
   iframe?: HTMLIFrameElement;
   failed?: boolean;
   onFailed?: () => void;
@@ -65,7 +71,8 @@ export function createCanonicalPrototypeScreen(
   selection: SelectedPrototypeReviewCondition | undefined,
   selectionError: string | undefined,
   x: number,
-  y: number
+  y: number,
+  session?: CompileSession
 ): { element: HTMLElement; frame?: ScreenFrame } {
   const host = el('div', `screen canonical-prototype-screen canonical-prototype-screen-${preset.type}`);
   host.dataset.frameType = preset.type;
@@ -78,6 +85,7 @@ export function createCanonicalPrototypeScreen(
   const frame: ScreenFrame = {
     host,
     source,
+    session,
     box: { left: x, top: y, width: preset.width + (preset.type === 'mobile' ? 2 * PHONE_BEZEL : 0), height: frameExtentHeight(preset) },
     mounted: false,
     bytes: undefined,
@@ -89,6 +97,19 @@ export function createCanonicalPrototypeScreen(
   prototypeUsesByHost.set(host, declaredFrameUses(bundle, screen));
   host.append(createFramePlaceholder(source, frameThumbnail(frame)));
   return { element: host, frame };
+}
+
+export function compileScreenShadow({ bundle, screen, preset, selection }: ScreenFrameSource, session?: CompileSession): CompiledPrototypeShadow {
+  return compilePrototypeShadow({
+    bundle,
+    target: { kind: 'screen', id: screen.id },
+    state: selection.state,
+    framePreset: preset,
+    viewportWidth: preset.width,
+    viewportHeight: preset.height,
+    assetOrigin: typeof location === 'object' && location.origin !== 'null' ? location.origin : undefined,
+    session
+  });
 }
 
 export function compileScreenFrame({ bundle, screen, preset, selection }: ScreenFrameSource): CompiledPrototypeDocument {
@@ -108,10 +129,12 @@ export function captureScreenFrameDocument(frame: ScreenFrame): string | undefin
 /** The answer is undefined when serve offers no capture, so that the canvas renders the frame itself. */
 export async function captureServedScreenFrame(frame: ScreenFrame): Promise<Blob | undefined> {
   const runtime = window.__BLUEPRINT_LIVE_RUNTIME__;
-  if (frame.failed || !runtime?.capturePath || !runtime.canvasToken) return undefined;
+  if (frame.failed || !runtime?.capturePath) return undefined;
   const { screen, preset, selection } = frame.source;
   const query = new URLSearchParams({ screen: screen.id, state: selection.state, viewport: preset.id, scale: '2' });
-  const response = await fetch(`${runtime.capturePath}?${query}`, { headers: { 'X-Blueprint-Canvas-Token': runtime.canvasToken } });
+  const headers: Record<string, string> = { 'X-Blueprint-Canvas-Request': '1' };
+  if (runtime.canvasToken) headers['X-Blueprint-Canvas-Token'] = runtime.canvasToken;
+  const response = await fetch(`${runtime.capturePath}?${query}`, { credentials: 'same-origin', headers });
   if (response.status === SERVE_HAS_NO_CAPTURE_BROWSER) return undefined;
   if (!response.ok) throw new Error(`Blueprint could not capture ${screen.id}: ${response.status}.`);
   return await response.blob();
@@ -133,27 +156,52 @@ export function createCanonicalPrototypeIframe(compiled: CompiledPrototypeDocume
 
 function mountScreenFrame(frame: ScreenFrame): void {
   if (frame.mounted || frame.failed) return;
-  let compiled: CompiledPrototypeDocument;
+  let compiled: CompiledPrototypeShadow;
   try {
-    compiled = compileScreenFrame(frame.source);
+    compiled = compileScreenShadow(frame.source, frame.session);
   } catch (error) {
     failScreenFrame(frame, error);
     return;
   }
   const { screen, selection, preset } = frame.source;
-  const iframe = createCanonicalPrototypeIframe(compiled, `${screen.name} · ${selection.state} · ${preset.name}`);
+  const surface = createPrototypeShadowSurface(compiled, {
+    className: 'canonical-prototype-surface',
+    title: `${screen.name} · ${selection.state} · ${preset.name}`,
+    width: preset.width
+  });
   const placeholder = frame.host.querySelector(':scope > .bp-chrome-frame-placeholder');
-  iframe.addEventListener('load', () => {
+  registerMountedSurface(frame.host, surface.shadow);
+  void surface.ready.then(() => {
+    if (frame.surface !== surface) return;
     placeholder?.remove();
+    frame.host.dataset.blueprintMounted = 'true';
+    getCachedBoundaryRegions(frame.host);
+    annotateMountedHost(frame.host);
     frameThumbnailQueue.add(frame);
-  }, { once: true });
+    const slot = frame.host.closest<HTMLElement>('.frame-slot');
+    const frameEl = frame.host.closest<HTMLElement>('.frame');
+    if (gpuBackend && slot && frameEl && frame.host.isConnected) {
+      const slotX = parseFloat(slot.style.left || '0');
+      const slotY = parseFloat(slot.style.top || '0');
+      const offsetX = preset.type === 'mobile' ? PHONE_BEZEL : 0;
+      const offsetY = preset.type === 'mobile' ? PHONE_BEZEL : 48;
+      gpuBackend.registerScreen({
+        id: screen.id,
+        host: frame.host,
+        frameEl,
+        surface,
+        rect: { x: slotX + offsetX, y: slotY + offsetY, width: preset.width, height: preset.height },
+        cornerRadius: preset.type === 'mobile' ? 55 : 0
+      });
+    }
+  });
   if (placeholder) {
     placeholder.classList.replace('bp-chrome-frame-placeholder', FRAME_COVER_CLASS);
-    placeholder.before(iframe);
-  } else frame.host.prepend(iframe);
-  frame.iframe = iframe;
+    placeholder.before(surface.host);
+  } else frame.host.prepend(surface.host);
+  frame.surface = surface;
   frame.mounted = true;
-  frame.bytes = compiled.html.length;
+  frame.bytes = compiled.css.length + compiled.tokenCss.length + compiled.bodyHtml.length;
   const declared = prototypeUsesByHost.get(frame.host);
   prototypeUsesByHost.set(frame.host, {
     targetBoundaryId: compiled.targetBoundaryId,
@@ -164,10 +212,15 @@ function mountScreenFrame(frame: ScreenFrame): void {
 }
 
 function unmountScreenFrame(frame: ScreenFrame): void {
-  if (!frame.iframe) return;
+  const active = frame.surface?.host ?? frame.iframe;
+  if (!active) return;
+  gpuBackend?.unregisterScreen(frame.host);
   frame.host.querySelector(`:scope > .${FRAME_COVER_CLASS}`)?.remove();
-  frame.iframe.replaceWith(createFramePlaceholder(frame.source, frameThumbnail(frame)));
+  registerMountedSurface(frame.host, undefined);
+  active.replaceWith(createFramePlaceholder(frame.source, frameThumbnail(frame)));
+  frame.surface = undefined;
   frame.iframe = undefined;
+  delete frame.host.dataset.blueprintMounted;
   frame.mounted = false;
   frame.requested = false;
 }
@@ -181,7 +234,9 @@ export function requestFrameMount(frame: ScreenFrame): void {
 }
 
 function failScreenFrame(frame: ScreenFrame, error: unknown): void {
+  gpuBackend?.unregisterScreen(frame.host);
   frame.host.replaceChildren(createPrototypeCompileError(error));
+  frame.surface = undefined;
   frame.iframe = undefined;
   frame.mounted = false;
   frame.failed = true;
@@ -190,7 +245,6 @@ function failScreenFrame(frame: ScreenFrame, error: unknown): void {
 }
 
 export function screenFrameDocument(frame: ScreenFrame): string | undefined {
-  if (frame.iframe) return prototypeDocument(frame.iframe);
   if (frame.failed) return undefined;
   try {
     return compileScreenFrame(frame.source).html;
@@ -249,13 +303,14 @@ async function whenCanvasIdle(): Promise<void> {
 }
 
 async function captureFrameThumbnail(frame: ScreenFrame): Promise<void> {
-  const live = frame.iframe && frame.host.isConnected ? prototypeDocument(frame.iframe) : undefined;
-  if (!live) return;
-  const key = frameThumbnailKey(live, frame.host.clientWidth, frame.host.clientHeight);
+  const surface = frame.surface;
+  if (!surface || !frame.host.isConnected) return;
+  const keyText = `${surface.compiled.css}\n${surface.compiled.tokenCss}\n${surface.compiled.bodyHtml}`;
+  const key = frameThumbnailKey(keyText, frame.host.clientWidth, frame.host.clientHeight);
   frame.thumbnailKey = key;
   rememberFrameThumbnail(frame);
   if (!frameThumbnails.get(key)) {
-    const blob = await renderFrameThumbnail(live, frame.host.clientWidth, frame.host.clientHeight);
+    const blob = await renderShadowThumbnail(surface, frame.host.clientWidth, frame.host.clientHeight);
     if (!blob) return;
     frameThumbnails.set(key, URL.createObjectURL(blob));
   }

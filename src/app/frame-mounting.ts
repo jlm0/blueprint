@@ -101,7 +101,7 @@ export interface FrameMounterOptions {
   view: () => CanvasView;
   viewport: () => ViewportSize;
   state: () => FrameMounterState;
-  policy?: FrameMountPolicy;
+  policy?: FrameMountPolicy | (() => FrameMountPolicy);
   yieldToMain?: () => Promise<void>;
   onMounted?: () => void;
   onDisposed?: () => void;
@@ -124,7 +124,10 @@ export function yieldToMain(): Promise<void> {
 
 export function createFrameMounter(options: FrameMounterOptions): FrameMounter {
   const frames: MountableFrame[] = [];
-  const policy = options.policy ?? DEFAULT_FRAME_MOUNT_POLICY;
+  const policyOption = options.policy;
+  const readPolicy = typeof policyOption === 'function'
+    ? policyOption
+    : (): FrameMountPolicy => policyOption ?? DEFAULT_FRAME_MOUNT_POLICY;
   const yieldNext = options.yieldToMain ?? yieldToMain;
   let waiters: Array<() => void> = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -163,7 +166,7 @@ export function createFrameMounter(options: FrameMounterOptions): FrameMounter {
         if (state === 'active') pausedMounts = 0;
         if (holds > 0 || (state === 'paused' && pausedMounts === 0)) return;
 
-        const plan = planFrameMounts(frames, options.view(), options.viewport(), policy);
+        const plan = planFrameMounts(frames, options.view(), options.viewport(), readPolicy());
         const toUnmount = plan.unmount.map(index => frames[index]);
         const next = plan.mount.length > 0 ? frames[plan.mount[0]] : undefined;
         for (const index of plan.expiredRequests) frames[index].requested = false;
@@ -174,6 +177,10 @@ export function createFrameMounter(options: FrameMounterOptions): FrameMounter {
         }
         next.mount();
         next.requested = false;
+        if (!next.mounted) {
+          const failedIndex = frames.indexOf(next);
+          if (failedIndex >= 0) frames.splice(failedIndex, 1);
+        }
         if (state === 'paused') pausedMounts -= 1;
         options.onMounted?.();
         if (plan.visibleMount <= 1) settle();

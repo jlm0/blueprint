@@ -1,11 +1,73 @@
-import { type BoundaryExtent, measureBoundaryExtents } from './boundary-extent';
+import {
+  type BoundaryRegion,
+  extractBoundaryRegions,
+  measureBoundaryExtents
+} from './boundary-extent';
 import { el } from './dom';
 
 /** A request that never ends must not hold the marks of each later frame. */
 const TWIN_LOAD_TIMEOUT_MS = 10_000;
 
+let regionCacheByHost: WeakMap<HTMLElement, BoundaryRegion[]> | undefined;
+let surfaceMapByHost: WeakMap<HTMLElement, ShadowRoot> | undefined;
+
+function getRegionCache(): WeakMap<HTMLElement, BoundaryRegion[]> {
+  regionCacheByHost ??= new WeakMap();
+  return regionCacheByHost;
+}
+
+function getSurfaceMap(): WeakMap<HTMLElement, ShadowRoot> {
+  surfaceMapByHost ??= new WeakMap();
+  return surfaceMapByHost;
+}
+
 export function prototypeDocument(iframe: HTMLIFrameElement): string | undefined {
   return iframe.srcdoc || undefined;
+}
+
+/** Registers or clears a mounted ShadowRoot for a `.canonical-prototype-screen` host. */
+export function registerMountedSurface(host: HTMLElement, shadow: ShadowRoot | undefined): void {
+  if (shadow) {
+    getSurfaceMap().set(host, shadow);
+  } else {
+    getSurfaceMap().delete(host);
+  }
+  invalidateBoundaryRegions(host);
+}
+
+/** Returns the live ShadowRoot belonging to a `.canonical-prototype-screen` host. */
+export function mountedPrototypeSurface(host: HTMLElement): ShadowRoot | undefined {
+  return getSurfaceMap().get(host)
+    ?? host.querySelector<HTMLElement>(':scope > .canonical-prototype-surface')?.shadowRoot
+    ?? undefined;
+}
+
+/** Clears cached boundary regions for a screen host when it unmounts or re-renders. */
+export function invalidateBoundaryRegions(host: HTMLElement): void {
+  getRegionCache().delete(host);
+}
+
+/** Returns cached `BoundaryRegion[]` for a screen host, extracting synchronously from its ShadowRoot if uncached. */
+export function getCachedBoundaryRegions(host: HTMLElement): readonly BoundaryRegion[] {
+  const cache = getRegionCache();
+  const cached = cache.get(host);
+  if (cached) return cached;
+  const shadow = mountedPrototypeSurface(host);
+  if (!shadow) return [];
+  const root = shadow.querySelector<HTMLElement>('.bp-shadow-root');
+  if (root && root.getBoundingClientRect().width <= 0) {
+    return [];
+  }
+  const regions = extractBoundaryRegions(shadow);
+  if (regions.length > 0) {
+    cache.set(host, regions);
+  }
+  return regions;
+}
+
+/** Stores pre-computed boundary regions directly before parking a live GPU macro-page. */
+export function setCachedBoundaryRegions(host: HTMLElement, regions: BoundaryRegion[]): void {
+  getRegionCache().set(host, regions);
 }
 
 export function mountedPrototypeIframe(host: HTMLElement): HTMLIFrameElement | undefined {
@@ -37,40 +99,31 @@ export function showFrameOverlay(overlay: FrameOverlay, host: HTMLElement, bound
   drawFrameOverlay(overlay, host);
 }
 
-// Frames off screen are not mounted, so each overlay draws on mount from the targets of its last render.
+// Frames off screen are not mounted, so each overlay draws synchronously on mount from the targets of its last render.
 export function drawFrameOverlay(overlay: FrameOverlay, host: HTMLElement): void {
   const boundaryIds = overlay.targets.get(host);
-  const iframe = mountedPrototypeIframe(host);
-  const html = iframe ? prototypeDocument(iframe) : undefined;
-  if (!boundaryIds || !iframe || !html || overlay.drawn.get(host) === overlay.generation) return;
-  const generation = overlay.generation;
-  overlay.drawn.set(host, generation);
-  void measurePrototypeBoundaryExtents(html, iframe.clientWidth, iframe.clientHeight, boundaryIds).then(extents => {
-    if (generation !== overlay.generation || !host.isConnected) return;
-    host.querySelector(`:scope > .${overlay.layerClass}`)?.remove();
-    const layer = el('div', overlay.layerClass);
-    layer.setAttribute('aria-hidden', 'true');
-    layer.dataset[overlay.datasetKey] = [...boundaryIds].join(' ');
-    overlay.decorate?.(layer);
-    for (const extent of extents) {
-      const box = el('div', overlay.boxClass);
-      box.style.left = `${extent.left}px`;
-      box.style.top = `${extent.top}px`;
-      box.style.width = `${extent.right - extent.left}px`;
-      box.style.height = `${extent.bottom - extent.top}px`;
-      layer.append(box);
-    }
-    host.append(layer);
-  });
-}
-
-function measurePrototypeBoundaryExtents(
-  html: string,
-  width: number,
-  height: number,
-  boundaryIds: ReadonlySet<string>
-): Promise<BoundaryExtent[]> {
-  return readPrototypeTwin(html, width, height, twinDocument => measureBoundaryExtents(twinDocument, boundaryIds), []);
+  const surface = mountedPrototypeSurface(host);
+  if (!boundaryIds || !surface || overlay.drawn.get(host) === overlay.generation) return;
+  overlay.drawn.set(host, overlay.generation);
+  const cached = getCachedBoundaryRegions(host);
+  const extents = cached.length > 0
+    ? cached.filter(region => boundaryIds.has(region.boundaryId)).map(region => region.extent)
+    : measureBoundaryExtents(surface, boundaryIds);
+  if (!host.isConnected) return;
+  host.querySelector(`:scope > .${overlay.layerClass}`)?.remove();
+  const layer = el('div', overlay.layerClass);
+  layer.setAttribute('aria-hidden', 'true');
+  layer.dataset[overlay.datasetKey] = [...boundaryIds].join(' ');
+  overlay.decorate?.(layer);
+  for (const extent of extents) {
+    const box = el('div', overlay.boxClass);
+    box.style.left = `${extent.left}px`;
+    box.style.top = `${extent.top}px`;
+    box.style.width = `${extent.right - extent.left}px`;
+    box.style.height = `${extent.bottom - extent.top}px`;
+    layer.append(box);
+  }
+  host.append(layer);
 }
 
 /**

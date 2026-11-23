@@ -98,6 +98,8 @@ function chromeThemeFromTokens(bundle: CanvasProjectBundle): { colors?: Record<s
   };
 }
 
+let shadowFontRules: Set<string> | undefined;
+
 function installProjectFonts(bundle: CanvasProjectBundle): void {
   let style = document.getElementById('bp-project-fonts');
   if (!style) {
@@ -113,7 +115,29 @@ function installProjectFonts(bundle: CanvasProjectBundle): void {
       if (rule) rules.add(rule);
     }
   }
+  shadowFontRules = rules;
   style.textContent = [...rules].join('\n');
+}
+
+/** Registers extracted Shadow-DOM `@font-face` rules into the host document `<head>`. */
+export function registerShadowFontFaces(rules: readonly string[]): void {
+  if (rules.length === 0 || typeof document === 'undefined') return;
+  let style = document.getElementById('bp-project-fonts');
+  if (!style) {
+    style = document.createElement('style');
+    style.id = 'bp-project-fonts';
+    document.head.append(style);
+  }
+  shadowFontRules ??= new Set();
+  const additions: string[] = [];
+  for (const rule of rules) {
+    if (rule && !shadowFontRules.has(rule)) {
+      shadowFontRules.add(rule);
+      additions.push(rule);
+    }
+  }
+  if (additions.length === 0) return;
+  style.textContent = style.textContent ? `${style.textContent}\n${additions.join('\n')}` : additions.join('\n');
 }
 
 function resolveFontFaceUrls(bundle: CanvasProjectBundle, sourceRef: string, rule: string): string | undefined {
