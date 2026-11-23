@@ -1,34 +1,98 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Atlas } from '../../src/app/gpu/atlas';
+import { GpuCanvasBackend, type GpuCanvasControllerHost } from '../../src/app/gpu/backend';
 import { detectGpuCanvasSupport } from '../../src/app/gpu/detect';
-import { Planner, THUMBNAIL_SCALE, selectTierScale } from '../../src/app/gpu/planner';
+import { GpuPage, type GpuScreenNode } from '../../src/app/gpu/pages';
+import { Planner, Rasterizer, THUMBNAIL_SCALE, selectTierScale } from '../../src/app/gpu/planner';
+
 import { Shelves } from '../../src/app/gpu/shelves';
 import { SpatialGrid } from '../../src/app/gpu/spatial-grid';
-import type { GpuPage, GpuScreenNode } from '../../src/app/gpu/pages';
 
 function fakeGpuDevice() {
   let copies = 0;
+  let draws = 0;
   const device = {
+    limits: { maxTextureDimension2D: 8192, maxTextureArrayLayers: 256 },
+    lost: new Promise<GPUDeviceLostInfo>(() => {}),
     createTexture() {
       return {
         createView: () => ({}),
         destroy() {}
       };
     },
+    createSampler: () => ({}),
+    createShaderModule: () => ({}),
+    createBindGroupLayout: () => ({}),
+    createPipelineLayout: () => ({}),
+    createRenderPipeline: () => ({}),
+    createBindGroup: () => ({}),
+    createBuffer: () => ({ destroy() {} }),
     createCommandEncoder() {
       return {
         copyTextureToTexture() {
           copies += 1;
         },
+        beginRenderPass() {
+          return {
+            setPipeline() {},
+            setBindGroup() {},
+            setVertexBuffer() {},
+            draw() {},
+            end() {}
+          };
+        },
         finish: () => ({})
       };
     },
     queue: {
-      submit() {}
-    }
+      submit() {},
+      writeBuffer() {},
+      drawElementImageToTexture() {
+        draws += 1;
+      }
+    },
+    destroy() {}
   } as unknown as GPUDevice;
-  return { device, getCopies: () => copies };
+  return { device, getCopies: () => copies, getDraws: () => draws };
+}
+
+function makeTestNode(id: string, page: GpuPage, width: number, height: number): GpuScreenNode {
+  return {
+    id,
+    host: {} as HTMLElement,
+    surfaceElement: {} as HTMLElement,
+    rect: { x: 0, y: 0, width, height },
+    cornerRadius: 0,
+    page,
+    pageX: 0,
+    pageY: 0,
+    solo: false,
+    drawableDirty: true,
+    wholeStale: false,
+    targetScale: 1,
+    slotScale: 0,
+    slot: null,
+    thumb: null,
+    thumbAt: -Infinity,
+    wholeDrawnAt: -Infinity,
+    changedAt: 0,
+    priority: 0,
+    preview: null,
+    previewRect: null,
+    previewScale: 0,
+    previewTarget: null,
+    previewTargetScale: 0,
+    tiles: [],
+    beforeSurfaceElement: null,
+    beforePage: null,
+    beforePageX: 0,
+    beforePageY: 0,
+    beforeSlot: null,
+    beforeDirty: false,
+    compareMode: 'none',
+    wipeRatio: 0.5
+  };
 }
 
 test('detectGpuCanvasSupport respects renderer=dom override and non-browser environment', () => {
@@ -108,9 +172,10 @@ test('Atlas compacts full Layer 0 pinned thumbnails via GPU copy and rescues vis
   assert.ok(atlas.isValid(visibleSlot));
 });
 
-test('Planner selects 4 resolution tiers and plans solo-lifted 512px tiles under deep zoom', () => {
+test('Planner selects 5 resolution tiers and plans solo-lifted 512px tiles under deep zoom', () => {
   assert.equal(selectTierScale(0.05), THUMBNAIL_SCALE);
   assert.equal(selectTierScale(0.25), 0.25);
+  assert.equal(selectTierScale(0.38), 0.5);
   assert.equal(selectTierScale(1), 1);
   assert.equal(selectTierScale(2), 2);
 
@@ -123,44 +188,243 @@ test('Planner selects 4 resolution tiers and plans solo-lifted 512px tiles under
   });
 
   const page = { drawable: false, promotedFrame: -1 } as unknown as GpuPage;
-  const node = {
-    id: 'home',
-    host: {} as HTMLElement,
-    surfaceElement: {} as HTMLElement,
-    rect: { x: 0, y: 0, width: 1000, height: 1000 },
-    cornerRadius: 0,
-    page,
-    pageX: 0,
-    pageY: 0,
-    solo: false,
-    drawableDirty: true,
-    wholeStale: false,
-    targetScale: 1,
-    slotScale: 0,
-    slot: null,
-    thumb: null,
-    thumbAt: -Infinity,
-    wholeDrawnAt: -Infinity,
-    changedAt: 0,
-    priority: 0,
-    preview: null,
-    previewRect: null,
-    previewScale: 0,
-    previewTarget: null,
-    previewTargetScale: 0,
-    tiles: [],
-    beforeSurfaceElement: null,
-    beforePage: null,
-    beforePageX: 0,
-    beforePageY: 0,
-    beforeSlot: null,
-    beforeDirty: false,
-    compareMode: 'none',
-    wipeRatio: 0.5
-  } satisfies GpuScreenNode;
+  const node = makeTestNode('home', page, 1000, 1000);
 
   planner.plan([node], { x: 0, y: 0, width: 200, height: 200 }, 4, 1, false);
   assert.deepEqual(lifted, ['home']);
   assert.ok(planner.ordered[0]!.tiles.length >= 4);
   assert.ok(planner.ordered[0]!.tiles.every(tile => tile.scale === 4));
+});
+
+test('Atlas.allocate does not thrash layers already recycled within the same frame', () => {
+  const { device, getCopies } = fakeGpuDevice();
+  const kept = new Set<ReturnType<Atlas['allocate']>>();
+  const atlas = new Atlas(device, 64, 3, () => kept);
+
+  const slotA = atlas.allocate(60, 60);
+  assert.ok(slotA);
+  kept.add(slotA);
+  atlas.nextFrame();
+
+  // First allocation on a full frame recycles layer 1 into spare layer 2 (1 GPU copy batch).
+  const firstFail = atlas.allocate(60, 60);
+  assert.equal(firstFail, null);
+  const copiesAfterFirst = getCopies();
+  assert.equal(copiesAfterFirst, 1);
+
+  // Another allocation in the same frame must not bounce kept slots back between layers.
+  const secondFail = atlas.allocate(60, 60);
+  assert.equal(secondFail, null);
+  assert.equal(getCopies(), copiesAfterFirst);
+  assert.ok(atlas.isValid(slotA));
+});
+
+test('Rasterizer steps down full working atlas slots without setting hadDrawFailure or spinning pending', () => {
+  const { device, getDraws } = fakeGpuDevice();
+  const kept: Array<ReturnType<Atlas['allocate']>> = [];
+  const keptThumbs: Array<ReturnType<Atlas['allocatePinned']>> = [];
+  const atlas = new Atlas(device, 128, 3, () => kept, () => keptThumbs);
+  const rasterizer = new Rasterizer(device, atlas, { calls: 16, pixels: 4_000_000, ms: 50 });
+
+  // Fill working layer 1 completely so 120x120 at 1x, 60x60 at 0.5x, and 30x30 at 0.25x cannot allocate there.
+  const blocker = atlas.allocate(120, 120);
+  assert.ok(blocker);
+  kept.push(blocker);
+  atlas.nextFrame();
+
+  const page = {
+    drawable: true,
+    promotedFrame: 0,
+    element: {} as HTMLElement,
+    setDrawable(this: { drawable: boolean }, drawable: boolean) {
+      this.drawable = drawable;
+    }
+  } as unknown as GpuPage;
+  const node = makeTestNode('fallback-screen', page, 120, 120);
+  node.targetScale = 1;
+
+  const stats = rasterizer.rasterize([
+    { page, nodes: [node], beforeNodes: [], previews: [], tiles: [], priority: 0 }
+  ], 1, 100);
+
+  assert.equal(stats.hadDrawFailure, false);
+  assert.equal(stats.pending, 0);
+  assert.equal(stats.rasterized, 1);
+  assert.equal(node.slotScale, THUMBNAIL_SCALE);
+  assert.ok(atlas.isValid(node.slot));
+  assert.equal(page.drawable, false);
+  assert.equal(getDraws(), 1);
+
+  // Even when pinned Layer 0 is also completely saturated, Rasterizer stops without spinning.
+  const tinyAtlasDevice = fakeGpuDevice();
+  const tinyThumb: Array<ReturnType<Atlas['allocate']>> = [];
+  const tinyAtlas = new Atlas(tinyAtlasDevice.device, 32, 3, () => tinyThumb, () => tinyThumb);
+  const fullWork = tinyAtlas.allocate(28, 28);
+  const fullPin = tinyAtlas.allocatePinned(28, 28);
+  assert.ok(fullWork && fullPin);
+  tinyThumb.push(fullWork, fullPin);
+  tinyAtlas.nextFrame();
+
+  const saturatedNode = makeTestNode('saturated', page, 120, 120);
+  page.drawable = true;
+  const saturatedStats = new Rasterizer(tinyAtlasDevice.device, tinyAtlas, { calls: 16, pixels: 4_000_000, ms: 50 }).rasterize([
+    { page, nodes: [saturatedNode], beforeNodes: [], previews: [], tiles: [], priority: 0 }
+  ], 1, 100);
+
+  assert.equal(saturatedStats.hadDrawFailure, false);
+  assert.equal(saturatedStats.pending, 0);
+  assert.equal(saturatedNode.slot, null);
+});
+
+test('Rasterizer skips secondary thumb capture when skipThumbs is enabled', () => {
+  const { device, getDraws } = fakeGpuDevice();
+  const atlas = new Atlas(device, 256, 4, () => [], () => []);
+  const rasterizer = new Rasterizer(device, atlas, { calls: 16, pixels: 4_000_000, ms: 50 });
+  const page = {
+    drawable: true,
+    promotedFrame: 0,
+    element: {} as HTMLElement,
+    setDrawable(this: { drawable: boolean }, drawable: boolean) {
+      this.drawable = drawable;
+    }
+  } as unknown as GpuPage;
+  const node = makeTestNode('main-only', page, 100, 100);
+  node.targetScale = 1;
+
+  const stats = rasterizer.rasterize(
+    [{ page, nodes: [node], beforeNodes: [], previews: [], tiles: [], priority: 0 }],
+    1,
+    100,
+    { skipThumbs: true }
+  );
+
+  assert.equal(stats.calls, 1);
+  assert.equal(getDraws(), 1);
+  assert.ok(atlas.isValid(node.slot));
+  assert.equal(node.thumb, null);
+});
+
+test('GpuCanvasBackend settles initializing state, notifies mode changes, parks unused pages, and hit-tests in O(1)', async () => {
+  const noopController: GpuCanvasControllerHost = {
+    view: { x: 0, y: 0, s: 1 },
+    gesturing: () => false,
+    viewportSize: () => ({ width: 800, height: 600 }),
+    onViewChange: () => () => undefined,
+    onViewSettled: () => () => undefined
+  };
+
+  // DOM fallback settles `initializing` immediately.
+  const domBackend = new GpuCanvasBackend({} as HTMLElement, noopController);
+  assert.equal(domBackend.initializing, true);
+  await domBackend.init();
+  assert.equal(domBackend.initializing, false);
+  await domBackend.whenInitialized();
+  assert.equal(domBackend.mode, 'dom');
+  assert.equal(domBackend.hitTestHost(10, 10), undefined);
+
+  // Mocked Chrome 156 WebGPU environment exercises `onModeChange`, `hitTestHost`, and `parkUnusedPages`.
+  const prevWindow = globalThis.window;
+  const prevDocument = (globalThis as { document?: unknown }).document;
+  const prevNavigatorDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const prevHtmlCanvas = (globalThis as { HTMLCanvasElement?: unknown }).HTMLCanvasElement;
+  const prevGpuQueue = (globalThis as { GPUQueue?: unknown }).GPUQueue;
+  const prevShaderStage = (globalThis as { GPUShaderStage?: unknown }).GPUShaderStage;
+  const prevBufferUsage = (globalThis as { GPUBufferUsage?: unknown }).GPUBufferUsage;
+  const { device } = fakeGpuDevice();
+  const rafQueue: Array<() => void> = [];
+  const fakeEl = () => ({
+    style: {} as Record<string, string>,
+    dataset: {} as Record<string, string>,
+    isConnected: true,
+    clientWidth: 800,
+    clientHeight: 600,
+    setAttribute() {},
+    removeAttribute() {},
+    prepend() {},
+    append() {},
+    remove() {},
+    closest: () => null,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 })
+  });
+  class FakeCanvas {}
+  Object.defineProperty(FakeCanvas.prototype, 'requestPaint', { value() {} });
+  Object.defineProperty(FakeCanvas.prototype, 'content', { value: '', writable: true });
+  class FakeQueue {}
+  Object.defineProperty(FakeQueue.prototype, 'drawElementImageToTexture', { value() {} });
+  const fakeCanvasEl = {
+    ...fakeEl(),
+    width: 800,
+    height: 600,
+    requestPaint() {},
+    getContext: () => ({ configure() {}, getCurrentTexture: () => ({ createView: () => ({}) }) })
+  };
+  Object.assign(globalThis, {
+    window: {
+      isSecureContext: true,
+      devicePixelRatio: 1,
+      requestAnimationFrame: (cb: () => void) => rafQueue.push(cb),
+      setTimeout,
+      clearTimeout
+    },
+    document: {
+      documentElement: { dataset: {} },
+      createElement: (tag: string) => (tag === 'canvas' ? fakeCanvasEl : fakeEl())
+    },
+    HTMLCanvasElement: FakeCanvas,
+    GPUQueue: FakeQueue,
+    GPUShaderStage: { VERTEX: 1, FRAGMENT: 2 },
+    GPUBufferUsage: { UNIFORM: 64, VERTEX: 32, COPY_DST: 8 }
+  });
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: {
+      gpu: {
+        getPreferredCanvasFormat: () => 'bgra8unorm',
+        requestAdapter: async () => ({ requestDevice: async () => device })
+      }
+    }
+  });
+  try {
+    const modeEvents: Array<'webgpu' | 'dom'> = [];
+    const webgpuController = { ...noopController };
+    const backend = new GpuCanvasBackend(fakeEl() as unknown as HTMLElement, webgpuController);
+    const unsub = backend.onModeChange(mode => modeEvents.push(mode));
+    await backend.init();
+    assert.equal(backend.initializing, false);
+    assert.equal(backend.mode, 'webgpu');
+    assert.deepEqual(modeEvents, ['webgpu']);
+
+    const screenHost = fakeEl() as unknown as HTMLElement;
+    const frameEl = fakeEl() as unknown as HTMLElement;
+    const surfaceHost = fakeEl() as unknown as HTMLElement;
+    backend.registerScreen({
+      id: 'home',
+      host: screenHost,
+      frameEl,
+      surface: { host: surfaceHost } as unknown as import('../../src/app/shadow-surface').PrototypeShadowSurface,
+      rect: { x: 100, y: 100, width: 393, height: 852 },
+      cornerRadius: 55
+    });
+    assert.equal(backend.hitTestHost(150, 200), screenHost);
+    assert.equal(backend.hitTestHost(10, 10), undefined);
+
+    // Promote page on frame 1 while visible, then pan offscreen so page parks automatically.
+    rafQueue.shift()?.();
+    const pages = [...((backend as unknown as { pages: { all: () => Iterable<GpuPage> } }).pages.all())];
+    assert.equal(pages.some(page => page.drawable), true);
+    webgpuController.view = { x: -5000, y: -5000, s: 1 };
+    rafQueue.shift()?.();
+    assert.equal(pages.some(page => page.drawable), false);
+    unsub();
+  } finally {
+    Object.assign(globalThis, {
+      window: prevWindow,
+      document: prevDocument,
+      HTMLCanvasElement: prevHtmlCanvas,
+      GPUQueue: prevGpuQueue,
+      GPUShaderStage: prevShaderStage,
+      GPUBufferUsage: prevBufferUsage
+    });
+    if (prevNavigatorDesc) Object.defineProperty(globalThis, 'navigator', prevNavigatorDesc);
+  }
 });

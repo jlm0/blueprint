@@ -648,7 +648,12 @@ describe('Blueprint MCP and template governance', () => {
           const screenCssPath = path.join(projectCopy, 'prototype/screens/workspace.css');
           await writeFile(screenCssPath, `${await readFile(screenCssPath, 'utf8')}\n[data-blueprint-screen="workspace"] { --blueprint-live-test: 1; }\n`, 'utf8');
           await page.waitForFunction(() => [...document.querySelectorAll<HTMLElement>('.canonical-prototype-surface:not(.bp-chrome-before-surface)')]
-            .some(surface => surface.shadowRoot?.innerHTML.includes('blueprint-live-test')));
+            .some(surface => {
+              const css = [...(surface.shadowRoot?.adoptedStyleSheets ?? [])]
+                .flatMap(sheet => [...sheet.cssRules].map(rule => rule.cssText))
+                .join('\n');
+              return css.includes('blueprint-live-test') || (surface.shadowRoot?.innerHTML.includes('blueprint-live-test') ?? false);
+            }));
           await page.locator('[data-boundary-id="mira-ai/screen/workspace"].bp-chrome-agent-focus').first().waitFor();
 
           await page.evaluate(() => {
@@ -657,7 +662,12 @@ describe('Blueprint MCP and template governance', () => {
             new MutationObserver(() => {
               if (status?.dataset.phase !== 'complete' || record.__BLUEPRINT_COMPLETE_SAW_EDIT__ !== undefined) return;
               record.__BLUEPRINT_COMPLETE_SAW_EDIT__ = [...document.querySelectorAll<HTMLElement>('.canonical-prototype-surface:not(.bp-chrome-before-surface)')]
-                .some(surface => surface.shadowRoot?.innerHTML.includes('blueprint-complete-test'));
+                .some(surface => {
+                  const css = [...(surface.shadowRoot?.adoptedStyleSheets ?? [])]
+                    .flatMap(sheet => [...sheet.cssRules].map(rule => rule.cssText))
+                    .join('\n');
+                  return css.includes('blueprint-complete-test') || (surface.shadowRoot?.innerHTML.includes('blueprint-complete-test') ?? false);
+                });
             }).observe(status!, { attributes: true, attributeFilter: ['data-phase'] });
           });
           const editPatch = `await tools.apply_patch("*** Update File: design/blueprint/prototype/screens/workspace.css")`;
@@ -734,7 +744,12 @@ describe('Blueprint MCP and template governance', () => {
             new MutationObserver(() => {
               if (status?.dataset.phase !== 'complete' || record.__BLUEPRINT_COMPLETE_SAW_EDIT__ !== undefined) return;
               record.__BLUEPRINT_COMPLETE_SAW_EDIT__ = [...document.querySelectorAll<HTMLElement>('.canonical-prototype-surface:not(.bp-chrome-before-surface)')]
-                .some(surface => surface.shadowRoot?.innerHTML.includes('blueprint-unwatched-test'));
+                .some(surface => {
+                  const css = [...(surface.shadowRoot?.adoptedStyleSheets ?? [])]
+                    .flatMap(sheet => [...sheet.cssRules].map(rule => rule.cssText))
+                    .join('\n');
+                  return css.includes('blueprint-unwatched-test') || (surface.shadowRoot?.innerHTML.includes('blueprint-unwatched-test') ?? false);
+                });
             }).observe(status!, { attributes: true, attributeFilter: ['data-phase'] });
           });
           const screenCssPath = path.join(projectCopy, 'prototype/screens/workspace.css');
@@ -818,7 +833,12 @@ describe('Blueprint MCP and template governance', () => {
           releaseFirstRequest();
 
           await page.waitForFunction(() => [...document.querySelectorAll<HTMLElement>('.canonical-prototype-surface:not(.bp-chrome-before-surface)')]
-            .some(surface => surface.shadowRoot?.innerHTML.includes('blueprint-held-apply-3')), undefined, { timeout: 20_000 });
+            .some(surface => {
+              const css = [...(surface.shadowRoot?.adoptedStyleSheets ?? [])]
+                .flatMap(sheet => [...sheet.cssRules].map(rule => rule.cssText))
+                .join('\n');
+              return css.includes('blueprint-held-apply-3') || (surface.shadowRoot?.innerHTML.includes('blueprint-held-apply-3') ?? false);
+            }), undefined, { timeout: 20_000 });
           await page.waitForFunction(() => document.querySelector<HTMLElement>('.bp-chrome-changes')?.dataset.marks !== 'pending', undefined, { timeout: 20_000 });
           assert.equal(snapshotRequests, 2, 'The second event must fetch the revision that the first apply already shows, or this test proves nothing.');
           assert.equal(await page.locator('.bp-chrome-agent-status').getAttribute('data-phase'), 'working');
@@ -848,7 +868,12 @@ describe('Blueprint MCP and template governance', () => {
           const screenCssPath = path.join(projectCopy, 'prototype/screens/workspace.css');
           await writeFile(screenCssPath, `${await readFile(screenCssPath, 'utf8')}\n/* @font-face { font-family: "Old Sans"; src: url("fonts/old%ZZ.woff2"); } */\n[data-blueprint-screen="workspace"] { --blueprint-font-comment-test: 1; }\n`, 'utf8');
           await page.waitForFunction(() => [...document.querySelectorAll<HTMLElement>('.canonical-prototype-surface:not(.bp-chrome-before-surface)')]
-            .some(surface => surface.shadowRoot?.innerHTML.includes('blueprint-font-comment-test')), undefined, { timeout: 20_000 });
+            .some(surface => {
+              const css = [...(surface.shadowRoot?.adoptedStyleSheets ?? [])]
+                .flatMap(sheet => [...sheet.cssRules].map(rule => rule.cssText))
+                .join('\n');
+              return css.includes('blueprint-font-comment-test') || (surface.shadowRoot?.innerHTML.includes('blueprint-font-comment-test') ?? false);
+            }), undefined, { timeout: 20_000 });
           await page.reload();
           await page.locator('.bp-chrome-section-button').first().waitFor({ timeout: 20_000 });
           assert.deepEqual(pageErrors, []);
@@ -919,7 +944,12 @@ describe('Blueprint MCP and template governance', () => {
             .some(source => source.includes('blueprint-later-comment')), undefined, { timeout: 20_000 });
           await waitForAppliedLiveChange(page);
           await page.waitForFunction(() => [...document.querySelectorAll<HTMLElement>('.canonical-prototype-surface:not(.bp-chrome-before-surface)')]
-            .some(surface => surface.shadowRoot?.innerHTML.includes('blueprint-failed-apply-test')), undefined, { timeout: 10_000 });
+            .some(surface => {
+              const css = [...(surface.shadowRoot?.adoptedStyleSheets ?? [])]
+                .flatMap(sheet => [...sheet.cssRules].map(rule => rule.cssText))
+                .join('\n');
+              return css.includes('blueprint-failed-apply-test') || (surface.shadowRoot?.innerHTML.includes('blueprint-failed-apply-test') ?? false);
+            }), undefined, { timeout: 10_000 });
         } finally {
           await browser.close();
         }

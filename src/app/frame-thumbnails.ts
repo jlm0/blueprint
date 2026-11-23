@@ -159,6 +159,7 @@ export function createFrameThumbnailCache(limit: number, release: (url: string) 
 
 export interface IdleQueue<T> {
   add: (item: T) => void;
+  clear: () => void;
 }
 
 export function createIdleQueue<T>(run: (item: T) => Promise<void>, whenIdle: () => Promise<void>): IdleQueue<T> {
@@ -183,6 +184,9 @@ export function createIdleQueue<T>(run: (item: T) => Promise<void>, whenIdle: ()
     add(item) {
       pending.add(item);
       void pump();
+    },
+    clear() {
+      pending.clear();
     }
   };
 }

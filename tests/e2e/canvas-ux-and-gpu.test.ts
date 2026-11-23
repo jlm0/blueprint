@@ -411,4 +411,91 @@ describe('Blueprint canvas UX, comparison, collaboration, and WebGPU/fallback re
       }
     }
   });
+
+  it('rasterizes 50+ overview screens in Chrome 156 WebGPU mode without spinning or stalling', async t => {
+    if (!(await fileExists(CHROME_156_PATH))) {
+      t.diagnostic(`Skipping 50+ screen Chrome 156 WebGPU stress test (${CHROME_156_PATH} not installed).`);
+      return;
+    }
+
+    const source = await loadProjectFromFs(meridianRoot);
+    const bundle = JSON.parse(JSON.stringify(source)) as BlueprintProjectBundle;
+    bundle.screens.pages = [{ id: 'all', name: 'All 52', description: 'Dense multi-screen overview.' }];
+    const baseScreens = bundle.screens.screens.slice(0, 4).map(screen => ({
+      ...screen,
+      prototype: {
+        ...screen.prototype,
+        reviewConditions: screen.prototype.reviewConditions.slice(0, 1)
+      }
+    }));
+    bundle.screens.screens = Array.from({ length: 13 }, (_, copy) => baseScreens.map(screen => ({
+      ...structuredClone(screen),
+      id: `${screen.id}-gpu-${copy + 1}`,
+      name: `${screen.name} ${copy + 1}`,
+      page: 'all',
+      productionRelationship: { kind: 'new-route' as const, notes: [], ...screen.productionRelationship, routePath: `/gpu-${Math.floor(copy / 3)}` }
+    }))).flat();
+
+    const gpuBrowser = await chromium.launch({
+      executablePath: CHROME_156_PATH,
+      headless: true,
+      ignoreDefaultArgs: ['--disable-gpu'],
+      args: ['--headless=new', '--enable-features=CanvasDrawElement', '--enable-unsafe-webgpu', '--use-gl=angle', '--use-angle=metal']
+    });
+    const errors: string[] = [];
+    try {
+      const page = await gpuBrowser.newPage({ viewport: { width: 1440, height: 900 } });
+      page.on('pageerror', err => errors.push(err.message));
+      await page.addInitScript(projectBundle => {
+        Object.defineProperty(window, '__BLUEPRINT_PROJECT_BUNDLE__', { configurable: true, value: projectBundle });
+      }, bundle);
+      await page.goto(`${baseUrl}/?board=screens&renderer=gpu`, { waitUntil: 'load' });
+      await page.waitForFunction(
+        () => window.__BLUEPRINT_RENDERER__?.mode === 'webgpu' && (window.__BLUEPRINT_RENDERER__?.screens ?? 0) > 0,
+        undefined,
+        { timeout: 15_000 }
+      );
+      await page.keyboard.press('Shift+Digit1');
+      await page.waitForFunction(
+        () => (window.__BLUEPRINT_RENDERER__?.screens ?? 0) >= 52
+          && document.querySelectorAll('.frame[data-gpu-backed="true"]').length >= 52,
+        undefined,
+        { timeout: 25_000 }
+      );
+
+      await page.waitForFunction(() => (window.__BLUEPRINT_RENDERER__?.frameCount ?? 0) >= 2, undefined, { timeout: 10_000 });
+      await page.waitForFunction(() => {
+        const current = window.__BLUEPRINT_RENDERER__?.frameCount ?? 0;
+        const w = window as unknown as { __idleSample?: { at: number; frame: number } };
+        const now = performance.now();
+        if (!w.__idleSample || w.__idleSample.frame !== current) {
+          w.__idleSample = { at: now, frame: current };
+          return false;
+        }
+        return now - w.__idleSample.at >= 250;
+      }, undefined, { timeout: 15_000 });
+
+      const idleStart = await page.evaluate(() => window.__BLUEPRINT_RENDERER__?.frameCount ?? 0);
+      await page.waitForTimeout(450);
+      const status = await page.evaluate(() => ({
+        renderer: window.__BLUEPRINT_RENDERER__,
+        gpuBacked: document.querySelectorAll('.frame[data-gpu-backed="true"]').length,
+        worldSurfaces: document.querySelectorAll('.board-screens .canonical-prototype-surface').length
+      }));
+
+      assert.equal(status.renderer?.mode, 'webgpu');
+      assert.ok(status.gpuBacked >= 52, `Expected >= 52 WebGPU-backed screens, got ${status.gpuBacked}`);
+      assert.equal(status.worldSurfaces, 0, 'WebGPU mode must mount screen surfaces directly inside GPU macro-pages rather than #world');
+      assert.ok(
+        (status.renderer?.frameCount ?? 0) - idleStart <= 2,
+        `WebGPU backend kept spinning while idle: ${idleStart} -> ${status.renderer?.frameCount}`
+      );
+
+      await page.locator('#viewport').dispatchEvent('wheel', { deltaX: 240, deltaY: 160, bubbles: true });
+      await page.waitForTimeout(200);
+      assert.equal(errors.length, 0, `Unexpected page errors in 52-screen WebGPU mode: ${errors.join('; ')}`);
+    } finally {
+      await gpuBrowser.close();
+    }
+  });
 });

@@ -1,5 +1,7 @@
 import { screenRoutePath } from '../core/screen-naming';
+import type { CanvasProjectBundle } from '../core/types';
 import { canvasControlsBar } from './boards';
+import { type CanvasView } from './canvas-controller';
 import { activeBoardId, boardState, focusedReviewIsRequested, project } from './canvas-state';
 import { canvas, viewport, world } from './chrome';
 import { el } from './dom';
@@ -8,16 +10,52 @@ import { mountedPrototypeSurface } from './frame-overlay';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
+interface WorldRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+interface ViewportRect {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
+interface CachedFlowEdge {
+  readonly sourceScreenId: string;
+  readonly targetId: string;
+  readonly fromWorld: WorldRect;
+  readonly toWorld: WorldRect;
+  readonly path: SVGPathElement;
+}
+
 let flowsActive = false;
 let flowsButton: HTMLButtonElement | undefined;
 let flowSvg: SVGSVGElement | undefined;
 let flowPathsGroup: SVGGElement | undefined;
+let flowObserver: MutationObserver | undefined;
+let cachedEdges: CachedFlowEdge[] = [];
+let edgesDirty = true;
+let edgeCacheRoot: HTMLElement | undefined;
+let edgeCacheProject: CanvasProjectBundle | undefined;
 let rafScheduled = false;
 let wired = false;
 
 /** Returns whether screen-to-screen flow connectors are currently enabled. */
 export function flowConnectorsEnabled(): boolean {
   return flowsActive;
+}
+
+function observeWorldMutations(): void {
+  if (typeof MutationObserver !== 'function') return;
+  flowObserver ??= new MutationObserver(() => {
+    edgesDirty = true;
+    scheduleFlowSync();
+  });
+  flowObserver.observe(world, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'data-blueprint-mounted'] });
 }
 
 /** Toggles screen-to-screen navigation flow connectors (`Shift+F`). */
@@ -27,10 +65,17 @@ export function toggleFlowConnectors(force?: boolean): void {
   flowsActive = next;
   if (flowsButton) flowsButton.setAttribute('aria-pressed', String(flowsActive));
   if (!flowsActive) {
+    flowObserver?.disconnect();
+    cachedEdges = [];
+    edgesDirty = true;
+    edgeCacheRoot = undefined;
+    edgeCacheProject = undefined;
     if (flowPathsGroup) flowPathsGroup.replaceChildren();
     if (flowSvg) flowSvg.style.display = 'none';
     return;
   }
+  edgesDirty = true;
+  observeWorldMutations();
   if (flowSvg) flowSvg.style.display = '';
   renderFlowConnectors();
 }
@@ -76,7 +121,30 @@ function collectFrameHrefs(slot: HTMLElement): string[] {
   return hrefs;
 }
 
-function anchorPair(from: DOMRect, to: DOMRect, vp: DOMRect): { x1: number; y1: number; x2: number; y2: number; cx1: number; cy1: number; cx2: number; cy2: number } {
+function slotWorldRect(slot: HTMLElement, frameEl: HTMLElement): WorldRect | undefined {
+  const width = frameEl.offsetWidth || parseFloat(frameEl.style.getPropertyValue('--frame-width') || '0');
+  const height = frameEl.offsetHeight || parseFloat(frameEl.style.getPropertyValue('--frame-height') || '0');
+  if (width <= 0 || height <= 0) return undefined;
+  return {
+    x: parseFloat(slot.style.left || '0') + frameEl.offsetLeft,
+    y: parseFloat(slot.style.top || '0') + frameEl.offsetTop,
+    width,
+    height
+  };
+}
+
+function projectWorldRect(rect: WorldRect, view: Readonly<CanvasView>): ViewportRect {
+  const left = view.x + rect.x * view.s;
+  const top = view.y + rect.y * view.s;
+  return {
+    left,
+    top,
+    right: left + rect.width * view.s,
+    bottom: top + rect.height * view.s
+  };
+}
+
+function anchorPair(from: ViewportRect, to: ViewportRect): { x1: number; y1: number; x2: number; y2: number; cx1: number; cy1: number; cx2: number; cy2: number } {
   const fromCx = (from.left + from.right) / 2;
   const fromCy = (from.top + from.bottom) / 2;
   const toCx = (to.left + to.right) / 2;
@@ -92,16 +160,16 @@ function anchorPair(from: DOMRect, to: DOMRect, vp: DOMRect): { x1: number; y1: 
 
   if (horizontal) {
     const right = dx >= 0;
-    x1 = (right ? from.right : from.left) - vp.left;
-    y1 = fromCy - vp.top;
-    x2 = (right ? to.left : to.right) - vp.left;
-    y2 = toCy - vp.top;
+    x1 = right ? from.right : from.left;
+    y1 = fromCy;
+    x2 = right ? to.left : to.right;
+    y2 = toCy;
   } else {
     const down = dy >= 0;
-    x1 = fromCx - vp.left;
-    y1 = (down ? from.bottom : from.top) - vp.top;
-    x2 = toCx - vp.left;
-    y2 = (down ? to.top : to.bottom) - vp.top;
+    x1 = fromCx;
+    y1 = down ? from.bottom : from.top;
+    x2 = toCx;
+    y2 = down ? to.top : to.bottom;
     horizontal = false;
   }
 
@@ -117,49 +185,41 @@ function anchorPair(from: DOMRect, to: DOMRect, vp: DOMRect): { x1: number; y1: 
   return { x1, y1, x2, y2, cx1: x1 + arch, cy1: y1 + offset * sign, cx2: x2 + arch, cy2: y2 - offset * sign };
 }
 
-/** Computes and renders camera-tracked Bezier arrows between linked screens on `#viewport`. */
-export function renderFlowConnectors(): void {
-  if (!flowsActive || !flowPathsGroup || !flowSvg || viewport.hidden || activeBoardId !== 'screens' || focusedReviewIsRequested()) {
-    flowPathsGroup?.replaceChildren();
-    return;
-  }
-  const root = boardState.get('screens')?.root;
-  if (!root || root.hidden) {
-    flowPathsGroup.replaceChildren();
-    return;
-  }
-
-  const vp = viewport.getBoundingClientRect();
-  if (vp.width <= 0 || vp.height <= 0) {
-    flowPathsGroup.replaceChildren();
-    return;
-  }
-
+function rebuildFlowEdgeCache(root: HTMLElement, group: SVGGElement): void {
+  const screenById = new Map(project.screens.screens.map(screen => [screen.id, screen] as const));
   const slots = [...root.querySelectorAll<HTMLElement>('.frame-slot')];
   const slotsByRoute = new Map<string, HTMLElement[]>();
   const slotByScreenId = new Map<string, HTMLElement>();
+  const worldRectBySlot = new Map<HTMLElement, WorldRect>();
+  const screenIdBySlot = new Map<HTMLElement, string>();
+
   for (const slot of slots) {
     const frameEl = slot.querySelector<HTMLElement>('.frame');
     const screenId = frameEl?.dataset.screenId;
-    if (!screenId) continue;
+    if (!frameEl || !screenId) continue;
+    const rect = slotWorldRect(slot, frameEl);
+    if (!rect) continue;
+    worldRectBySlot.set(slot, rect);
+    screenIdBySlot.set(slot, screenId);
     slotByScreenId.set(screenId, slotByScreenId.get(screenId) ?? slot);
-    const screen = project.screens.screens.find(candidate => candidate.id === screenId);
+    const screen = screenById.get(screenId);
     if (!screen) continue;
     const route = normalizeRouteTarget(screenRoutePath(screen));
     if (route) {
-      slotsByRoute.set(route, [...slotsByRoute.get(route) ?? [], slot]);
+      const existing = slotsByRoute.get(route);
+      if (existing) existing.push(slot);
+      else slotsByRoute.set(route, [slot]);
     }
   }
 
   const seenEdges = new Set<string>();
+  const edges: CachedFlowEdge[] = [];
   const pathNodes: SVGPathElement[] = [];
 
   for (const sourceSlot of slots) {
-    const sourceFrameEl = sourceSlot.querySelector<HTMLElement>('.frame');
-    const sourceScreenId = sourceFrameEl?.dataset.screenId;
-    if (!sourceScreenId) continue;
-    const sourceRect = sourceFrameEl.getBoundingClientRect();
-    if (sourceRect.width <= 0 || sourceRect.height <= 0) continue;
+    const sourceScreenId = screenIdBySlot.get(sourceSlot);
+    const fromWorld = worldRectBySlot.get(sourceSlot);
+    if (!sourceScreenId || !fromWorld) continue;
 
     for (const rawHref of collectFrameHrefs(sourceSlot)) {
       const targetScreenId = rawHref.startsWith('#screen:') ? rawHref.slice('#screen:'.length) : undefined;
@@ -169,28 +229,66 @@ export function renderFlowConnectors(): void {
         : (route ? (slotsByRoute.get(route) ?? []) : []);
 
       for (const targetSlot of targets) {
-        const targetFrameEl = targetSlot.querySelector<HTMLElement>('.frame');
-        const targetId = targetFrameEl?.dataset.screenId;
-        if (!targetId || targetId === sourceScreenId) continue;
+        const targetId = screenIdBySlot.get(targetSlot);
+        const toWorld = worldRectBySlot.get(targetSlot);
+        if (!targetId || !toWorld || targetId === sourceScreenId) continue;
         const edgeKey = `${sourceScreenId}->${targetId}`;
         if (seenEdges.has(edgeKey)) continue;
         seenEdges.add(edgeKey);
 
-        const targetRect = targetFrameEl.getBoundingClientRect();
-        if (targetRect.width <= 0 || targetRect.height <= 0) continue;
-        const { x1, y1, x2, y2, cx1, cy1, cx2, cy2 } = anchorPair(sourceRect, targetRect, vp);
         const path = document.createElementNS(SVG_NS, 'path');
         path.setAttribute('class', 'bp-chrome-flow-path');
         path.dataset.flowFrom = sourceScreenId;
         path.dataset.flowTo = targetId;
         path.setAttribute('marker-end', 'url(#bp-flow-arrow)');
-        path.setAttribute('d', `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${cx1.toFixed(1)} ${cy1.toFixed(1)}, ${cx2.toFixed(1)} ${cy2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`);
+        edges.push({ sourceScreenId, targetId, fromWorld, toWorld, path });
         pathNodes.push(path);
       }
     }
   }
 
-  flowPathsGroup.replaceChildren(...pathNodes);
+  group.replaceChildren(...pathNodes);
+  cachedEdges = edges;
+  edgesDirty = false;
+  edgeCacheRoot = root;
+  edgeCacheProject = project;
+}
+
+/** Computes and renders camera-tracked Bezier arrows between linked screens on `#viewport`. */
+export function renderFlowConnectors(): void {
+  if (!flowsActive || !flowPathsGroup || !flowSvg || viewport.hidden || activeBoardId !== 'screens' || focusedReviewIsRequested()) {
+    cachedEdges = [];
+    edgesDirty = true;
+    flowPathsGroup?.replaceChildren();
+    return;
+  }
+  const root = boardState.get('screens')?.root;
+  if (!root || root.hidden) {
+    cachedEdges = [];
+    edgesDirty = true;
+    flowPathsGroup.replaceChildren();
+    return;
+  }
+
+  const vpSize = canvas.viewportSize();
+  if (vpSize.width <= 0 || vpSize.height <= 0) {
+    cachedEdges = [];
+    edgesDirty = true;
+    flowPathsGroup.replaceChildren();
+    return;
+  }
+
+  if (edgesDirty || edgeCacheRoot !== root || edgeCacheProject !== project) {
+    rebuildFlowEdgeCache(root, flowPathsGroup);
+  }
+
+  const view = canvas.view;
+  for (const edge of cachedEdges) {
+    const fromRect = projectWorldRect(edge.fromWorld, view);
+    const toRect = projectWorldRect(edge.toWorld, view);
+    const { x1, y1, x2, y2, cx1, cy1, cx2, cy2 } = anchorPair(fromRect, toRect);
+    edge.path.setAttribute('d', `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${cx1.toFixed(1)} ${cy1.toFixed(1)}, ${cx2.toFixed(1)} ${cy2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`);
+  }
 }
 
 /** Wires the flow toggle control, `Shift+F` shortcut, and SVG overlay inside `#viewport`. */
@@ -232,9 +330,6 @@ export function wireFlowConnectors(): void {
 
   canvas.onViewChange(() => scheduleFlowSync());
   window.addEventListener('resize', () => scheduleFlowSync());
-  if (typeof MutationObserver === 'function') {
-    new MutationObserver(() => scheduleFlowSync()).observe(world, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'data-blueprint-mounted'] });
-  }
   window.addEventListener('keydown', event => {
     if (viewport.hidden || activeBoardId !== 'screens' || event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.target instanceof Element && event.target.closest('input, select, textarea, [contenteditable]')) return;

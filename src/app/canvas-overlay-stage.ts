@@ -16,11 +16,19 @@ export interface OverlayRing {
   readonly label?: string;
 }
 
+interface CachedOverlayTarget {
+  readonly element: HTMLElement;
+  readonly kind: OverlayKind;
+  readonly checkFailed?: boolean;
+}
+
 let overlayStage: HTMLElement | undefined;
 let hoverPill: HTMLElement | undefined;
 let rafScheduled = false;
 let suppressDomStrokes = false;
 let lastRings: OverlayRing[] = [];
+let cachedTargets: CachedOverlayTarget[] = [];
+let targetsDirty = true;
 let wired = false;
 
 /** Suppresses duplicate DOM ring strokes when WebGPU draws rings directly in the composite pass. */
@@ -67,35 +75,39 @@ function projectHoverPreview(
   };
 }
 
-function collectWorldBoxes(
-  selector: string,
-  kind: OverlayKind,
-  vpRect: DOMRect,
-  rings: OverlayRing[],
-  isFailed?: (element: HTMLElement) => boolean
-): void {
-  for (const element of world.querySelectorAll<HTMLElement>(selector)) {
-    const rect = element.getBoundingClientRect();
-    if (rect.width < 1 || rect.height < 1) continue;
-    if (rect.right < vpRect.left || rect.left > vpRect.right || rect.bottom < vpRect.top || rect.top > vpRect.bottom) {
-      continue;
-    }
-    rings.push({
-      kind,
-      left: rect.left - vpRect.left,
-      top: rect.top - vpRect.top,
-      width: rect.width,
-      height: rect.height,
-      ...(isFailed ? { failed: isFailed(element) } : {})
-    });
+function rebuildTargetCache(): void {
+  const next: CachedOverlayTarget[] = [];
+  const root = boardState.get('screens')?.root;
+  if (root && !root.hidden) {
+    const collect = (selector: string, kind: OverlayKind, checkFailed?: boolean): void => {
+      for (const element of world.querySelectorAll<HTMLElement>(selector)) {
+        next.push({ element, kind, checkFailed });
+      }
+    };
+    collect('.bp-chrome-finding-box', 'finding');
+    collect('.bp-chrome-change-box, .frame.bp-chrome-changed', 'change');
+    collect('.bp-chrome-agent-frame-focus-box, [data-boundary-id].bp-chrome-agent-focus', 'agent', true);
+    collect('.bp-chrome-selection-box, .frame[data-boundary-id].bp-chrome-selected', 'selection');
   }
+  cachedTargets = next;
+  targetsDirty = false;
 }
 
 /** Synchronously recalculates and paints crisp zoom-invariant screen-space rings inside `#bp-overlay-stage`. */
 export function syncOverlayStage(): void {
   if (!overlayStage || !viewport.isConnected || viewport.hidden || activeBoardId !== 'screens') {
+    if (lastRings.length === 0 && (!overlayStage || overlayStage.childElementCount === 0)) return;
     lastRings = [];
     overlayStage?.replaceChildren();
+    return;
+  }
+
+  if (targetsDirty) rebuildTargetCache();
+  const hover = hoveredBoundaryPreview();
+  if (cachedTargets.length === 0 && !hover) {
+    if (lastRings.length === 0 && overlayStage.childElementCount === 0) return;
+    lastRings = [];
+    overlayStage.replaceChildren();
     return;
   }
 
@@ -107,18 +119,27 @@ export function syncOverlayStage(): void {
   }
 
   const rings: OverlayRing[] = [];
-  const root = boardState.get('screens')?.root;
-  if (root && !root.hidden) {
-    collectWorldBoxes('.bp-chrome-finding-box', 'finding', vpRect, rings);
-    collectWorldBoxes('.bp-chrome-change-box, .frame.bp-chrome-changed', 'change', vpRect, rings);
-    collectWorldBoxes('.bp-chrome-agent-frame-focus-box, [data-boundary-id].bp-chrome-agent-focus', 'agent', vpRect, rings, box => (
-      box.classList.contains('bp-chrome-agent-focus-failed')
-      || Boolean(box.closest('.bp-chrome-agent-focus-failed'))
-    ));
-    collectWorldBoxes('.bp-chrome-selection-box, .frame[data-boundary-id].bp-chrome-selected', 'selection', vpRect, rings);
+  for (const target of cachedTargets) {
+    const { element, kind, checkFailed } = target;
+    if (!element.isConnected) continue;
+    const rect = element.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) continue;
+    if (rect.right < vpRect.left || rect.left > vpRect.right || rect.bottom < vpRect.top || rect.top > vpRect.bottom) {
+      continue;
+    }
+    const failed = checkFailed
+      ? element.classList.contains('bp-chrome-agent-focus-failed') || Boolean(element.closest('.bp-chrome-agent-focus-failed'))
+      : false;
+    rings.push({
+      kind,
+      left: rect.left - vpRect.left,
+      top: rect.top - vpRect.top,
+      width: rect.width,
+      height: rect.height,
+      ...(failed ? { failed: true } : {})
+    });
   }
 
-  const hover = hoveredBoundaryPreview();
   const hoverRing = hover ? projectHoverPreview(hover, vpRect) : undefined;
   if (hoverRing) {
     rings.push(hoverRing);
@@ -153,6 +174,26 @@ export function syncOverlayStage(): void {
   overlayStage.replaceChildren(...nodes);
 }
 
+const OVERLAY_MUTATION_SELECTOR = '.bp-chrome-finding-box, .bp-chrome-change-box, .bp-chrome-agent-frame-focus-box, .bp-chrome-selection-box, .bp-chrome-changed, .bp-chrome-selected, .bp-chrome-agent-focus, .bp-chrome-finding-layer, .bp-chrome-change-layer, .bp-chrome-agent-frame-focus, .bp-chrome-selection-layer, .board-screens';
+
+function isRelevantOverlayMutation(mutations: readonly MutationRecord[]): boolean {
+  if (cachedTargets.length > 0) return true;
+  for (const mutation of mutations) {
+    if (mutation.type === 'attributes') return true;
+    for (const node of mutation.addedNodes) {
+      if (node instanceof Element && (node.matches(OVERLAY_MUTATION_SELECTOR) || node.querySelector(OVERLAY_MUTATION_SELECTOR) !== null)) {
+        return true;
+      }
+    }
+    for (const node of mutation.removedNodes) {
+      if (node instanceof Element && (node.matches(OVERLAY_MUTATION_SELECTOR) || node.querySelector(OVERLAY_MUTATION_SELECTOR) !== null)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 /** Creates and mounts `#bp-overlay-stage` inside `#viewport`, kept synced on view changes and world mutations. */
 export function wireOverlayStage(): HTMLElement {
   if (!overlayStage) {
@@ -163,13 +204,22 @@ export function wireOverlayStage(): HTMLElement {
   }
   if (!wired) {
     wired = true;
-    canvas.onViewChange(() => scheduleOverlaySync());
+    canvas.onViewChange(() => {
+      if (!targetsDirty && cachedTargets.length === 0 && !hoveredBoundaryPreview() && lastRings.length === 0) {
+        return;
+      }
+      scheduleOverlaySync();
+    });
     onBoundaryPreviewChange(() => syncOverlayStage());
     if (typeof ResizeObserver === 'function') {
       new ResizeObserver(() => scheduleOverlaySync()).observe(viewport);
     }
     if (typeof MutationObserver === 'function') {
-      new MutationObserver(() => scheduleOverlaySync()).observe(world, {
+      new MutationObserver(mutations => {
+        if (!isRelevantOverlayMutation(mutations)) return;
+        targetsDirty = true;
+        scheduleOverlaySync();
+      }).observe(world, {
         childList: true,
         subtree: true,
         attributes: true,

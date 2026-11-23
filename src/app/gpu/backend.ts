@@ -1,10 +1,10 @@
 import type { CompiledPrototypeShadow } from '../../prototype/compiler';
-import { getCachedBoundaryRegions, invalidateBoundaryRegions } from '../frame-overlay';
+import { invalidateBoundaryRegions, setBoundaryMeasureHook } from '../frame-overlay';
 import { type PrototypeShadowSurface, createPrototypeShadowSurface } from '../shadow-surface';
 import { Atlas } from './atlas';
 import { detectGpuCanvasSupport } from './detect';
 import { type GpuScreenNode, GpuPages } from './pages';
-import { Planner, Rasterizer, isCurrentTile } from './planner';
+import { type PagePlan, Planner, Rasterizer, isCurrentTile } from './planner';
 import { type CameraViewState, CompositeRenderer } from './renderer';
 import { type GpuRect, SpatialGrid } from './spatial-grid';
 
@@ -40,15 +40,17 @@ export interface GpuCanvasControllerHost {
 }
 
 const DEFAULT_ATLAS_SIZE = 2048;
-const DEFAULT_ATLAS_LAYERS = 6;
+const DEFAULT_ATLAS_LAYERS = 16;
 const MAX_PROMOTIONS_PER_FRAME = 8;
-const SLOW_FRAME_MS = 22;
-const FAST_FRAME_MS = 12;
+const SLOW_WORK_MS = 18;
+const FAST_WORK_MS = 10;
 
 export class GpuCanvasBackend {
   private readonly nodes = new Map<HTMLElement, GpuScreenNode>();
   private readonly pendingRegistrations = new Map<HTMLElement, RegisteredScreenSurface>();
   private readonly grid = new SpatialGrid<GpuScreenNode>(2048);
+  private readonly modeListeners = new Set<(mode: 'webgpu' | 'dom') => void>();
+  private initWaiters: Array<() => void> = [];
   private canvas: HTMLCanvasElement | undefined;
   private device: GPUDevice | undefined;
   private gpuContext: GPUCanvasContext | undefined;
@@ -60,12 +62,13 @@ export class GpuCanvasBackend {
   private resizeObserver: ResizeObserver | undefined;
   private rafId = 0;
   private frameNumber = 0;
-  private lastFrameAt = 0;
-  private promotionsPerFrame = 2;
+  private lastWorkMs = 0;
+  private promotionsPerFrame = 6;
   private consecutiveFailures = 0;
   private totalRasterized = 0;
   private activeMode: 'webgpu' | 'dom' = 'dom';
   private reason = 'initializing';
+  private initialized = false;
   private destroyed = false;
   private onFallbackCallback: (() => void) | undefined;
 
@@ -80,6 +83,45 @@ export class GpuCanvasBackend {
     return this.activeMode;
   }
 
+  get initializing(): boolean {
+    return !this.initialized;
+  }
+
+  /** Resolves once async WebGPU capability/adapter/device probing settles to `'webgpu'` or `'dom'`. */
+  whenInitialized(): Promise<void> {
+    if (this.initialized) return Promise.resolve();
+    return new Promise(resolve => {
+      this.initWaiters.push(resolve);
+    });
+  }
+
+  /** Subscribes to renderer mode transitions (`'webgpu'` / `'dom'`); returns an unsubscribe callback. */
+  onModeChange(listener: (mode: 'webgpu' | 'dom') => void): () => void {
+    this.modeListeners.add(listener);
+    return () => {
+      this.modeListeners.delete(listener);
+    };
+  }
+
+  /** Hit-tests registered WebGPU screens at world coordinates `(worldX, worldY)` in O(1) spatial hash time. */
+  hitTestHost(worldX: number, worldY: number): HTMLElement | undefined {
+    return this.activeMode === 'webgpu' ? this.grid.hitTest(worldX, worldY)[0]?.host : undefined;
+  }
+
+  private markInitialized(): void {
+    if (this.initialized) return;
+    this.initialized = true;
+    const waiters = this.initWaiters;
+    this.initWaiters = [];
+    for (const resolve of waiters) resolve();
+  }
+
+  private notifyModeChange(): void {
+    for (const listener of this.modeListeners) {
+      listener(this.activeMode);
+    }
+  }
+
   /** Registers an optional callback invoked if WebGPU loses its device or falls back to DOM mode. */
   onFallback(cb: () => void): void {
     this.onFallbackCallback = cb;
@@ -91,6 +133,7 @@ export class GpuCanvasBackend {
     if (!support.supported) {
       this.reason = support.reason;
       this.publishStatus();
+      this.markInitialized();
       return;
     }
 
@@ -99,17 +142,20 @@ export class GpuCanvasBackend {
       if (!gpu) {
         this.reason = 'no-webgpu';
         this.publishStatus();
+        this.markInitialized();
         return;
       }
       const adapter = await gpu.requestAdapter({ powerPreference: 'high-performance' });
       if (!adapter) {
         this.reason = 'no-adapter';
         this.publishStatus();
+        this.markInitialized();
         return;
       }
       const device = await adapter.requestDevice();
       if (this.destroyed) {
         device.destroy();
+        this.markInitialized();
         return;
       }
 
@@ -123,6 +169,7 @@ export class GpuCanvasBackend {
         device.destroy();
         this.reason = 'no-webgpu-context';
         this.publishStatus();
+        this.markInitialized();
         return;
       }
       gpuContext.configure({ device, format, alphaMode: 'premultiplied' });
@@ -167,8 +214,21 @@ export class GpuCanvasBackend {
 
       this.activeMode = 'webgpu';
       this.reason = 'ready';
+      setBoundaryMeasureHook((host, measure) => {
+        const node = this.nodes.get(host);
+        if (!node) return measure();
+        const wasParked = !node.page.drawable;
+        if (wasParked) node.page.element.style.contentVisibility = '';
+        try {
+          return measure();
+        } finally {
+          if (wasParked) node.page.element.style.contentVisibility = 'hidden';
+        }
+      });
       this.promotePendingRegistrations();
       this.publishStatus();
+      this.markInitialized();
+      this.notifyModeChange();
       this.schedule();
     } catch {
       this.fallbackToDom('init-error');
@@ -192,7 +252,7 @@ export class GpuCanvasBackend {
     );
     this.pages = new GpuPages(canvas, Math.min(2048, atlasSize));
     this.planner = new Planner(this.atlas, node => this.pages?.lift(node));
-    this.rasterizer = new Rasterizer(device, this.atlas, { calls: 12, pixels: 24_000_000, ms: 6 });
+    this.rasterizer = new Rasterizer(device, this.atlas, { calls: 48, pixels: 48_000_000, ms: 10 });
     this.renderer = new CompositeRenderer(device, gpuContext, format, this.atlas, [0.14, 0.14, 0.16, 1]);
   }
 
@@ -254,8 +314,6 @@ export class GpuCanvasBackend {
   private attachScreenToGpu(registration: RegisteredScreenSurface): void {
     if (!this.pages) return;
     const { host, frameEl, surface, rect, cornerRadius, id } = registration;
-    // Cache BoundaryRegion[] synchronously while still in normal `#world` flow before moving into a macro-page.
-    getCachedBoundaryRegions(host);
     const placement = this.pages.placeElement(surface.host, rect.width, rect.height);
     const node: GpuScreenNode = {
       id,
@@ -333,11 +391,7 @@ export class GpuCanvasBackend {
   markDirty(host: HTMLElement): void {
     const node = this.nodes.get(host);
     if (!node) return;
-    const wasParked = !node.page.drawable;
-    if (wasParked) node.page.element.style.contentVisibility = '';
     invalidateBoundaryRegions(host);
-    getCachedBoundaryRegions(host);
-    if (wasParked) node.page.element.style.contentVisibility = 'hidden';
     node.drawableDirty = true;
     node.changedAt = performance.now();
     this.schedule();
@@ -432,27 +486,68 @@ export class GpuCanvasBackend {
     const moving = this.controller.gesturing();
     this.planner.plan(candidates, worldView, s, dpr, moving);
 
-    if (!inPaint && this.planner.ordered.length > 0) {
-      const interval = start - this.lastFrameAt;
-      if (this.lastFrameAt > 0 && interval < 120) {
-        if (interval > SLOW_FRAME_MS) this.promotionsPerFrame = Math.max(1, this.promotionsPerFrame >> 1);
-        else if (interval < FAST_FRAME_MS) this.promotionsPerFrame = Math.min(MAX_PROMOTIONS_PER_FRAME, this.promotionsPerFrame + 1);
+    if (!inPaint) {
+      this.parkUnusedPages(this.planner.ordered);
+      if (this.planner.ordered.length === 0) {
+        this.compositeFrame(camera, cssWidth, cssHeight, dpr);
+        this.publishStatus();
+        this.lastWorkMs = performance.now() - start;
+        return;
       }
-      this.lastFrameAt = start;
+      if (moving) {
+        const hasMissing = this.planner.needs[0] > 0;
+        let hasReadyPage = false;
+        if (hasMissing) {
+          for (const plan of this.planner.ordered) {
+            if (plan.page.drawable) {
+              if (plan.page.promotedFrame < this.frameNumber) hasReadyPage = true;
+              continue;
+            }
+            plan.page.setDrawable(true, this.frameNumber);
+            break;
+          }
+        }
+        if (hasMissing && hasReadyPage && typeof this.canvas.requestPaint === 'function') {
+          this.canvas.requestPaint();
+          this.publishStatus();
+          return;
+        }
+        this.compositeFrame(camera, cssWidth, cssHeight, dpr);
+        this.publishStatus();
+        this.lastWorkMs = performance.now() - start;
+        if (hasMissing) this.schedule();
+        return;
+      }
+
+      if (this.lastWorkMs > SLOW_WORK_MS) this.promotionsPerFrame = Math.max(1, this.promotionsPerFrame >> 1);
+      else if (this.lastWorkMs < FAST_WORK_MS) this.promotionsPerFrame = Math.min(MAX_PROMOTIONS_PER_FRAME, this.promotionsPerFrame + 1);
+      const limit = this.promotionsPerFrame;
       let promoted = 0;
       for (const plan of this.planner.ordered) {
         if (plan.page.drawable) continue;
-        if (promoted >= this.promotionsPerFrame) break;
+        if (promoted >= limit) break;
         plan.page.setDrawable(true, this.frameNumber);
         promoted += 1;
       }
-      this.canvas.requestPaint?.();
+      const hasReadyPage = this.planner.ordered.some(plan => plan.page.drawable && plan.page.promotedFrame < this.frameNumber);
+      if (hasReadyPage && typeof this.canvas.requestPaint === 'function') {
+        this.canvas.requestPaint();
+        this.publishStatus();
+        return;
+      }
+      this.compositeFrame(camera, cssWidth, cssHeight, dpr);
+      this.publishStatus();
+      this.lastWorkMs = performance.now() - start;
+      this.schedule();
       return;
     }
 
     let pending = 0;
-    if (inPaint && this.planner.ordered.length > 0) {
-      const stats = this.rasterizer.rasterize(this.planner.ordered, this.frameNumber, start);
+    if (this.planner.ordered.length > 0) {
+      const stats = this.rasterizer.rasterize(this.planner.ordered, this.frameNumber, start, {
+        skipThumbs: this.planner.needs[0] > 0 || moving,
+        maxMs: moving ? 4 : undefined
+      });
       pending = stats.pending;
       this.totalRasterized += stats.rasterized;
       if (stats.hadDrawFailure && stats.rasterized === 0) {
@@ -466,15 +561,29 @@ export class GpuCanvasBackend {
       }
     }
 
+    this.parkUnusedPages(this.planner.ordered);
     this.compositeFrame(camera, cssWidth, cssHeight, dpr);
     this.publishStatus();
+    this.lastWorkMs = performance.now() - start;
     if (pending > 0) {
       this.schedule();
     }
   }
 
+  private parkUnusedPages(ordered: readonly PagePlan[]): void {
+    if (!this.pages) return;
+    const needed = new Set(ordered.map(plan => plan.page));
+    for (const page of this.pages.all()) {
+      if (page.drawable && !needed.has(page)) {
+        page.setDrawable(false, this.frameNumber);
+      }
+    }
+  }
+
   private compositeFrame(camera: CameraViewState, cssWidth: number, cssHeight: number, dpr: number): void {
     if (!this.atlas || !this.planner || !this.renderer) return;
+    const light = typeof document !== 'undefined' && document.documentElement.dataset.surround === 'light';
+    this.renderer.placeholderColor = light ? [0.94, 0.94, 0.96, 1] : [0.14, 0.14, 0.16, 1];
     this.renderer.begin();
     for (const node of this.planner.visible) {
       const afterSlot = this.atlas.isValid(node.slot)
@@ -519,6 +628,7 @@ export class GpuCanvasBackend {
   private fallbackToDom(reason: string): void {
     this.activeMode = 'dom';
     this.reason = reason;
+    setBoundaryMeasureHook(undefined);
     for (const node of this.nodes.values()) {
       delete node.host.dataset.gpuSurfaceMode;
       const frameEl = node.host.closest<HTMLElement>('.frame');
@@ -564,6 +674,8 @@ export class GpuCanvasBackend {
     this.renderer?.destroy();
     this.resizeObserver?.disconnect();
     this.publishStatus();
+    this.markInitialized();
+    this.notifyModeChange();
     this.onFallbackCallback?.();
   }
 

@@ -1,7 +1,7 @@
 import { boundaryDisplayName } from '../core/activity';
 import { type BoundaryRegion, hitTestBoundaryRegions } from './boundary-extent';
 import { project } from './canvas-state';
-import { canvas, viewport } from './chrome';
+import { canvas, gpuBackend, viewport } from './chrome';
 import { getCachedBoundaryRegions, mountedPrototypeSurface } from './frame-overlay';
 
 export interface BoundaryPreviewState {
@@ -58,12 +58,11 @@ function screenHostAtClientPoint(target: EventTarget | null, clientX: number, cl
     const direct = target.closest<HTMLElement>('.canonical-prototype-screen');
     if (direct) return direct;
   }
-  for (const candidate of document.querySelectorAll<HTMLElement>('.canonical-prototype-screen')) {
-    if (!mountedPrototypeSurface(candidate)) continue;
-    const rect = candidate.getBoundingClientRect();
-    if (clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom) {
-      return candidate;
-    }
+  if (gpuBackend?.mode === 'webgpu') {
+    const vp = viewport.getBoundingClientRect();
+    const worldX = (clientX - vp.left - canvas.view.x) / canvas.view.s;
+    const worldY = (clientY - vp.top - canvas.view.y) / canvas.view.s;
+    return gpuBackend.hitTestHost(worldX, worldY);
   }
   return undefined;
 }

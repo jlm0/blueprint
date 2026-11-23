@@ -94,3 +94,34 @@ test('compilePrototypeShadow enforces the exact same executable-markup security 
   assert.throws(() => compilePrototypeDocument({ bundle: unsafeBundle, target: { kind: 'screen', id: screen.id } }));
   assert.throws(() => compilePrototypeShadow({ bundle: unsafeBundle, target: { kind: 'screen', id: screen.id } }));
 });
+
+test('compilePrototypeShadow caches scoped CSS cleanly across repeated calls', async () => {
+  const umbraGamingProject = await umbraProjectPromise;
+  const screen = umbraGamingProject.screens.screens[0]!;
+  const phone = umbraGamingProject.manifest.framePresets.find(preset => preset.type === 'mobile')!;
+  const session = createCompileSession();
+
+  const first = compilePrototypeShadow({
+    bundle: umbraGamingProject,
+    target: { kind: 'screen', id: screen.id },
+    framePreset: phone,
+    session
+  });
+  const cachedEntries = session.scopedCss?.size ?? 0;
+  const second = compilePrototypeShadow({
+    bundle: umbraGamingProject,
+    target: { kind: 'screen', id: screen.id },
+    framePreset: phone,
+    session
+  });
+  const thirdFreshSession = compilePrototypeShadow({
+    bundle: umbraGamingProject,
+    target: { kind: 'screen', id: screen.id },
+    framePreset: phone
+  });
+
+  assert.ok(cachedEntries >= 2);
+  assert.equal(second.css, first.css);
+  assert.equal(second.tokenCss, first.tokenCss);
+  assert.equal(thirdFreshSession.css, first.css);
+});

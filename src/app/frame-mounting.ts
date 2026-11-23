@@ -102,6 +102,7 @@ export interface FrameMounterOptions {
   viewport: () => ViewportSize;
   state: () => FrameMounterState;
   policy?: FrameMountPolicy | (() => FrameMountPolicy);
+  batchBudgetMs?: number;
   yieldToMain?: () => Promise<void>;
   onMounted?: () => void;
   onDisposed?: () => void;
@@ -168,22 +169,32 @@ export function createFrameMounter(options: FrameMounterOptions): FrameMounter {
 
         const plan = planFrameMounts(frames, options.view(), options.viewport(), readPolicy());
         const toUnmount = plan.unmount.map(index => frames[index]);
-        const next = plan.mount.length > 0 ? frames[plan.mount[0]] : undefined;
+        const mountTargets = plan.mount.map(index => frames[index]);
         for (const index of plan.expiredRequests) frames[index].requested = false;
         for (const frame of toUnmount) frame.unmount();
-        if (!next) {
+        if (mountTargets.length === 0) {
           settle();
           return;
         }
-        next.mount();
-        next.requested = false;
-        if (!next.mounted) {
-          const failedIndex = frames.indexOf(next);
-          if (failedIndex >= 0) frames.splice(failedIndex, 1);
+        const batchMs = state === 'active' ? (options.batchBudgetMs ?? 0) : 0;
+        const sliceStart = batchMs > 0 ? performance.now() : 0;
+        let attemptedInSlice = 0;
+        for (const next of mountTargets) {
+          if (attemptedInSlice > 0 && (options.state() !== 'active' || holds > 0 || performance.now() - sliceStart >= batchMs)) {
+            break;
+          }
+          next.mount();
+          next.requested = false;
+          if (!next.mounted) {
+            const failedIndex = frames.indexOf(next);
+            if (failedIndex >= 0) frames.splice(failedIndex, 1);
+          }
+          attemptedInSlice += 1;
+          if (state === 'paused') pausedMounts -= 1;
+          options.onMounted?.();
+          if (batchMs <= 0) break;
         }
-        if (state === 'paused') pausedMounts -= 1;
-        options.onMounted?.();
-        if (plan.visibleMount <= 1) settle();
+        if (plan.visibleMount <= attemptedInSlice) settle();
         await yieldNext();
       }
     } finally {

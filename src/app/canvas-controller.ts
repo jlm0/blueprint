@@ -103,6 +103,7 @@ export function createCanvasController({
   let settleTimer: ReturnType<typeof setTimeout> | undefined;
   let forcedSettleTimer: ReturnType<typeof setTimeout> | undefined;
   let flyRaf: number | undefined;
+  let lastGridScale = Number.NaN;
   let spaceHeld = false;
   let lastTouchPair: { mx: number; my: number; dist: number } | undefined;
   let lastGestureScale = 1;
@@ -149,11 +150,14 @@ export function createCanvasController({
     while (minor > 56) minor /= 2;
     if (!Number.isFinite(minor) || minor <= 0) minor = GRID_MINOR_WORLD_PX;
     const major = minor * GRID_MAJOR_MULTIPLIER;
-    const posX = `${Math.round(view.x * 100) / 100}px`;
-    const posY = `${Math.round(view.y * 100) / 100}px`;
-    const minorSize = `${minor}px ${minor}px`;
-    const majorSize = `${major}px ${major}px`;
-    style.backgroundSize = `${minorSize}, ${minorSize}, ${majorSize}, ${majorSize}`;
+    if (view.s !== lastGridScale) {
+      lastGridScale = view.s;
+      const minorSize = `${minor}px ${minor}px`;
+      const majorSize = `${major}px ${major}px`;
+      style.backgroundSize = `${minorSize}, ${minorSize}, ${majorSize}, ${majorSize}`;
+    }
+    const posX = `${Math.round((((view.x % major) + major) % major) * 100) / 100}px`;
+    const posY = `${Math.round((((view.y % major) + major) % major) * 100) / 100}px`;
     style.backgroundPosition = `${posX} ${posY}, ${posX} ${posY}, ${posX} ${posY}, ${posX} ${posY}`;
   }
 

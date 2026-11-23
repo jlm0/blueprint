@@ -86,10 +86,16 @@ export function createAgentStatus(): HTMLElement {
         followingAgent = false;
         agentFollowButton.setAttribute('aria-pressed', 'false');
       }
+      if (focusedActivityElements.length === 0 && agentFocusOverlay.targets.size === 0 && offscreenBeacon.hidden) {
+        return;
+      }
       scheduleBeaconSync();
     });
     canvas.onViewSettled(() => {
       followCameraMove = false;
+      if (focusedActivityElements.length === 0 && agentFocusOverlay.targets.size === 0 && offscreenBeacon.hidden) {
+        return;
+      }
       scheduleBeaconSync();
     });
   }

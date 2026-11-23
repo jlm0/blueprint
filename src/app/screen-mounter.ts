@@ -13,22 +13,31 @@ const GPU_FRAME_MOUNT_POLICY = {
 export function createScreenFrameMounter(root: HTMLElement): FrameMounter {
   const schedule = (): void => mounter.schedule();
   let stopViewChanges = (): void => undefined;
+  let stopGpuMode = (): void => undefined;
   const mounter = createFrameMounter({
     view: () => canvas.view,
     viewport: () => ({ width: viewport.clientWidth || window.innerWidth, height: viewport.clientHeight || window.innerHeight }),
     state: () => !root.isConnected ? 'disposed' : root.hidden || viewport.hidden ? 'hidden' : canvas.gesturing() ? 'paused' : 'active',
     policy: () => (gpuBackend?.mode === 'webgpu' ? GPU_FRAME_MOUNT_POLICY : DEFAULT_FRAME_MOUNT_POLICY),
+    batchBudgetMs: 6,
     onDisposed: () => {
       stopViewChanges();
+      stopGpuMode();
       window.removeEventListener('resize', schedule);
     }
   });
   stopViewChanges = canvas.onViewSettled(() => canvas.gesturing() ? mounter.mountOne() : mounter.schedule());
+  stopGpuMode = gpuBackend?.onModeChange(() => mounter.schedule()) ?? (() => undefined);
   window.addEventListener('resize', schedule);
   // A new board fits its view in the next animation frame, so the first batch waits for that view.
-  const release = mounter.hold();
-  requestAnimationFrame(() => window.setTimeout(release));
-  window.setTimeout(release, 100);
+  const releaseFit = mounter.hold();
+  requestAnimationFrame(releaseFit);
+  window.setTimeout(releaseFit, 50);
+  if (gpuBackend?.initializing) {
+    const releaseGpu = mounter.hold();
+    void gpuBackend.whenInitialized().then(releaseGpu);
+    window.setTimeout(releaseGpu, 150);
+  }
   frameMounterByRoot.set(root, mounter);
   return mounter;
 }

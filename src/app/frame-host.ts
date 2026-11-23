@@ -8,13 +8,11 @@ import {
   compilePrototypeDocument,
   compilePrototypeShadow
 } from '../prototype/compiler';
-import { applyPrototypeIframeIsolation } from '../prototype/host-policy';
 import { frameMounterByRoot } from './boards';
 import { canvas, gpuBackend } from './chrome';
 import { createPrototypeCompileError, el } from './dom';
-import { trackFrameLoad } from './frame-loads';
 import type { MountableFrame } from './frame-mounting';
-import { getCachedBoundaryRegions, registerMountedSurface } from './frame-overlay';
+import { registerMountedSurface } from './frame-overlay';
 import {
   FRAME_THUMBNAIL_LIMIT,
   createFrameThumbnailCache,
@@ -28,10 +26,14 @@ import { PHONE_BEZEL, frameExtentHeight, liveFrameKey } from './screen-layout';
 import { type PrototypeShadowSurface, createPrototypeShadowSurface } from './shadow-surface';
 
 let annotateMountedHost: (host: HTMLElement) => void;
+let stopGpuModeListener: (() => void) | undefined;
 
 // The annotations of a mounted frame read the selection, and the selection mounts frames, so main.ts passes the listener in to keep the imports acyclic.
 export function wireFrameHost(annotate: (host: HTMLElement) => void): void {
   annotateMountedHost = annotate;
+  stopGpuModeListener ??= gpuBackend?.onModeChange(mode => {
+    if (mode === 'webgpu') frameThumbnailQueue.clear();
+  });
 }
 
 export const screenFrameByHost = new WeakMap<HTMLElement, ScreenFrame>();
@@ -56,7 +58,6 @@ export interface ScreenFrame extends MountableFrame {
   source: ScreenFrameSource;
   surface?: PrototypeShadowSurface;
   session?: CompileSession;
-  iframe?: HTMLIFrameElement;
   failed?: boolean;
   onFailed?: () => void;
   /** Keeps what the chrome of a frame shows up to date when the frame keeps its document for a new snapshot. */
@@ -142,18 +143,6 @@ export async function captureServedScreenFrame(frame: ScreenFrame): Promise<Blob
 
 const SERVE_HAS_NO_CAPTURE_BROWSER = 503;
 
-export function createCanonicalPrototypeIframe(compiled: CompiledPrototypeDocument, title: string): HTMLIFrameElement {
-  const iframe = document.createElement('iframe');
-  iframe.className = 'canonical-prototype-iframe';
-  applyPrototypeIframeIsolation(iframe);
-  iframe.title = title;
-  iframe.srcdoc = compiled.html;
-  trackFrameLoad(iframe);
-  iframe.dataset.prototypeTargetBoundary = compiled.targetBoundaryId;
-  iframe.dataset.prototypeObservedUses = JSON.stringify(compiled.observedUses);
-  return iframe;
-}
-
 function mountScreenFrame(frame: ScreenFrame): void {
   if (frame.mounted || frame.failed) return;
   let compiled: CompiledPrototypeShadow;
@@ -170,35 +159,20 @@ function mountScreenFrame(frame: ScreenFrame): void {
     width: preset.width
   });
   const placeholder = frame.host.querySelector(':scope > .bp-chrome-frame-placeholder');
+  const hasThumbnail = Boolean(placeholder?.querySelector('.bp-chrome-frame-placeholder-thumbnail'));
+  const slot = frame.host.closest<HTMLElement>('.frame-slot');
+  const frameEl = frame.host.closest<HTMLElement>('.frame');
+  const useDirectWebGpu = Boolean(gpuBackend?.mode === 'webgpu' && slot && frameEl && frame.host.isConnected);
   registerMountedSurface(frame.host, surface.shadow);
-  void surface.ready.then(() => {
-    if (frame.surface !== surface) return;
+  if (useDirectWebGpu) {
     placeholder?.remove();
-    frame.host.dataset.blueprintMounted = 'true';
-    getCachedBoundaryRegions(frame.host);
-    annotateMountedHost(frame.host);
-    frameThumbnailQueue.add(frame);
-    const slot = frame.host.closest<HTMLElement>('.frame-slot');
-    const frameEl = frame.host.closest<HTMLElement>('.frame');
-    if (gpuBackend && slot && frameEl && frame.host.isConnected) {
-      const slotX = parseFloat(slot.style.left || '0');
-      const slotY = parseFloat(slot.style.top || '0');
-      const offsetX = preset.type === 'mobile' ? PHONE_BEZEL : 0;
-      const offsetY = preset.type === 'mobile' ? PHONE_BEZEL : 48;
-      gpuBackend.registerScreen({
-        id: screen.id,
-        host: frame.host,
-        frameEl,
-        surface,
-        rect: { x: slotX + offsetX, y: slotY + offsetY, width: preset.width, height: preset.height },
-        cornerRadius: preset.type === 'mobile' ? 55 : 0
-      });
-    }
-  });
-  if (placeholder) {
+  } else if (placeholder && hasThumbnail) {
     placeholder.classList.replace('bp-chrome-frame-placeholder', FRAME_COVER_CLASS);
     placeholder.before(surface.host);
-  } else frame.host.prepend(surface.host);
+  } else {
+    placeholder?.remove();
+    frame.host.prepend(surface.host);
+  }
   frame.surface = surface;
   frame.mounted = true;
   frame.bytes = compiled.css.length + compiled.tokenCss.length + compiled.bodyHtml.length;
@@ -208,18 +182,67 @@ function mountScreenFrame(frame: ScreenFrame): void {
     usedBoundaryIds: new Set(compiled.observedUses.map(use => use.targetBoundaryId)),
     sectionBoundaryIds: declared?.sectionBoundaryIds ?? new Set()
   });
+
+  if (gpuBackend && slot && frameEl && frame.host.isConnected) {
+    const slotX = parseFloat(slot.style.left || '0');
+    const slotY = parseFloat(slot.style.top || '0');
+    const offsetX = preset.type === 'mobile' ? PHONE_BEZEL : 0;
+    const offsetY = preset.type === 'mobile' ? PHONE_BEZEL : 48;
+    gpuBackend.registerScreen({
+      id: screen.id,
+      host: frame.host,
+      frameEl,
+      surface,
+      rect: { x: slotX + offsetX, y: slotY + offsetY, width: preset.width, height: preset.height },
+      cornerRadius: preset.type === 'mobile' ? 55 : 0
+    });
+  }
+
+  const images = [...surface.shadow.querySelectorAll<HTMLImageElement>('img')];
+  const hadPendingImages = images.some(img => !img.complete);
+  const hadPendingFonts = typeof document !== 'undefined' && document.fonts?.status !== 'loaded';
+  const needsReadyRefresh = hadPendingImages || hadPendingFonts;
+
+  for (const img of images) {
+    if (!img.complete) {
+      img.addEventListener('load', () => {
+        if (frame.surface === surface && gpuBackend?.mode === 'webgpu') {
+          gpuBackend.markDirty(frame.host);
+        }
+      }, { once: true });
+    }
+  }
+
   annotateMountedHost(frame.host);
+  void surface.ready.then(() => {
+    if (frame.surface !== surface) return;
+    frame.host.querySelector(`:scope > .${FRAME_COVER_CLASS}`)?.remove();
+    frame.host.dataset.blueprintMounted = 'true';
+    annotateMountedHost(frame.host);
+    if (gpuBackend?.mode === 'webgpu') {
+      if (needsReadyRefresh) gpuBackend.markDirty(frame.host);
+    } else {
+      frameThumbnailQueue.add(frame);
+    }
+  });
 }
 
 function unmountScreenFrame(frame: ScreenFrame): void {
-  const active = frame.surface?.host ?? frame.iframe;
+  const active = frame.surface?.host;
   if (!active) return;
   gpuBackend?.unregisterScreen(frame.host);
   frame.host.querySelector(`:scope > .${FRAME_COVER_CLASS}`)?.remove();
   registerMountedSurface(frame.host, undefined);
-  active.replaceWith(createFramePlaceholder(frame.source, frameThumbnail(frame)));
+  const placeholder = createFramePlaceholder(frame.source, frameThumbnail(frame));
+  if (active.parentNode === frame.host) {
+    active.replaceWith(placeholder);
+  } else {
+    active.remove();
+    if (!frame.host.querySelector(':scope > .bp-chrome-frame-placeholder')) {
+      frame.host.prepend(placeholder);
+    }
+  }
   frame.surface = undefined;
-  frame.iframe = undefined;
   delete frame.host.dataset.blueprintMounted;
   frame.mounted = false;
   frame.requested = false;
@@ -237,7 +260,6 @@ function failScreenFrame(frame: ScreenFrame, error: unknown): void {
   gpuBackend?.unregisterScreen(frame.host);
   frame.host.replaceChildren(createPrototypeCompileError(error));
   frame.surface = undefined;
-  frame.iframe = undefined;
   frame.mounted = false;
   frame.failed = true;
   prototypeUsesByHost.delete(frame.host);
@@ -303,6 +325,7 @@ async function whenCanvasIdle(): Promise<void> {
 }
 
 async function captureFrameThumbnail(frame: ScreenFrame): Promise<void> {
+  if (gpuBackend?.mode === 'webgpu') return;
   const surface = frame.surface;
   if (!surface || !frame.host.isConnected) return;
   const keyText = `${surface.compiled.css}\n${surface.compiled.tokenCss}\n${surface.compiled.bodyHtml}`;

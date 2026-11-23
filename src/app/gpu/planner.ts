@@ -3,7 +3,7 @@ import type { GpuPage, GpuScreenNode } from './pages';
 import { type GpuRect, intersectRects, rectContains, rectsIntersect } from './spatial-grid';
 
 export const THUMBNAIL_SCALE = 1 / 16;
-const DISCRETE_TIERS = [THUMBNAIL_SCALE, 1 / 4, 1, 2] as const;
+const DISCRETE_TIERS = [THUMBNAIL_SCALE, 1 / 4, 1 / 2, 1, 2] as const;
 const MAX_RASTER_SCALE = 2;
 const MAX_DETAIL_SCALE = 64;
 const TILE_PIXELS = 512;
@@ -128,7 +128,7 @@ export class Planner {
         need = node.slotScale < scale / (moving ? 4 : 2) ? NEED_BLURRY : -1;
       } else if (node.drawableDirty || node.wholeStale) {
         need = NEED_DIRTY;
-      } else if (node.slotScale < (moving ? scale * 0.5 : scale)) {
+      } else if (node.slotScale < (moving ? scale * 0.25 : scale)) {
         need = NEED_BLURRY;
       } else if (!moving && node.slotScale > scale * MAX_OVERSAMPLING) {
         need = NEED_OVERSAMPLED;
@@ -268,6 +268,15 @@ export class Planner {
   }
 }
 
+function candidateScales(targetScale: number): number[] {
+  const scales = [targetScale];
+  for (let i = DISCRETE_TIERS.length - 1; i >= 0; i -= 1) {
+    const tier = DISCRETE_TIERS[i];
+    if (tier < targetScale - 1e-6) scales.push(tier);
+  }
+  return scales;
+}
+
 /** Rasterizes planned screen pages and regions into the WebGPU texture atlas within per-frame budget. */
 export class Rasterizer {
   constructor(
@@ -276,16 +285,23 @@ export class Rasterizer {
     private readonly budget: RasterBudget
   ) {}
 
-  rasterize(ordered: readonly PagePlan[], frameNumber: number, start: number): RasterizeStats {
+  rasterize(
+    ordered: readonly PagePlan[],
+    frameNumber: number,
+    start: number,
+    options?: { skipThumbs?: boolean; maxMs?: number }
+  ): RasterizeStats {
     let calls = 0;
     let pixels = 0;
     let rasterized = 0;
     let pending = 0;
     let hadDrawFailure = false;
+    const limitMs = options?.maxMs ?? this.budget.ms;
+    const skipThumbs = options?.skipThumbs ?? false;
 
     const overBudget = (): boolean => (
       calls > 0
-      && (calls >= this.budget.calls || pixels >= this.budget.pixels || performance.now() - start >= this.budget.ms)
+      && (calls >= this.budget.calls || pixels >= this.budget.pixels || performance.now() - start >= limitMs)
     );
 
     for (const plan of ordered) {
@@ -300,41 +316,51 @@ export class Rasterizer {
           pending += 1;
           continue;
         }
-        const isThumb = node.targetScale === THUMBNAIL_SCALE;
-        const width = texelExtent(node.rect.width, node.targetScale);
-        const height = texelExtent(node.rect.height, node.targetScale);
-        const slot = this.slotFor(isThumb ? node.thumb : node.slot, width, height, isThumb);
         const sourceRect: GpuRect = {
           x: node.pageX,
           y: node.pageY,
           width: node.rect.width,
           height: node.rect.height
         };
-        if (!slot || !this.draw(page.element, sourceRect, slot)) {
-          hadDrawFailure = true;
-          pending += 1;
-          continue;
-        }
-        calls += 1;
-        pixels += slot.width * slot.height;
-        rasterized += 1;
-        node.slot = slot;
-        node.slotScale = node.targetScale;
-        node.drawableDirty = false;
-        node.wholeStale = false;
-        node.wholeDrawnAt = start;
-        if (isThumb) {
-          node.thumb = slot;
-          node.thumbAt = start;
-        } else if (!this.atlas.isValid(node.thumb)) {
-          const thumbWidth = texelExtent(node.rect.width, THUMBNAIL_SCALE);
-          const thumbHeight = texelExtent(node.rect.height, THUMBNAIL_SCALE);
-          const thumbSlot = this.slotFor(node.thumb, thumbWidth, thumbHeight, true);
-          if (thumbSlot && this.draw(page.element, sourceRect, thumbSlot)) {
-            calls += 1;
-            node.thumb = thumbSlot;
-            node.thumbAt = start;
+        for (const scale of candidateScales(node.targetScale)) {
+          const isThumb = scale === THUMBNAIL_SCALE;
+          const width = texelExtent(node.rect.width, scale);
+          const height = texelExtent(node.rect.height, scale);
+          const previous = isThumb ? node.thumb : node.slot;
+          const slot = this.slotFor(previous, width, height, isThumb);
+          if (!slot) continue;
+          if (slot === previous && !node.drawableDirty && !node.wholeStale && this.atlas.isValid(slot)) {
+            node.slot = slot;
+            node.slotScale = scale;
+            break;
           }
+          if (!this.draw(page.element, sourceRect, slot)) {
+            hadDrawFailure = true;
+            pending += 1;
+            break;
+          }
+          calls += 1;
+          pixels += slot.width * slot.height;
+          rasterized += 1;
+          node.slot = slot;
+          node.slotScale = scale;
+          node.drawableDirty = false;
+          node.wholeStale = false;
+          node.wholeDrawnAt = start;
+          if (isThumb) {
+            node.thumb = slot;
+            node.thumbAt = start;
+          } else if (!skipThumbs && !this.atlas.isValid(node.thumb) && !overBudget()) {
+            const thumbWidth = texelExtent(node.rect.width, THUMBNAIL_SCALE);
+            const thumbHeight = texelExtent(node.rect.height, THUMBNAIL_SCALE);
+            const thumbSlot = this.slotFor(node.thumb, thumbWidth, thumbHeight, true);
+            if (thumbSlot && this.draw(page.element, sourceRect, thumbSlot)) {
+              calls += 1;
+              node.thumb = thumbSlot;
+              node.thumbAt = start;
+            }
+          }
+          break;
         }
       }
 
@@ -346,13 +372,14 @@ export class Rasterizer {
         const width = texelExtent(node.rect.width, node.targetScale);
         const height = texelExtent(node.rect.height, node.targetScale);
         const slot = this.slotFor(node.beforeSlot, width, height, false);
+        if (!slot) continue;
         const sourceRect: GpuRect = {
           x: node.beforePageX,
           y: node.beforePageY,
           width: node.rect.width,
           height: node.rect.height
         };
-        if (!slot || !this.draw(page.element, sourceRect, slot)) {
+        if (!this.draw(page.element, sourceRect, slot)) {
           hadDrawFailure = true;
           pending += 1;
           continue;

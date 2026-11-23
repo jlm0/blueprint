@@ -11,10 +11,10 @@ import {
   saveCanvasView,
   setActiveBoardId
 } from './canvas-state';
-import { canvas, documentView, explorationNavigator, gpuBackend, viewport, world } from './chrome';
+import { canvas, documentView, explorationNavigator, gpuBackend, invalidateFrameHeaderCache, viewport, world } from './chrome';
 import { el } from './dom';
-import { waitForFrameLoads } from './frame-loads';
 import type { FrameMounter } from './frame-mounting';
+import { mountedPrototypeSurface } from './frame-overlay';
 import { fitIcon } from './icons';
 import { refreshCanvasReviewState } from './review-state';
 import { activeItem, activeSection } from './sections';
@@ -88,9 +88,14 @@ export function createFitButton(): HTMLElement {
     }
   });
 
+  let lastZoomLabel = '100%';
   canvasControls.append(zoomOut, zoomReadout, zoomIn, fitButton);
   canvas.onViewChange(view => {
-    zoomReadout.textContent = `${Math.max(1, Math.round(view.s * 100))}%`;
+    const nextZoomLabel = `${Math.max(1, Math.round(view.s * 100))}%`;
+    if (nextZoomLabel !== lastZoomLabel) {
+      lastZoomLabel = nextZoomLabel;
+      zoomReadout.textContent = nextZoomLabel;
+    }
   });
   wireCanvasShortcuts();
   return canvasControls;
@@ -154,6 +159,7 @@ export function showBoard(id: BoardId): void {
   }
 
   const state = ensureBoard(id, config);
+  invalidateFrameHeaderCache();
   state.root.hidden = false;
   const onCanvas = config.surface === 'canvas';
   viewport.hidden = !onCanvas;
@@ -232,6 +238,7 @@ export function discardBoard(id: BoardId): void {
     root.remove();
   }
   boardState.delete(id);
+  invalidateFrameHeaderCache();
 }
 
 // Rebuilds a board from scratch (used when the screens page or the
@@ -278,6 +285,7 @@ export async function replaceMountedBoard(id: BoardId): Promise<boolean> {
   nextRoot.classList.add('bp-chrome-live-board-enter');
   const nextState: MountedBoard = { root: nextRoot, mounted, view: fitsNewFrames ? null : view, ...(scrollTop === undefined ? {} : { scrollTop }) };
   boardState.set(id, nextState);
+  invalidateFrameHeaderCache();
   if (isActive) {
     mounted.configure();
     if (fitsNewFrames) mounted.fit();
@@ -296,10 +304,18 @@ async function waitForBoardFrames(root: HTMLElement): Promise<void> {
 }
 
 export async function waitForPrototypeFrames(root: HTMLElement): Promise<void> {
-  const frames = [...root.querySelectorAll<HTMLIFrameElement>('iframe.canonical-prototype-iframe, iframe.canonical-primitive-iframe')];
-  const surfaces = [...root.querySelectorAll<HTMLElement>('.canonical-prototype-surface, .canonical-primitive-surface')];
-  await Promise.all([
-    waitForFrameLoads(frames, 500),
-    ...surfaces.map(host => prototypeShadowSurfaceForHost(host)?.ready ?? Promise.resolve())
-  ]);
+  const readyStates = new Set<Promise<void>>();
+  for (const host of root.querySelectorAll<HTMLElement>('.canonical-prototype-surface, .canonical-primitive-surface')) {
+    const surface = prototypeShadowSurfaceForHost(host);
+    if (surface) readyStates.add(surface.ready);
+  }
+  for (const screenHost of root.querySelectorAll<HTMLElement>('.canonical-prototype-screen')) {
+    const shadow = mountedPrototypeSurface(screenHost);
+    const surfaceHost = shadow?.host;
+    if (surfaceHost instanceof HTMLElement) {
+      const surface = prototypeShadowSurfaceForHost(surfaceHost);
+      if (surface) readyStates.add(surface.ready);
+    }
+  }
+  await Promise.all(readyStates);
 }

@@ -520,7 +520,12 @@ describe('the change highlight of the canvas', () => {
       return [...document.querySelectorAll<HTMLElement>('.frame-slot[data-live-frame-key]')].map(slot => {
         const screenId = slot.querySelector<HTMLElement>('.frame')?.dataset.screenId ?? '';
         const surface = slot.querySelector<HTMLElement>('.canonical-prototype-surface:not(.bp-chrome-before-surface)');
-        const shadowHtml = surface?.shadowRoot?.innerHTML ?? '';
+        const adoptedStyles = surface?.shadowRoot?.adoptedStyleSheets
+          ? [...surface.shadowRoot.adoptedStyleSheets]
+              .map(sheet => `<style>${(sheet as CSSStyleSheet & { __blueprintCssText?: string }).__blueprintCssText ?? [...sheet.cssRules].map(rule => rule.cssText).join('\n')}</style>`)
+              .join('')
+          : '';
+        const shadowHtml = `${adoptedStyles}${surface?.shadowRoot?.innerHTML ?? ''}`;
         const width = surface?.clientWidth || 393;
         const height = surface?.clientHeight || 852;
         const doc = `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;}</style><style>${fontsCss}</style></head><body><div style="width:${width}px;height:${height}px;overflow:hidden;"><template shadowrootmode="open">${shadowHtml}</template></div></body></html>`;
@@ -1091,7 +1096,12 @@ describe('the change highlight of the canvas', () => {
       await writeFile(tokens, setToken(await readFile(tokens, 'utf8'), 'audit-art', '#0369a1'), 'utf8');
       await page.waitForFunction(() => {
         const surfaces = [...document.querySelectorAll<HTMLElement>('.canonical-prototype-surface:not(.bp-chrome-before-surface)')];
-        return surfaces.length > 0 && surfaces.every(surface => surface.shadowRoot?.innerHTML.includes('#0369a1'));
+        return surfaces.length > 0 && surfaces.every(surface => {
+          const css = [...(surface.shadowRoot?.adoptedStyleSheets ?? [])]
+            .map(sheet => (sheet as CSSStyleSheet & { __blueprintCssText?: string }).__blueprintCssText ?? [...sheet.cssRules].map(rule => rule.cssText).join('\n'))
+            .join('\n');
+          return css.includes('#0369a1') || (surface.shadowRoot?.innerHTML.includes('#0369a1') ?? false);
+        });
       }, undefined, { timeout: 30_000 });
       await page.locator('.frame.bp-chrome-changed').first().waitFor({ state: 'attached', timeout: 20_000 });
     } finally {

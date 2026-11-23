@@ -22,8 +22,12 @@ export interface PrototypeShadowSurface {
   ready: Promise<void>;
 }
 
+const MAX_ADOPTED_SHEET_CACHE = 256;
+
 let readyByHost: WeakMap<HTMLElement, Promise<void>> | undefined;
 let surfaceByHost: WeakMap<HTMLElement, PrototypeShadowSurface> | undefined;
+let resetStyleSheet: CSSStyleSheet | undefined;
+let adoptedSheetCache: Map<string, CSSStyleSheet> | undefined;
 
 function getReadyMap(): WeakMap<HTMLElement, Promise<void>> {
   readyByHost ??= new WeakMap();
@@ -33,6 +37,48 @@ function getReadyMap(): WeakMap<HTMLElement, Promise<void>> {
 function getSurfaceMap(): WeakMap<HTMLElement, PrototypeShadowSurface> {
   surfaceByHost ??= new WeakMap();
   return surfaceByHost;
+}
+
+function supportsAdoptedStyleSheets(shadow: ShadowRoot): boolean {
+  return typeof CSSStyleSheet === 'function'
+    && 'adoptedStyleSheets' in shadow
+    && typeof CSSStyleSheet.prototype.replaceSync === 'function';
+}
+
+function getResetStyleSheet(): CSSStyleSheet | undefined {
+  if (resetStyleSheet) return resetStyleSheet;
+  try {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(SHADOW_HOST_RESET_CSS);
+    Object.defineProperty(sheet, '__blueprintCssText', { value: SHADOW_HOST_RESET_CSS });
+    resetStyleSheet = sheet;
+    return sheet;
+  } catch {
+    return undefined;
+  }
+}
+
+function getCachedStyleSheet(cssText: string): CSSStyleSheet | undefined {
+  adoptedSheetCache ??= new Map();
+  const cached = adoptedSheetCache.get(cssText);
+  if (cached) {
+    adoptedSheetCache.delete(cssText);
+    adoptedSheetCache.set(cssText, cached);
+    return cached;
+  }
+  try {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(cssText);
+    Object.defineProperty(sheet, '__blueprintCssText', { value: cssText });
+    adoptedSheetCache.set(cssText, sheet);
+    if (adoptedSheetCache.size > MAX_ADOPTED_SHEET_CACHE) {
+      const oldest = adoptedSheetCache.keys().next().value;
+      if (oldest !== undefined) adoptedSheetCache.delete(oldest);
+    }
+    return sheet;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Creates an isolated open Shadow DOM host containing compiled prototype markup and scoped CSS. */
@@ -48,22 +94,26 @@ export function createPrototypeShadowSurface(
   if (options.height !== undefined) host.style.height = `${options.height}px`;
 
   const shadow = host.attachShadow({ mode: 'open' });
-  const resetStyle = document.createElement('style');
-  resetStyle.setAttribute('data-blueprint-shadow-reset', '');
-  resetStyle.textContent = SHADOW_HOST_RESET_CSS;
-
-  const appStyle = document.createElement('style');
-  appStyle.setAttribute('data-blueprint-app-styles', '');
-
-  const tokenStyle = document.createElement('style');
-  tokenStyle.setAttribute('data-blueprint-token-overrides', '');
-
   const root = document.createElement('div');
   root.className = 'bp-shadow-root';
   const body = document.createElement('div');
   body.className = 'bp-shadow-body';
   root.append(body);
-  shadow.append(resetStyle, appStyle, tokenStyle, root);
+
+  if (supportsAdoptedStyleSheets(shadow) && getResetStyleSheet()) {
+    shadow.append(root);
+  } else {
+    const resetStyle = document.createElement('style');
+    resetStyle.setAttribute('data-blueprint-shadow-reset', '');
+    resetStyle.textContent = SHADOW_HOST_RESET_CSS;
+
+    const appStyle = document.createElement('style');
+    appStyle.setAttribute('data-blueprint-app-styles', '');
+
+    const tokenStyle = document.createElement('style');
+    tokenStyle.setAttribute('data-blueprint-token-overrides', '');
+    shadow.append(resetStyle, appStyle, tokenStyle, root);
+  }
 
   const surface: PrototypeShadowSurface = {
     host,
@@ -89,10 +139,36 @@ export function applyShadowSurfaceContent(surface: PrototypeShadowSurface, compi
 
   registerShadowFontFaces(compiled.fontFaces);
 
-  const appStyle = surface.shadow.querySelector<HTMLStyleElement>('style[data-blueprint-app-styles]');
-  const tokenStyle = surface.shadow.querySelector<HTMLStyleElement>('style[data-blueprint-token-overrides]');
-  if (appStyle) appStyle.textContent = compiled.css;
-  if (tokenStyle) tokenStyle.textContent = compiled.tokenCss;
+  let appliedAdopted = false;
+  if (supportsAdoptedStyleSheets(surface.shadow)) {
+    const resetSheet = getResetStyleSheet();
+    const appSheet = getCachedStyleSheet(compiled.css);
+    const tokenSheet = getCachedStyleSheet(compiled.tokenCss);
+    if (resetSheet && appSheet && tokenSheet) {
+      surface.shadow.adoptedStyleSheets = [resetSheet, appSheet, tokenSheet];
+      surface.shadow.querySelector('style[data-blueprint-shadow-reset]')?.remove();
+      surface.shadow.querySelector('style[data-blueprint-app-styles]')?.remove();
+      surface.shadow.querySelector('style[data-blueprint-token-overrides]')?.remove();
+      appliedAdopted = true;
+    }
+  }
+  if (!appliedAdopted) {
+    let resetStyle = surface.shadow.querySelector<HTMLStyleElement>('style[data-blueprint-shadow-reset]');
+    let appStyle = surface.shadow.querySelector<HTMLStyleElement>('style[data-blueprint-app-styles]');
+    let tokenStyle = surface.shadow.querySelector<HTMLStyleElement>('style[data-blueprint-token-overrides]');
+    if (!appStyle || !tokenStyle || !resetStyle) {
+      resetStyle ??= document.createElement('style');
+      resetStyle.setAttribute('data-blueprint-shadow-reset', '');
+      resetStyle.textContent = SHADOW_HOST_RESET_CSS;
+      appStyle ??= document.createElement('style');
+      appStyle.setAttribute('data-blueprint-app-styles', '');
+      tokenStyle ??= document.createElement('style');
+      tokenStyle.setAttribute('data-blueprint-token-overrides', '');
+      surface.shadow.prepend(resetStyle, appStyle, tokenStyle);
+    }
+    appStyle.textContent = compiled.css;
+    tokenStyle.textContent = compiled.tokenCss;
+  }
   surface.body.innerHTML = compiled.bodyHtml;
 
   const ready = waitForShadowSurfaceReady(surface.shadow).then(() => {

@@ -2,12 +2,29 @@ import { type CanvasController, createCanvasController } from './canvas-controll
 import { el } from './dom';
 import { GpuCanvasBackend } from './gpu/backend';
 
+interface FrameHeaderEntry {
+  readonly slot: HTMLElement;
+  readonly head: HTMLElement | null;
+  readonly logicalWidth: number;
+  density?: 'hidden' | 'compact' | 'full';
+}
+
 const SUBNAV_STORAGE_KEY = 'blueprint.subnav';
 
 let shell: HTMLElement;
 let subnav: HTMLElement;
 let subnavToggle: HTMLButtonElement;
 let narrowViewport: MediaQueryList;
+let cachedHeaders: FrameHeaderEntry[] | undefined;
+let cachedWorldLabels: HTMLElement[] | undefined;
+let cachedHeaderScaleText: string | undefined;
+
+/** Invalidates cached frame headers and world labels when board DOM changes. */
+export function invalidateFrameHeaderCache(): void {
+  cachedHeaders = undefined;
+  cachedWorldLabels = undefined;
+  cachedHeaderScaleText = undefined;
+}
 
 export let projectMark: HTMLElement;
 export let switcher: HTMLElement;
@@ -89,29 +106,71 @@ export function createChrome(app: HTMLElement, exitFocusedReview: () => void): v
   gpuBackend = new GpuCanvasBackend(viewport, canvas);
   void gpuBackend.init();
   let lastScale = Number.NaN;
-  const syncFrameHeaderDensity = (scale: number): void => {
+  let pendingHeaderScale: number | undefined;
+  let headerRafScheduled = false;
+
+  const rebuildHeaderCache = (): void => {
+    const headers: FrameHeaderEntry[] = [];
     for (const slot of world.querySelectorAll<HTMLElement>('.frame-slot')) {
       const frameEl = slot.querySelector<HTMLElement>(':scope > .frame');
       const head = slot.querySelector<HTMLElement>(':scope > .bp-chrome-frame-head');
       const rawWidth = frameEl ? parseFloat(frameEl.style.getPropertyValue('--frame-width')) : 0;
-      const logicalWidth = Number.isFinite(rawWidth) && rawWidth > 0 ? rawWidth : (slot.offsetWidth || 393);
-      const projected = logicalWidth * scale;
-      const density = projected < 72 ? 'hidden' : projected < 190 ? 'compact' : 'full';
-      if (slot.dataset.headDensity !== density) {
-        slot.dataset.headDensity = density;
+      const logicalWidth = Number.isFinite(rawWidth) && rawWidth > 0 ? rawWidth : 393;
+      headers.push({ slot, head, logicalWidth });
+    }
+    cachedHeaders = headers;
+    cachedWorldLabels = [...world.querySelectorAll<HTMLElement>('.bp-chrome-world-label')];
+    cachedHeaderScaleText = undefined;
+  };
+
+  const syncFrameHeaders = (scale: number): void => {
+    if (!cachedHeaders || (cachedHeaders.length > 0 && !cachedHeaders[0].slot.isConnected)) {
+      rebuildHeaderCache();
+    }
+    const headScale = Math.round(Math.min(2.4, Math.max(1, 0.8 / Math.max(0.01, scale))) * 100) / 100;
+    const nextScaleText = headScale > 1.005 ? String(headScale) : '';
+    const scaleChanged = nextScaleText !== cachedHeaderScaleText;
+    if (scaleChanged) {
+      cachedHeaderScaleText = nextScaleText;
+      for (const label of cachedWorldLabels ?? []) {
+        label.style.scale = nextScaleText;
       }
-      if (head && head.dataset.headDensity !== density) {
-        head.dataset.headDensity = density;
+    }
+    for (const entry of cachedHeaders ?? []) {
+      const projected = entry.logicalWidth * scale;
+      const density: 'hidden' | 'compact' | 'full' = projected < 72 ? 'hidden' : projected < 190 ? 'compact' : 'full';
+      const hidden = density === 'hidden';
+      if (entry.head && !hidden && (scaleChanged || entry.density === 'hidden')) {
+        entry.head.style.scale = nextScaleText;
+      }
+      if (entry.density !== density) {
+        entry.density = density;
+        entry.slot.dataset.headDensity = density;
+        if (entry.head) entry.head.dataset.headDensity = density;
       }
     }
   };
+
+  const scheduleHeaderSync = (scale: number): void => {
+    pendingHeaderScale = scale;
+    if (headerRafScheduled) return;
+    headerRafScheduled = true;
+    window.requestAnimationFrame(() => {
+      headerRafScheduled = false;
+      if (pendingHeaderScale !== undefined) syncFrameHeaders(pendingHeaderScale);
+    });
+  };
+
   canvas.onViewChange(view => {
     if (view.s === lastScale) return;
     lastScale = view.s;
-    world.style.setProperty('--bp-chrome-canvas-scale', String(view.s));
-    syncFrameHeaderDensity(view.s);
+    scheduleHeaderSync(view.s);
   });
-  canvas.onViewSettled(view => syncFrameHeaderDensity(view.s));
+  canvas.onViewSettled(view => {
+    lastScale = view.s;
+    if (canvas.gesturing()) scheduleHeaderSync(view.s);
+    else syncFrameHeaders(view.s);
+  });
 }
 
 function setSubnavCollapsed(collapsed: boolean, remember = !narrowViewport.matches): void {

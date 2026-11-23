@@ -14,6 +14,7 @@ interface AtlasLayer {
   generation: number;
   lastUsed: number;
   lastAllocated: number;
+  lastRecycled: number;
 }
 
 const ATLAS_PADDING = 1;
@@ -59,7 +60,8 @@ export class Atlas {
       shelves: new Shelves(size, size, 1.5),
       generation: 0,
       lastUsed: -1,
-      lastAllocated: -1
+      lastAllocated: -1,
+      lastRecycled: -1
     }));
     this.spare = this.layerCount - 1;
   }
@@ -108,8 +110,20 @@ export class Atlas {
     let stalest = -1;
     for (let index = 0; index < this.layers.length; index += 1) {
       const layer = this.layers[index];
-      if (index === this.spare || index === this.pinnedLayer || layer.lastAllocated === this.frame) continue;
+      if (index === this.spare || index === this.pinnedLayer || layer.lastAllocated === this.frame || layer.lastRecycled === this.frame) {
+        continue;
+      }
+      if (layer.lastUsed >= this.frame) continue;
       if (stalest < 0 || layer.lastUsed < this.layers[stalest].lastUsed) stalest = index;
+    }
+    if (stalest < 0) {
+      for (let index = 0; index < this.layers.length; index += 1) {
+        const layer = this.layers[index];
+        if (index === this.spare || index === this.pinnedLayer || layer.lastAllocated === this.frame || layer.lastRecycled === this.frame) {
+          continue;
+        }
+        if (stalest < 0 || layer.lastUsed < this.layers[stalest].lastUsed) stalest = index;
+      }
     }
     if (stalest < 0) return null;
     const target = this.recycle(stalest);
@@ -197,6 +211,8 @@ export class Atlas {
     }
     if (copies > 0) this.device.queue.submit([encoder.finish()]);
     this.evict(index);
+    from.lastRecycled = this.frame;
+    this.layers[target].lastRecycled = this.frame;
     this.spare = index;
     return target;
   }

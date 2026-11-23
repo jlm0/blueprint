@@ -8,8 +8,16 @@ import { el } from './dom';
 /** A request that never ends must not hold the marks of each later frame. */
 const TWIN_LOAD_TIMEOUT_MS = 10_000;
 
+type BoundaryMeasureHook = (host: HTMLElement, measure: () => BoundaryRegion[]) => BoundaryRegion[];
+
 let regionCacheByHost: WeakMap<HTMLElement, BoundaryRegion[]> | undefined;
 let surfaceMapByHost: WeakMap<HTMLElement, ShadowRoot> | undefined;
+let boundaryMeasureHook: BoundaryMeasureHook | undefined;
+
+/** Registers an optional wrapper around synchronous Shadow DOM boundary measurement (e.g., to unpark hidden GPU pages lazily). */
+export function setBoundaryMeasureHook(hook: BoundaryMeasureHook | undefined): void {
+  boundaryMeasureHook = hook;
+}
 
 function getRegionCache(): WeakMap<HTMLElement, BoundaryRegion[]> {
   regionCacheByHost ??= new WeakMap();
@@ -19,10 +27,6 @@ function getRegionCache(): WeakMap<HTMLElement, BoundaryRegion[]> {
 function getSurfaceMap(): WeakMap<HTMLElement, ShadowRoot> {
   surfaceMapByHost ??= new WeakMap();
   return surfaceMapByHost;
-}
-
-export function prototypeDocument(iframe: HTMLIFrameElement): string | undefined {
-  return iframe.srcdoc || undefined;
 }
 
 /** Registers or clears a mounted ShadowRoot for a `.canonical-prototype-screen` host. */
@@ -54,11 +58,14 @@ export function getCachedBoundaryRegions(host: HTMLElement): readonly BoundaryRe
   if (cached) return cached;
   const shadow = mountedPrototypeSurface(host);
   if (!shadow) return [];
-  const root = shadow.querySelector<HTMLElement>('.bp-shadow-root');
-  if (root && root.getBoundingClientRect().width <= 0) {
-    return [];
-  }
-  const regions = extractBoundaryRegions(shadow);
+  const measure = (): BoundaryRegion[] => {
+    const root = shadow.querySelector<HTMLElement>('.bp-shadow-root');
+    if (root && root.getBoundingClientRect().width <= 0) {
+      return [];
+    }
+    return extractBoundaryRegions(shadow);
+  };
+  const regions = boundaryMeasureHook ? boundaryMeasureHook(host, measure) : measure();
   if (regions.length > 0) {
     cache.set(host, regions);
   }
@@ -68,10 +75,6 @@ export function getCachedBoundaryRegions(host: HTMLElement): readonly BoundaryRe
 /** Stores pre-computed boundary regions directly before parking a live GPU macro-page. */
 export function setCachedBoundaryRegions(host: HTMLElement, regions: BoundaryRegion[]): void {
   getRegionCache().set(host, regions);
-}
-
-export function mountedPrototypeIframe(host: HTMLElement): HTMLIFrameElement | undefined {
-  return host.querySelector<HTMLIFrameElement>(':scope > iframe.canonical-prototype-iframe') ?? undefined;
 }
 
 interface FrameOverlay {

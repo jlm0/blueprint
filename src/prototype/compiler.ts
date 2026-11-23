@@ -203,6 +203,42 @@ export interface CompileSession {
   fragments: Map<string, CompiledFragment>;
   preparedSources: Map<string, PreparedSource>;
   reusableSheetOrder?: Map<string, number>;
+  tokenSource?: TokenFile;
+  tokenCss?: string;
+  scopedCss?: Map<string, { css: string; fontFaces: readonly string[] }>;
+}
+
+const MAX_SCOPED_CSS_CACHE = 256;
+let globalScopedCssCache: Map<string, { css: string; fontFaces: readonly string[] }> | undefined;
+
+function scopeCssCached(
+  session: CompileSession,
+  rawCss: string,
+  viewportWidth: number,
+  viewportHeight: number,
+  extractFontFaces: boolean
+): { css: string; fontFaces: readonly string[] } {
+  const cacheKey = `${viewportWidth}x${viewportHeight}|${extractFontFaces ? 1 : 0}|${rawCss}`;
+  const sessionHit = session.scopedCss?.get(cacheKey);
+  if (sessionHit) return sessionHit;
+  const globalCache = (globalScopedCssCache ??= new Map());
+  const globalHit = globalCache.get(cacheKey);
+  if (globalHit) {
+    globalCache.delete(cacheKey);
+    globalCache.set(cacheKey, globalHit);
+    session.scopedCss ??= new Map();
+    session.scopedCss.set(cacheKey, globalHit);
+    return globalHit;
+  }
+  const computed = scopeCssForShadowRoot(rawCss, { viewportWidth, viewportHeight, extractFontFaces });
+  globalCache.set(cacheKey, computed);
+  if (globalCache.size > MAX_SCOPED_CSS_CACHE) {
+    const oldest = globalCache.keys().next().value;
+    if (oldest !== undefined) globalCache.delete(oldest);
+  }
+  session.scopedCss ??= new Map();
+  session.scopedCss.set(cacheKey, computed);
+  return computed;
 }
 
 /** Token overrides stay out of these layers, so that a token value wins over each sheet that sets the same property. */
@@ -340,12 +376,13 @@ export function compilePrototypeShadow(options: CompilePrototypeShadowOptions): 
   const output: AssetOutput = options.assetOrigin !== undefined
     ? { kind: 'linked', assetSource: reviewServerAssetSource(options.assetOrigin) }
     : { kind: 'inline' };
-  const parts = compileDocumentParts(options, options.session ?? createCompileSession(), output);
+  const session = options.session ?? createCompileSession();
+  const parts = compileDocumentParts(options, session, output);
   const boundaryKind = options.target.kind;
   const viewportWidth = options.viewportWidth ?? options.framePreset?.width ?? 1280;
   const viewportHeight = options.viewportHeight ?? options.framePreset?.height ?? (boundaryKind === 'screen' ? 800 : 0);
-  const scopedApp = scopeCssForShadowRoot(parts.combinedAppCss, { viewportWidth, viewportHeight });
-  const scopedTokens = scopeCssForShadowRoot(parts.safeTokenCss, { viewportWidth, viewportHeight, extractFontFaces: false });
+  const scopedApp = scopeCssCached(session, parts.combinedAppCss, viewportWidth, viewportHeight, true);
+  const scopedTokens = scopeCssCached(session, parts.safeTokenCss, viewportWidth, viewportHeight, false);
 
   return {
     css: resolveAssetTokens(parts.context, scopedApp.css, output),
@@ -447,7 +484,9 @@ function compileDocumentParts(
   const documentCss = baseSheet
     ? safeStyleText(safeAreaCss(options.framePreset))
     : `${safeStyleText(baseDocumentCss())}\n${safeStyleText(safeAreaCss(options.framePreset))}\n${safeStyleText(specimenCanvasCss(options.bundle, boundary, topLevelAxes.variant, true))}`;
-  const tokenCss = createTokenCss(options.bundle);
+  const tokenCss = session.tokenSource === options.bundle.tokens && session.tokenCss !== undefined
+    ? session.tokenCss
+    : (session.tokenSource = options.bundle.tokens, session.tokenCss = createTokenCss(options.bundle));
   const targetBoundaryId = boundaryId(options.bundle, boundary);
   const combinedAppCss = `@layer ${DOCUMENT_LAYER},${REUSABLE_LAYER},${SCREEN_LAYER};@layer ${DOCUMENT_LAYER}{${documentCss}}\n${safeStyleText(appCss)}`;
 
