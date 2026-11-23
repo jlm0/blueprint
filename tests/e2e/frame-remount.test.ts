@@ -45,7 +45,7 @@ describe('Blueprint frame remount', () => {
     }, bundle);
     try {
       await page.goto(`${baseUrl}?board=screens`);
-      await page.locator('.board-screens .canonical-prototype-iframe').first().waitFor({ state: 'attached', timeout: 10000 });
+      await page.locator('.board-screens .canonical-prototype-surface[data-blueprint-ready="true"]').first().waitFor({ state: 'attached', timeout: 10000 });
       const view = await page.locator('#viewport').boundingBox();
       assert.ok(view);
       const corner = await page.locator('.board-screens .canonical-prototype-screen').first().evaluate(host => {
@@ -59,24 +59,20 @@ describe('Blueprint frame remount', () => {
       await page.mouse.move(view.x + view.width / 2, view.y + view.height / 2);
       assert.ok(await visibleFrameCount(page) >= VISIBLE_FRAMES, `The board must show at least ${VISIBLE_FRAMES} frames, or the mount cap never unmounts a visible frame.`);
 
-      await page.waitForFunction(() => document.querySelectorAll('.board-screens .canonical-prototype-iframe').length >= 32, undefined, { timeout: 20000 });
-      const loaded = await page.locator('.board-screens .canonical-prototype-screen:has(> .canonical-prototype-iframe)').evaluateAll(hosts => {
+      await page.waitForFunction(() => document.querySelectorAll('.board-screens .canonical-prototype-surface[data-blueprint-ready="true"]').length >= 32, undefined, { timeout: 20000 });
+      const loaded = await page.locator('.board-screens .canonical-prototype-screen:has(> .canonical-prototype-surface)').evaluateAll(hosts => {
         for (const host of hosts) (host as HTMLElement).dataset.testLoaded = 'true';
         return hosts.length;
       });
       await page.waitForFunction(count => (window as unknown as { __thumbnailUrls: string[] }).__thumbnailUrls.length >= count, loaded, { timeout: 60000 });
       await page.evaluate(() => {
-        const loads = new WeakSet<EventTarget>();
-        const remounted = new WeakSet<HTMLIFrameElement>();
+        const remounted = new WeakSet<HTMLElement>();
         const watch = { remounts: 0, blank: new Set<string>(), running: true };
         Object.defineProperty(window, '__remountWatch', { value: watch });
-        document.addEventListener('load', event => {
-          if (event.target) loads.add(event.target);
-        }, true);
         new MutationObserver(records => {
           for (const record of records) {
             for (const node of record.addedNodes) {
-              if (!(node instanceof HTMLIFrameElement) || node.parentElement?.dataset.testLoaded !== 'true') continue;
+              if (!(node instanceof HTMLElement) || !node.classList.contains('canonical-prototype-surface') || node.parentElement?.dataset.testLoaded !== 'true') continue;
               remounted.add(node);
               watch.remounts += 1;
             }
@@ -86,8 +82,8 @@ describe('Blueprint frame remount', () => {
           if (!watch.running) return;
           const view = document.getElementById('viewport')!.getBoundingClientRect();
           for (const host of document.querySelectorAll<HTMLElement>('.board-screens [data-test-loaded="true"]')) {
-            const iframe = host.querySelector<HTMLIFrameElement>(':scope > .canonical-prototype-iframe');
-            if (!iframe || !remounted.has(iframe) || loads.has(iframe)) continue;
+            const surface = host.querySelector<HTMLElement>(':scope > .canonical-prototype-surface');
+            if (!surface || !remounted.has(surface) || surface.dataset.blueprintReady === 'true') continue;
             const box = host.getBoundingClientRect();
             if (box.right <= view.left || box.left >= view.right || box.bottom <= view.top || box.top >= view.bottom) continue;
             const thumbnail = host.querySelector<HTMLImageElement>('.bp-chrome-frame-placeholder-thumbnail');
@@ -100,9 +96,9 @@ describe('Blueprint frame remount', () => {
       });
       const away = view.width * 3;
       await page.mouse.wheel(away, 0);
-      await page.waitForFunction(() => document.querySelectorAll('[data-test-loaded="true"] > .canonical-prototype-iframe').length === 0, undefined, { timeout: 10000 });
+      await page.waitForFunction(() => document.querySelectorAll('[data-test-loaded="true"] > .canonical-prototype-surface').length === 0, undefined, { timeout: 10000 });
       await page.mouse.wheel(-away, 0);
-      await page.waitForFunction(() => document.querySelectorAll('[data-test-loaded="true"] > .canonical-prototype-iframe').length >= 32, undefined, { timeout: 15000 });
+      await page.waitForFunction(() => document.querySelectorAll('[data-test-loaded="true"] > .canonical-prototype-surface').length >= 32, undefined, { timeout: 15000 });
       await page.waitForTimeout(500);
       const result = await page.evaluate(() => {
         const watch = (window as unknown as { __remountWatch: { remounts: number; blank: Set<string>; running: boolean } }).__remountWatch;

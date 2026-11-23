@@ -97,12 +97,15 @@ describe('Blueprint focused exploration canvas', () => {
       assert.ok(contexts.every(context => context.preset === 'desktop-web'));
       assert.ok(contexts.every(context => context.width === 1440 && context.height === 900));
 
-      const directionA = page.frameLocator('.frame[data-exploration-candidate-id="direction-a"] iframe');
-      const directionB = page.frameLocator('.frame[data-exploration-candidate-id="direction-b"] iframe');
-      assert.match(await directionA.locator('body').innerText(), /Direction A explains the Q3 increase/);
-      assert.match(await directionB.locator('body').innerText(), /Direction B explains the Q3 increase/);
+      const directionA = page.locator('.frame[data-exploration-candidate-id="direction-a"] .canonical-prototype-surface[data-blueprint-ready="true"]');
+      const directionB = page.locator('.frame[data-exploration-candidate-id="direction-b"] .canonical-prototype-surface[data-blueprint-ready="true"]');
+      await directionA.waitFor({ state: 'attached', timeout: 5000 });
+      await directionB.waitFor({ state: 'attached', timeout: 5000 });
+      assert.match(await directionA.locator('.bp-shadow-body').innerText(), /Direction A explains the Q3 increase/);
+      assert.match(await directionB.locator('.bp-shadow-body').innerText(), /Direction B explains the Q3 increase/);
 
       const unavailable = root.locator('.frame[data-exploration-candidate-id="direction-c"]');
+      await unavailable.locator('.prototype-compile-error').waitFor({ state: 'visible', timeout: 5000 });
       assert.equal(await unavailable.getAttribute('data-exploration-status'), 'unavailable');
       const unavailableText = await unavailable.innerText();
       assert.match(unavailableText, /Variation unavailable/);

@@ -453,7 +453,7 @@ async function assertDocumentSections(page: import('playwright').Page, bundle: B
       records.push(...await collectPrimitiveBoundaryRecords(page));
       const evidence = await item.evaluate(element => ({
         family: (element as HTMLElement).dataset.primitiveFamily ?? '',
-        iframes: element.querySelectorAll('.canonical-primitive-iframe').length,
+        surfaces: element.querySelectorAll('.canonical-primitive-surface').length,
         compileErrors: element.querySelectorAll('.prototype-compile-error').length,
         probes: element.querySelectorAll('.token-probe').length,
         overflow: document.querySelector('#document')!.scrollWidth - document.querySelector('#document')!.clientWidth
@@ -466,8 +466,8 @@ async function assertDocumentSections(page: import('playwright').Page, bundle: B
         : section === 'components' ? bundle.components.components.find(candidate => candidate.id === id) : undefined;
       if (reusable) {
         const expectedFrames = reusableSpecimens(reusable).length;
-        if (evidence.iframes !== expectedFrames) {
-          throw new Error(`${projectId} ${section}/${id} should render one specimen per offered variant × state and size × state, expected ${expectedFrames}, received ${evidence.iframes}.`);
+        if (evidence.surfaces !== expectedFrames) {
+          throw new Error(`${projectId} ${section}/${id} should render one specimen per offered variant × state and size × state, expected ${expectedFrames}, received ${evidence.surfaces}.`);
         }
       }
       if (section === 'primitives') {
@@ -632,7 +632,8 @@ async function assertScreenCompositionRendered(page: import('playwright').Page, 
 
 async function assertScreenSectionsRendered(page: import('playwright').Page, bundle: BlueprintProjectBundle, screen: ScreenDefinition): Promise<void> {
   const screenBoundaryId = `${bundle.manifest.project.id}/screen/${screen.id}`;
-  const prototype = page.frameLocator(`.board-screens .frame[data-boundary-id="${screenBoundaryId}"] .canonical-prototype-iframe >> nth=0`);
+  const prototype = page.locator(`.board-screens .frame[data-boundary-id="${screenBoundaryId}"] .canonical-prototype-surface[data-blueprint-ready="true"]`).first();
+  await prototype.waitFor({ state: 'attached', timeout: 10000 });
   const expectedSectionIds = screen.sections.map(section => `${bundle.manifest.project.id}/section/${screen.id}/${section.id}`).sort();
   const sectionMarkers = await prototype.locator('[data-blueprint-section-boundary-id]').evaluateAll(elements =>
     elements.map(element => ({
@@ -863,9 +864,9 @@ async function assertFrameViewer(page: import('playwright').Page, frameType: 'mo
 async function assertFrameViewerSteps(page: import('playwright').Page): Promise<void> {
   const slots = page.locator('.board-screens .frame-slot:has(.frame-view)');
   await page.waitForFunction(() => [...document.querySelectorAll('.board-screens .frame-slot:has(.frame-view)')]
-    .every(slot => slot.querySelector('.canonical-prototype-iframe')), undefined, { timeout: 10000 });
+    .every(slot => slot.querySelector('.canonical-prototype-surface[data-blueprint-ready="true"]')), undefined, { timeout: 10000 });
   const frames = await slots.evaluateAll(elements => elements.map(slot => ({
-    html: slot.querySelector('.canonical-prototype-iframe')?.getAttribute('srcdoc') ?? '',
+    screenId: slot.querySelector<HTMLElement>('.frame')?.dataset.screenId ?? '',
     frameType: slot.querySelector<HTMLElement>('.frame')?.dataset.frameType ?? ''
   })));
   if (frames.length < 2) {
@@ -887,7 +888,7 @@ async function assertFrameViewerSteps(page: import('playwright').Page): Promise<
     }));
     const expected = frames[index];
     if (
-      shown.html !== expected.html
+      !shown.html.includes(`data-blueprint-screen="${expected.screenId}"`)
       || shown.frameType !== expected.frameType
       || shown.phone !== (expected.frameType === 'mobile')
       || shown.iframes !== 1
@@ -973,7 +974,7 @@ async function assertCanonicalFrameExports(browser: import('playwright').Browser
     const frame = page.locator('.board-screens .frame.frame-canonical').first();
     const screen = frame.locator('.canonical-prototype-screen');
     await screen.waitFor({ state: 'visible', timeout: 10000 });
-    await frame.locator('.canonical-prototype-iframe').contentFrame().locator('body').waitFor({ state: 'visible', timeout: 10000 });
+    await frame.locator('.canonical-prototype-surface[data-blueprint-ready="true"]').waitFor({ state: 'attached', timeout: 10000 });
     const expected = await screen.evaluate(element => ({
       width: (element as HTMLElement).clientWidth * 2,
       height: (element as HTMLElement).clientHeight * 2

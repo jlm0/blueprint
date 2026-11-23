@@ -85,15 +85,15 @@ describe('the live reconcile of the screens board', () => {
     return page.evaluate(value => {
       for (const slot of document.querySelectorAll<HTMLElement>('.frame-slot[data-live-frame-key]')) {
         slot.dataset.guardStamp = value;
-        const iframe = slot.querySelector<HTMLIFrameElement>('iframe.canonical-prototype-iframe');
-        if (iframe) iframe.dataset.guardStamp = value;
+        const surface = slot.querySelector<HTMLElement>('.canonical-prototype-surface:not(.bp-chrome-before-surface)');
+        if (surface) surface.dataset.guardStamp = `${value}:${surface.dataset.liveApplyCount ?? '0'}`;
       }
     }, stamp);
   }
 
   async function rebuiltFramesOnceShown(stamp: string, copy: string, ids: string[]): Promise<string[]> {
     await page.waitForFunction(({ wanted, text }) => wanted.every(id => (
-      document.querySelector<HTMLIFrameElement>(`.frame[data-screen-id="${id}"] iframe.canonical-prototype-iframe`)?.srcdoc.includes(text)
+      (document.querySelector<HTMLElement>(`.frame[data-screen-id="${id}"] .canonical-prototype-surface:not(.bp-chrome-before-surface)`)?.shadowRoot?.innerHTML ?? '').includes(text)
     )), { wanted: ids, text: copy }, { timeout: 30_000 });
     await page.waitForFunction(() => {
       const bar = document.querySelector<HTMLElement>('.bp-chrome-changes');
@@ -101,7 +101,11 @@ describe('the live reconcile of the screens board', () => {
         && document.querySelectorAll('.bp-chrome-live-frame-updating').length === 0;
     }, undefined, { timeout: 30_000 });
     return page.evaluate(value => [...document.querySelectorAll<HTMLElement>('.frame-slot[data-live-frame-key]')]
-      .filter(slot => slot.dataset.guardStamp !== value || slot.querySelector<HTMLIFrameElement>('iframe.canonical-prototype-iframe')?.dataset.guardStamp !== value)
+      .filter(slot => {
+        const surface = slot.querySelector<HTMLElement>('.canonical-prototype-surface:not(.bp-chrome-before-surface)');
+        const expected = `${value}:${surface?.dataset.liveApplyCount ?? '0'}`;
+        return slot.dataset.guardStamp !== value || surface?.dataset.guardStamp !== expected;
+      })
       .map(slot => slot.querySelector<HTMLElement>('.frame')?.dataset.screenId ?? '')
       .sort(), stamp);
   }
@@ -130,7 +134,7 @@ describe('the live reconcile of the screens board', () => {
       await route.continue();
     });
     await page.goto(`${served.url}?board=screens&page=${PAGE_ID}`);
-    await page.waitForFunction(count => document.querySelectorAll('.frame-slot iframe.canonical-prototype-iframe').length === count, SCREEN_IDS.length + 1, { timeout: 30_000 });
+    await page.waitForFunction(count => document.querySelectorAll('.frame-slot .canonical-prototype-surface[data-blueprint-ready="true"]').length === count, SCREEN_IDS.length + 1, { timeout: 30_000 });
     await page.evaluate(() => {
       const seen: SeenEvents = { paths: [] };
       (globalThis as unknown as { guardSeen: SeenEvents }).guardSeen = seen;

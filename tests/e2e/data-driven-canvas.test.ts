@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { chromium, type Browser, type FrameLocator, type Locator, type Page } from 'playwright';
+import { chromium, type Browser, type Locator, type Page } from 'playwright';
 import { createServer, type ViteDevServer } from 'vite';
 import { boundaryId } from '../../src/core/address';
 import { canvasLocationParams } from '../../src/core/canvas-location';
@@ -83,7 +83,7 @@ describe('Blueprint data-driven pages and screens canvas', () => {
             family: (element as HTMLElement).dataset.primitiveFamily ?? '',
             renderModes: [...element.querySelectorAll<HTMLElement>('[data-prototype-render-mode]')].map(node => node.dataset.prototypeRenderMode),
             specimens: element.querySelectorAll('.canonical-primitive-specimen').length,
-            iframes: element.querySelectorAll('.canonical-primitive-iframe').length,
+            surfaces: element.querySelectorAll('.canonical-primitive-surface').length,
             compileErrors: element.querySelectorAll('.prototype-compile-error').length,
             overflow: document.querySelector('#document')!.scrollWidth - document.querySelector('#document')!.clientWidth
           }));
@@ -94,9 +94,9 @@ describe('Blueprint data-driven pages and screens canvas', () => {
           assert.equal(evidence.specimens, 1, `${label} should render one canonical specimen`);
           assert.equal(evidence.compileErrors, 0, `${label} canonical specimen should compile`);
           assert.equal(
-            evidence.iframes,
+            evidence.surfaces,
             reusableSpecimens(primitive).length,
-            `${label} should render one canonical iframe per offered variant × state and size × state combination`
+            `${label} should render one canonical specimen per offered variant × state and size × state combination`
           );
           assert.ok(evidence.overflow <= 1, `${label} page should not scroll sideways (${evidence.overflow}px)`);
         }
@@ -125,7 +125,7 @@ describe('Blueprint data-driven pages and screens canvas', () => {
           const item = await showItem(page, component.id);
           records.push(...await collectPrimitiveRecords(page));
           assert.equal(
-            await item.locator('.component-preview-iframe').count(),
+            await item.locator('.canonical-primitive-surface').count(),
             reusableSpecimens(component).length,
             `${projectId}/${component.id} should preview every offered variant, size, and state`
           );
@@ -325,7 +325,7 @@ describe('Blueprint data-driven pages and screens canvas', () => {
           `${primitiveId} should render its canonical app-owned specimen`
         );
         const frame = page
-          .frameLocator(`${boundarySelector(boundaryId(bundle.manifest.project.id, 'primitive', primitiveId))} .canonical-primitive-iframe`)
+          .locator(`${boundarySelector(boundaryId(bundle.manifest.project.id, 'primitive', primitiveId))} .canonical-primitive-surface`)
           .first();
         assert.equal(
           await frame.locator(`[data-blueprint-primitive="${primitiveId}"]`).count(),
@@ -353,7 +353,7 @@ describe('Blueprint data-driven pages and screens canvas', () => {
 
     try {
       const buttonSpecimen = page
-        .frameLocator(`${boundarySelector(boundaryId(projectId, 'primitive', 'button'))} .canonical-primitive-iframe`)
+        .locator(`${boundarySelector(boundaryId(projectId, 'primitive', 'button'))} .canonical-primitive-surface`)
         .nth(0);
       const buttonStyles = await buttonSpecimen.locator('[data-blueprint-primitive="button"]').evaluate(element => {
         const style = window.getComputedStyle(element);
@@ -371,7 +371,7 @@ describe('Blueprint data-driven pages and screens canvas', () => {
 
       await showItem(page, 'input');
       const inputSpecimen = page
-        .frameLocator(`${boundarySelector(boundaryId(projectId, 'primitive', 'input'))} .canonical-primitive-iframe`)
+        .locator(`${boundarySelector(boundaryId(projectId, 'primitive', 'input'))} .canonical-primitive-surface`)
         .nth(2);
       const focusedInputStyles = await inputSpecimen.locator('.input__control').evaluate(element => {
         const style = window.getComputedStyle(element);
@@ -384,8 +384,8 @@ describe('Blueprint data-driven pages and screens canvas', () => {
       const backButtons: Array<{ text: string; width: number; height: number; borderRadius: string; overflowX: number; overflowY: number }> = [];
       for (const title of ['Back button · default · md · normal', 'Back button · default · sm · normal', 'Back button · default · md · disabled']) {
         backButtons.push(
-          await page.frameLocator(
-            `${boundarySelector(boundaryId(projectId, 'primitive', 'back-button'))} .canonical-primitive-iframe[title="${title}"]`
+          await page.locator(
+            `${boundarySelector(boundaryId(projectId, 'primitive', 'back-button'))} .canonical-primitive-surface[aria-label="${title}"]`
           ).first().locator('[data-blueprint-primitive="back-button"]').evaluate(element => {
             const node = element as HTMLElement;
             return {
@@ -408,8 +408,8 @@ describe('Blueprint data-driven pages and screens canvas', () => {
       assert.equal(backButtons[1]?.borderRadius, '6px', 'small back button should use the default shape.radius-md radius');
 
       await showItem(page, 'nav-bar');
-      const navBarFrames = page.frameLocator(
-        `${boundarySelector(boundaryId(projectId, 'primitive', 'nav-bar'))} .canonical-primitive-iframe`
+      const navBarFrames = page.locator(
+        `${boundarySelector(boundaryId(projectId, 'primitive', 'nav-bar'))} .canonical-primitive-surface`
       );
       const navigationSlots: Array<{ slots: string[]; visibleActions: number }> = [];
       for (let index = 0; index < 3; index += 1) {
@@ -440,8 +440,8 @@ describe('Blueprint data-driven pages and screens canvas', () => {
       );
 
       await showItem(page, 'surface');
-      const surfaceFrames = page.frameLocator(
-        `${boundarySelector(boundaryId(projectId, 'primitive', 'surface'))} .canonical-primitive-iframe`
+      const surfaceFrames = page.locator(
+        `${boundarySelector(boundaryId(projectId, 'primitive', 'surface'))} .canonical-primitive-surface`
       );
       const ladder = ['rgb(255, 255, 255)', 'rgb(247, 247, 248)', 'rgb(240, 240, 242)', 'rgb(233, 233, 236)', 'rgb(226, 226, 230)', 'rgb(219, 219, 224)'];
       for (let level = 1; level <= 5; level += 1) {
@@ -467,7 +467,7 @@ describe('Blueprint data-driven pages and screens canvas', () => {
 
       await showItem(page, 'card');
       const cardSpecimen = page
-        .frameLocator(`${boundarySelector(boundaryId(projectId, 'primitive', 'card'))} .canonical-primitive-iframe`)
+        .locator(`${boundarySelector(boundaryId(projectId, 'primitive', 'card'))} .canonical-primitive-surface`)
         .first();
       const cardStyles = await cardSpecimen.locator('[data-blueprint-primitive="card"]').evaluate(element => {
         const style = window.getComputedStyle(element);
@@ -478,7 +478,7 @@ describe('Blueprint data-driven pages and screens canvas', () => {
 
       await showItem(page, 'badge');
       const badgeSpecimen = page
-        .frameLocator(`${boundarySelector(boundaryId(projectId, 'primitive', 'badge'))} .canonical-primitive-iframe`)
+        .locator(`${boundarySelector(boundaryId(projectId, 'primitive', 'badge'))} .canonical-primitive-surface`)
         .first();
       const badgeEvidence = await badgeSpecimen.locator('[data-blueprint-primitive="badge"]').evaluate(element => {
         const node = element as HTMLElement;
@@ -495,7 +495,7 @@ describe('Blueprint data-driven pages and screens canvas', () => {
 
       await showItem(page, 'checkbox');
       const checkboxOnSpecimen = page
-        .frameLocator(`${boundarySelector(boundaryId(projectId, 'primitive', 'checkbox'))} .canonical-primitive-iframe`)
+        .locator(`${boundarySelector(boundaryId(projectId, 'primitive', 'checkbox'))} .canonical-primitive-surface`)
         .nth(1);
       const checkboxOnStyles = await checkboxOnSpecimen.locator('.checkbox__box').evaluate(element => {
         const style = window.getComputedStyle(element);
@@ -506,7 +506,7 @@ describe('Blueprint data-driven pages and screens canvas', () => {
 
       await showItem(page, 'switch');
       const switchOnSpecimen = page
-        .frameLocator(`${boundarySelector(boundaryId(projectId, 'primitive', 'switch'))} .canonical-primitive-iframe`)
+        .locator(`${boundarySelector(boundaryId(projectId, 'primitive', 'switch'))} .canonical-primitive-surface`)
         .nth(1);
       const switchOnStyles = await switchOnSpecimen.locator('.switch__track').evaluate(element => {
         const style = window.getComputedStyle(element);
@@ -515,25 +515,31 @@ describe('Blueprint data-driven pages and screens canvas', () => {
       assert.equal(switchOnStyles.background, 'rgb(24, 24, 27)', 'on switch should use the default color.primary track');
 
       await showItem(page, 'slider');
-      const sliderFrame = (title: string) => page.frameLocator(
-        `${boundarySelector(boundaryId(projectId, 'primitive', 'slider'))} .canonical-primitive-iframe[title="Slider · ${title}"]`
+      const sliderFrame = (title: string) => page.locator(
+        `${boundarySelector(boundaryId(projectId, 'primitive', 'slider'))} .canonical-primitive-surface[aria-label="Slider · ${title}"]`
       ).first();
       const sliderFills: string[] = [];
       for (const title of ['primary · default · normal', 'secondary · default · normal', 'contrast · default · normal']) {
-        sliderFills.push(await sliderFrame(title).locator('.slider__fill').evaluate(element => window.getComputedStyle(element).backgroundColor));
+        const target = sliderFrame(title);
+        await target.scrollIntoViewIfNeeded();
+        await target.locator('.slider__fill').waitFor({ state: 'attached', timeout: 5000 });
+        sliderFills.push(await target.locator('.slider__fill').evaluate(element => window.getComputedStyle(element).backgroundColor));
       }
       assert.equal(sliderFills[0], 'rgb(24, 24, 27)', 'primary slider should use the default color.primary fill');
       assert.equal(sliderFills[1], 'rgb(113, 113, 122)', 'secondary slider should use the default color.muted fill');
       assert.equal(sliderFills[2], 'rgb(24, 24, 27)', 'contrast slider should use the default color.foreground fill');
+      const disabledSlider = sliderFrame('primary · default · disabled');
+      await disabledSlider.scrollIntoViewIfNeeded();
+      await disabledSlider.locator('[data-blueprint-primitive="slider"]').waitFor({ state: 'attached', timeout: 5000 });
       assert.equal(
-        await sliderFrame('primary · default · disabled').locator('[data-blueprint-primitive="slider"]').evaluate(element => window.getComputedStyle(element).opacity),
+        await disabledSlider.locator('[data-blueprint-primitive="slider"]').evaluate(element => window.getComputedStyle(element).opacity),
         '0.5',
         'disabled slider should dim the whole control'
       );
 
       await showItem(page, 'alert-dialog');
       const destructiveDialog = page
-        .frameLocator(`${boundarySelector(boundaryId(projectId, 'primitive', 'alert-dialog'))} .canonical-primitive-iframe`)
+        .locator(`${boundarySelector(boundaryId(projectId, 'primitive', 'alert-dialog'))} .canonical-primitive-surface`)
         .nth(1);
       const confirmStyles = await destructiveDialog.locator('.alert-dialog__action--confirm').evaluate(element => {
         const style = window.getComputedStyle(element);
@@ -629,13 +635,14 @@ describe('Blueprint data-driven pages and screens canvas', () => {
         try {
           const readCanonicalStyle = async (page: Page): Promise<string> => {
             await showItem(page, item.primitiveId);
-            const frameSelector = `${boundarySelector(boundaryId(baseBundle.manifest.project.id, 'primitive', item.primitiveId))} .canonical-primitive-iframe${
-              item.frameTitle ? `[title="${escapeAttribute(item.frameTitle)}"]` : ''
+            const surfaceSelector = `${boundarySelector(boundaryId(baseBundle.manifest.project.id, 'primitive', item.primitiveId))} .canonical-primitive-surface${
+              item.frameTitle ? `[aria-label="${escapeAttribute(item.frameTitle)}"]` : ''
             }`;
-            const value = await page
-              .frameLocator(frameSelector)
-              .first()
-              .locator(`[data-blueprint-primitive="${item.primitiveId}"]`)
+            const target = page.locator(surfaceSelector).first();
+            await target.scrollIntoViewIfNeeded();
+            const primitiveNode = target.locator(`[data-blueprint-primitive="${item.primitiveId}"]`);
+            await primitiveNode.waitFor({ state: 'attached', timeout: 5000 });
+            const value = await primitiveNode
               .evaluate((element, property) => window.getComputedStyle(element).getPropertyValue(property), item.cssProperty);
             assert.ok(value.trim().length > 0, `canonical ${item.primitiveId} should expose computed ${item.cssProperty}`);
             return value;
@@ -665,52 +672,50 @@ describe('Blueprint data-driven pages and screens canvas', () => {
         const problems: string[] = [];
         for (const primitive of bundle.primitives.primitives) {
           const item = await showItem(page, primitive.id);
-          await page.waitForFunction(() =>
-            [...document.querySelectorAll<HTMLIFrameElement>('.board-primitives iframe.canonical-primitive-iframe')].every(frame => frame.style.height !== '')
-          );
-          for (const handle of await item.locator('iframe.canonical-primitive-iframe').elementHandles()) {
-            const title = await handle.getAttribute('title');
-            const frame = await handle.contentFrame();
-            assert.ok(frame, `${title} should expose its document`);
-            await frame.waitForLoadState();
-            const issues = await frame.evaluate(() => {
-              const found: string[] = [];
-              const doc = document.documentElement;
-              if (doc.scrollWidth > innerWidth + 1 || doc.scrollHeight > innerHeight + 1) {
-                found.push(`document ${doc.scrollWidth}x${doc.scrollHeight} exceeds cell ${innerWidth}x${innerHeight}`);
-              }
-              const primitiveRoot = document.querySelector('[data-blueprint-primitive]');
-              if (!primitiveRoot) {
-                return found;
-              }
-              // A root with `display: contents` draws no box, so its children hold the extent that the cell must fit.
-              const drawn = getComputedStyle(primitiveRoot).display === 'contents' ? [...primitiveRoot.children] : [primitiveRoot];
-              const rects = drawn.map(element => element.getBoundingClientRect());
-              const bounds = {
-                left: Math.min(...rects.map(rect => rect.left)),
-                top: Math.min(...rects.map(rect => rect.top)),
-                right: Math.max(...rects.map(rect => rect.right)),
-                bottom: Math.max(...rects.map(rect => rect.bottom))
-              };
-              if (bounds.left < -1 || bounds.top < -1 || bounds.right > innerWidth + 1 || bounds.bottom > innerHeight + 1) {
-                found.push(`root extent ${Math.round(bounds.left)},${Math.round(bounds.top)} to ${Math.round(bounds.right)},${Math.round(bounds.bottom)} leaves cell ${innerWidth}x${innerHeight}`);
-              }
-              for (const element of primitiveRoot.querySelectorAll('*')) {
-                let clipped = false;
-                for (let ancestor = element.parentElement; ancestor && ancestor !== primitiveRoot.parentElement; ancestor = ancestor.parentElement) {
-                  if (getComputedStyle(ancestor).overflowX !== 'visible') {
-                    clipped = true;
-                  }
-                }
-                const rect = element.getBoundingClientRect();
-                if (!clipped && rect.width > 0 && (rect.left < bounds.left - 1 || rect.right > bounds.right + 1)) {
-                  found.push(`${element.tagName.toLowerCase()}.${element.className} spills ${Math.round(Math.max(bounds.left - rect.left, rect.right - bounds.right))}px past the root`);
+          await waitForPreviews(item);
+          const issuesList = await item.locator('.canonical-primitive-surface').evaluateAll(surfaces => surfaces.flatMap(surface => {
+            const host = surface as HTMLElement;
+            const title = host.getAttribute('aria-label') ?? '';
+            const shadow = host.shadowRoot;
+            const found: string[] = [];
+            if (!shadow) return [`${title}: missing shadowRoot`];
+            const cellWidth = host.clientWidth;
+            const cellHeight = host.clientHeight;
+            if (host.scrollWidth > cellWidth + 1 || host.scrollHeight > cellHeight + 1) {
+              found.push(`document ${host.scrollWidth}x${host.scrollHeight} exceeds cell ${cellWidth}x${cellHeight}`);
+            }
+            const primitiveRoot = shadow.querySelector<HTMLElement>('[data-blueprint-primitive]');
+            if (!primitiveRoot) return found.map(issue => `${title}: ${issue}`);
+            // A root with `display: contents` draws no box, so its children hold the extent that the cell must fit.
+            const drawn = getComputedStyle(primitiveRoot).display === 'contents' ? [...primitiveRoot.children] : [primitiveRoot];
+            const hostRect = host.getBoundingClientRect();
+            const rects = drawn.map(element => element.getBoundingClientRect());
+            const bounds = {
+              left: Math.min(...rects.map(rect => rect.left - hostRect.left)),
+              top: Math.min(...rects.map(rect => rect.top - hostRect.top)),
+              right: Math.max(...rects.map(rect => rect.right - hostRect.left)),
+              bottom: Math.max(...rects.map(rect => rect.bottom - hostRect.top))
+            };
+            if (bounds.left < -1 || bounds.top < -1 || bounds.right > cellWidth + 1 || bounds.bottom > cellHeight + 1) {
+              found.push(`root extent ${Math.round(bounds.left)},${Math.round(bounds.top)} to ${Math.round(bounds.right)},${Math.round(bounds.bottom)} leaves cell ${cellWidth}x${cellHeight}`);
+            }
+            for (const element of primitiveRoot.querySelectorAll('*')) {
+              let clipped = false;
+              for (let ancestor = element.parentElement; ancestor && ancestor !== primitiveRoot.parentElement; ancestor = ancestor.parentElement) {
+                if (getComputedStyle(ancestor).overflowX !== 'visible') {
+                  clipped = true;
                 }
               }
-              return found;
-            });
-            problems.push(...issues.map(issue => `${title}: ${issue}`));
-          }
+              const rect = element.getBoundingClientRect();
+              const relLeft = rect.left - hostRect.left;
+              const relRight = rect.right - hostRect.left;
+              if (!clipped && rect.width > 0 && (relLeft < bounds.left - 1 || relRight > bounds.right + 1)) {
+                found.push(`${element.tagName.toLowerCase()}.${element.className} spills ${Math.round(Math.max(bounds.left - relLeft, relRight - bounds.right))}px past the root`);
+              }
+            }
+            return found.map(issue => `${title}: ${issue}`);
+          }));
+          problems.push(...issuesList);
         }
         assert.deepEqual(problems, [], `${bundle.manifest.project.id} primitive specimens should not overflow`);
       } finally {
@@ -818,9 +823,9 @@ describe('Blueprint data-driven pages and screens canvas', () => {
           const frame = page.locator(screenFrameSelector(boundaryId(projectId, 'screen', screen.id), condition.state));
           await revealScreenFrame(page, frame);
           assert.equal(
-            await frame.locator('.canonical-prototype-screen[data-prototype-render-mode="canonical-app-owned"] .canonical-prototype-iframe').count(),
+            await frame.locator('.canonical-prototype-screen[data-prototype-render-mode="canonical-app-owned"] .canonical-prototype-surface').count(),
             1,
-            `${label} should render one canonical sandboxed prototype`
+            `${label} should render one canonical prototype surface`
           );
           assert.equal(await frame.locator('.prototype-compile-error').count(), 0, `${label} prototype should compile`);
           const prototype = await screenPrototype(page, boundaryId(projectId, 'screen', screen.id), condition.state);
@@ -1030,7 +1035,7 @@ describe('Blueprint data-driven pages and screens canvas', () => {
         'Every screen frame should render its canonical prototype rather than a projected section template'
       );
       const frame = page.locator(screenFrameSelector('mira-ai/screen/chat'));
-      const prototypeText = await (await screenPrototype(page, 'mira-ai/screen/chat')).locator('body').innerText();
+      const prototypeText = await (await screenPrototype(page, 'mira-ai/screen/chat')).locator('.bp-shadow-body').innerText();
       assert.match(prototypeText, /Why did churn jump in Q3\?/);
       assert.match(prototypeText, /Three drivers explain 71% of the Q3 increase\./);
       assert.match(prototypeText, /Retention export/);
@@ -1067,13 +1072,15 @@ describe('Blueprint data-driven pages and screens canvas', () => {
         assert.ok(primitive, `${use.primitiveId} should be declared`);
         await showItem(primitivesPage, use.primitiveId);
         const screenSignature = await primitiveSignature(featured.locator(`[data-blueprint-primitive="${use.primitiveId}"]`));
+        const boardSurface = primitivesPage
+          .locator(
+            `${boundarySelector(boundaryId(projectId, 'primitive', use.primitiveId))} .canonical-primitive-surface[aria-label="${escapeAttribute(`${primitive.name} · ${use.variant} · ${primitive.sizes.default} · ${use.state}`)}"]`
+          )
+          .first();
+        await boardSurface.scrollIntoViewIfNeeded();
+        await boardSurface.locator(`[data-blueprint-primitive="${use.primitiveId}"]`).waitFor({ state: 'attached', timeout: 5000 });
         const boardSignature = await primitiveSignature(
-          primitivesPage
-            .frameLocator(
-              `${boundarySelector(boundaryId(projectId, 'primitive', use.primitiveId))} .canonical-primitive-iframe[title="${escapeAttribute(`${primitive.name} · ${use.variant} · ${primitive.sizes.default} · ${use.state}`)}"]`
-            )
-            .first()
-            .locator(`[data-blueprint-primitive="${use.primitiveId}"]`)
+          boardSurface.locator(`[data-blueprint-primitive="${use.primitiveId}"]`)
         );
         assert.equal(screenSignature.boundaryId, boundaryId(projectId, 'primitive', use.primitiveId), `screen ${use.primitiveId} should be the governed primitive boundary`);
         assert.deepEqual(
@@ -1137,7 +1144,7 @@ describe('Blueprint data-driven pages and screens canvas', () => {
       assert.match(await selected.getAttribute('class') ?? '', /bp-chrome-selected/);
       assert.equal(await page.locator('.bp-chrome-selection-layer').count(), 0, 'A click on a frame that is not mounted should not select a boundary the person cannot see');
       await page.clock.runFor(2000);
-      await selected.locator('.canonical-prototype-iframe').waitFor({ state: 'attached', timeout: 5000 });
+      await selected.locator('.canonical-prototype-surface').waitFor({ state: 'attached', timeout: 5000 });
     } finally {
       await page.close();
     }
@@ -1159,21 +1166,21 @@ describe('Blueprint data-driven pages and screens canvas', () => {
     }, bundle);
     try {
       await page.goto(`${baseUrl}?board=screens`);
-      await page.locator('.board-screens .canonical-prototype-iframe').first().waitFor({ state: 'attached', timeout: 5000 });
+      await page.locator('.board-screens .canonical-prototype-surface[data-blueprint-ready="true"]').first().waitFor({ state: 'attached', timeout: 5000 });
       await revealScreenFrame(page, page.locator('.board-screens .frame[data-screen-id="home"]'));
       await page.waitForFunction(() => {
         const view = document.getElementById('viewport')!.getBoundingClientRect();
         return [...document.querySelectorAll('.board-screens .canonical-prototype-screen')].every(screen => {
           const box = screen.getBoundingClientRect();
           const inView = box.right > view.left && box.left < view.right && box.bottom > view.top && box.top < view.bottom;
-          return !inView || screen.querySelector('.canonical-prototype-iframe');
+          return !inView || screen.querySelector('.canonical-prototype-surface[data-blueprint-ready="true"]');
         });
       }, undefined, { timeout: 10000 });
-      const documents = await page.locator('.board-screens .canonical-prototype-iframe').evaluateAll(frames => frames.map(frame => frame.getAttribute('srcdoc') ?? ''));
+      const documents = await page.locator('.board-screens .canonical-prototype-surface').evaluateAll(surfaces => surfaces.map(surface => surface.shadowRoot?.innerHTML ?? ''));
       const elementCounts = documents.map(html => html.match(/<[a-z]/gi)?.length ?? 0);
       assert.ok(Math.max(...elementCounts) > 300, 'The fixture must mount a frame with many elements, or this test proves nothing.');
-      await page.locator('.board-screens .canonical-prototype-iframe').evaluateAll(frames => {
-        for (const frame of frames) frame.closest<HTMLElement>('.canonical-prototype-screen')!.dataset.testThumbnail = 'mounted';
+      await page.locator('.board-screens .canonical-prototype-surface').evaluateAll(surfaces => {
+        for (const surface of surfaces) surface.closest<HTMLElement>('.canonical-prototype-screen')!.dataset.testThumbnail = 'mounted';
       });
       await page.waitForFunction(count => (window as unknown as { __thumbnailUrls: string[] }).__thumbnailUrls.length >= count, documents.length, { timeout: 30000 });
 
@@ -1181,7 +1188,7 @@ describe('Blueprint data-driven pages and screens canvas', () => {
       assert.ok(view);
       await page.mouse.move(view.x + 8, view.y + 8);
       await page.mouse.wheel(0, 40000);
-      await page.waitForFunction(() => document.querySelectorAll('.board-screens .canonical-prototype-iframe').length === 0, undefined, { timeout: 5000 });
+      await page.waitForFunction(() => document.querySelectorAll('.board-screens .canonical-prototype-surface').length === 0, undefined, { timeout: 5000 });
       const shown = await page.locator('[data-test-thumbnail="mounted"] .bp-chrome-frame-placeholder-thumbnail').evaluateAll(async images => Promise.all(images.map(async image => {
         const element = image as HTMLImageElement;
         await element.decode();
@@ -1212,16 +1219,16 @@ describe('Blueprint data-driven pages and screens canvas', () => {
     }, bundle);
     try {
       await page.goto(`${baseUrl}?board=screens&page=web`);
-      await page.waitForFunction(() => document.querySelectorAll('.board-screens .canonical-prototype-iframe').length === 2, undefined, { timeout: 10000 });
-      const documents = await page.locator('.board-screens .canonical-prototype-iframe').evaluateAll(frames => frames.map(frame => frame.getAttribute('srcdoc')));
-      assert.equal(documents[0], documents[1], 'Both presets should compile to the same html');
+      await page.waitForFunction(() => document.querySelectorAll('.board-screens .canonical-prototype-surface[data-blueprint-ready="true"]').length === 2, undefined, { timeout: 10000 });
+      const documents = await page.locator('.board-screens .canonical-prototype-surface').evaluateAll(surfaces => surfaces.map(surface => surface.shadowRoot?.querySelector('.bp-shadow-body')?.innerHTML ?? ''));
+      assert.equal(documents[0], documents[1], 'Both presets should compile to the same body html');
       await page.waitForFunction(() => (window as unknown as { __thumbnailUrls: string[] }).__thumbnailUrls.length >= 2, undefined, { timeout: 8000 }).catch(() => undefined);
 
       const view = await page.locator('#viewport').boundingBox();
       assert.ok(view);
       await page.mouse.move(view.x + 8, view.y + 8);
       await page.mouse.wheel(0, 40000);
-      await page.waitForFunction(() => document.querySelectorAll('.board-screens .canonical-prototype-iframe').length === 0, undefined, { timeout: 5000 });
+      await page.waitForFunction(() => document.querySelectorAll('.board-screens .canonical-prototype-surface').length === 0, undefined, { timeout: 5000 });
       const shapes = await page.locator('.board-screens .canonical-prototype-screen').evaluateAll(async hosts => Promise.all(hosts.map(async host => {
         const image = host.querySelector<HTMLImageElement>('.bp-chrome-frame-placeholder-thumbnail');
         if (!image) return undefined;
@@ -1328,9 +1335,22 @@ async function showItem(page: Page, id: string): Promise<Locator> {
 }
 
 async function waitForPreviews(item: Locator): Promise<void> {
-  for (const handle of await item.locator('iframe.canonical-primitive-iframe').elementHandles()) {
-    const frame = await handle.contentFrame();
-    await frame?.waitForSelector('[data-blueprint-primitive], [data-blueprint-component]', { state: 'attached', timeout: 5000 });
+  const cells = item.locator('.bp-chrome-specimen-cell');
+  const count = await cells.count();
+  for (let index = 0; index < count; index += 1) {
+    const cell = cells.nth(index);
+    if (await cell.locator('.bp-chrome-specimen-empty').count() > 0) continue;
+    await cell.scrollIntoViewIfNeeded();
+    const surface = cell.locator('.canonical-primitive-surface[data-blueprint-ready="true"]');
+    await surface.waitFor({ state: 'attached', timeout: 5000 });
+    await surface.locator('[data-blueprint-primitive], [data-blueprint-component]').first().waitFor({ state: 'attached', timeout: 5000 });
+    await surface.evaluate(node => new Promise<void>(resolve => {
+      if ((node as HTMLElement).style.height !== '') {
+        resolve();
+        return;
+      }
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    }));
   }
 }
 
@@ -1354,7 +1374,7 @@ async function openScreensBoard(bundle: BlueprintProjectBundle): Promise<Page> {
     return [...document.querySelectorAll('.board-screens .canonical-prototype-screen')].every(screen => {
       const box = screen.getBoundingClientRect();
       const inView = box.right > view.left && box.left < view.right && box.bottom > view.top && box.top < view.bottom;
-      return !inView || screen.querySelector('.canonical-prototype-iframe, .prototype-compile-error');
+      return !inView || screen.querySelector('.canonical-prototype-surface[data-blueprint-ready="true"], .prototype-compile-error');
     });
   }, undefined, { timeout: 10000 });
   return page;
@@ -1376,7 +1396,7 @@ async function revealScreenFrame(page: Page, frame: Locator): Promise<void> {
     await page.mouse.move(pan.x, pan.y);
     await page.mouse.wheel(pan.dx, pan.dy);
   }
-  await frame.locator('.canonical-prototype-iframe, .prototype-compile-error').first().waitFor({ state: 'attached', timeout: 5000 });
+  await frame.locator('.canonical-prototype-surface[data-blueprint-ready="true"], .prototype-compile-error').first().waitFor({ state: 'attached', timeout: 5000 });
 }
 
 async function collectPrimitiveRecords(page: Page): Promise<VisibleBoundaryRecord[]> {
@@ -1471,9 +1491,9 @@ function mutatePrototypeSource(bundle: BlueprintProjectBundle, sourcePath: strin
   return cloned;
 }
 
-async function screenPrototype(page: Page, screenBoundaryId: string, state = 'default'): Promise<FrameLocator> {
+async function screenPrototype(page: Page, screenBoundaryId: string, state = 'default'): Promise<Locator> {
   await revealScreenFrame(page, page.locator(screenFrameSelector(screenBoundaryId, state)).first());
-  const prototype = page.frameLocator(`${screenFrameSelector(screenBoundaryId, state)} .canonical-prototype-iframe`);
+  const prototype = page.locator(`${screenFrameSelector(screenBoundaryId, state)} .canonical-prototype-surface[data-blueprint-ready="true"]`);
   await prototype.locator('[data-blueprint-screen]').waitFor({ state: 'attached', timeout: 5000 });
   return prototype;
 }

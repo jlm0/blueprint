@@ -584,10 +584,10 @@ describe('Blueprint MCP and template governance', () => {
           await page.locator('.bp-chrome-agent-frame-focus[data-focus-boundary-ids~="mira-ai/primitive/button"] .bp-chrome-agent-frame-focus-box').first().waitFor();
           const buttonFocus = await page.evaluate(() => {
             const layer = document.querySelector<HTMLElement>('.bp-chrome-agent-frame-focus');
-            const frame = layer?.parentElement?.querySelector<HTMLIFrameElement>('iframe.canonical-prototype-iframe');
+            const frame = layer?.parentElement?.querySelector<HTMLElement>('.canonical-prototype-surface:not(.bp-chrome-before-surface)');
             const box = layer?.querySelector<HTMLElement>('.bp-chrome-agent-frame-focus-box');
             return {
-              frameUnchanged: frame?.srcdoc.includes('data-blueprint-agent-focus') === false,
+              frameUnchanged: (frame?.shadowRoot?.innerHTML.includes('data-blueprint-agent-focus') ?? true) === false,
               width: box ? parseFloat(box.style.width) : 0,
               height: box ? parseFloat(box.style.height) : 0
             };
@@ -647,8 +647,8 @@ describe('Blueprint MCP and template governance', () => {
           const preservedTransform = await page.locator('#world').getAttribute('style');
           const screenCssPath = path.join(projectCopy, 'prototype/screens/workspace.css');
           await writeFile(screenCssPath, `${await readFile(screenCssPath, 'utf8')}\n[data-blueprint-screen="workspace"] { --blueprint-live-test: 1; }\n`, 'utf8');
-          await page.waitForFunction(() => [...document.querySelectorAll<HTMLIFrameElement>('iframe.canonical-prototype-iframe')]
-            .some(frame => frame.srcdoc.includes('blueprint-live-test')));
+          await page.waitForFunction(() => [...document.querySelectorAll<HTMLElement>('.canonical-prototype-surface:not(.bp-chrome-before-surface)')]
+            .some(surface => surface.shadowRoot?.innerHTML.includes('blueprint-live-test')));
           await page.locator('[data-boundary-id="mira-ai/screen/workspace"].bp-chrome-agent-focus').first().waitFor();
 
           await page.evaluate(() => {
@@ -656,8 +656,8 @@ describe('Blueprint MCP and template governance', () => {
             const record = window as Window & { __BLUEPRINT_COMPLETE_SAW_EDIT__?: boolean };
             new MutationObserver(() => {
               if (status?.dataset.phase !== 'complete' || record.__BLUEPRINT_COMPLETE_SAW_EDIT__ !== undefined) return;
-              record.__BLUEPRINT_COMPLETE_SAW_EDIT__ = [...document.querySelectorAll<HTMLIFrameElement>('iframe.canonical-prototype-iframe')]
-                .some(frame => frame.srcdoc.includes('blueprint-complete-test'));
+              record.__BLUEPRINT_COMPLETE_SAW_EDIT__ = [...document.querySelectorAll<HTMLElement>('.canonical-prototype-surface:not(.bp-chrome-before-surface)')]
+                .some(surface => surface.shadowRoot?.innerHTML.includes('blueprint-complete-test'));
             }).observe(status!, { attributes: true, attributeFilter: ['data-phase'] });
           });
           const editPatch = `await tools.apply_patch("*** Update File: design/blueprint/prototype/screens/workspace.css")`;
@@ -727,14 +727,14 @@ describe('Blueprint MCP and template governance', () => {
         try {
           const page = await browser.newPage();
           await page.goto(`${server.url}?board=screens`);
-          await page.locator('[data-board-root="screens"] iframe.canonical-prototype-iframe').first().waitFor({ timeout: 20_000 });
+          await page.locator('[data-board-root="screens"] .canonical-prototype-surface[data-blueprint-ready="true"]').first().waitFor({ timeout: 20_000 });
           await page.evaluate(() => {
             const status = document.querySelector<HTMLElement>('.bp-chrome-agent-status');
             const record = window as Window & { __BLUEPRINT_COMPLETE_SAW_EDIT__?: boolean };
             new MutationObserver(() => {
               if (status?.dataset.phase !== 'complete' || record.__BLUEPRINT_COMPLETE_SAW_EDIT__ !== undefined) return;
-              record.__BLUEPRINT_COMPLETE_SAW_EDIT__ = [...document.querySelectorAll<HTMLIFrameElement>('iframe.canonical-prototype-iframe')]
-                .some(frame => frame.srcdoc.includes('blueprint-unwatched-test'));
+              record.__BLUEPRINT_COMPLETE_SAW_EDIT__ = [...document.querySelectorAll<HTMLElement>('.canonical-prototype-surface:not(.bp-chrome-before-surface)')]
+                .some(surface => surface.shadowRoot?.innerHTML.includes('blueprint-unwatched-test'));
             }).observe(status!, { attributes: true, attributeFilter: ['data-phase'] });
           });
           const screenCssPath = path.join(projectCopy, 'prototype/screens/workspace.css');
@@ -788,7 +788,7 @@ describe('Blueprint MCP and template governance', () => {
             await route.continue();
           });
           await page.goto(`${server.url}?board=screens`);
-          await page.locator('[data-board-root="screens"] iframe.canonical-prototype-iframe').first().waitFor({ timeout: 20_000 });
+          await page.locator('[data-board-root="screens"] .canonical-prototype-surface[data-blueprint-ready="true"]').first().waitFor({ timeout: 20_000 });
           await page.evaluate(() => {
             const record = window as Window & { __BLUEPRINT_TEST_EVENTS__?: number };
             record.__BLUEPRINT_TEST_EVENTS__ = 0;
@@ -817,8 +817,8 @@ describe('Blueprint MCP and template governance', () => {
           await page.waitForFunction(() => (window as Window & { __BLUEPRINT_TEST_EVENTS__?: number }).__BLUEPRINT_TEST_EVENTS__ === 3);
           releaseFirstRequest();
 
-          await page.waitForFunction(() => [...document.querySelectorAll<HTMLIFrameElement>('iframe.canonical-prototype-iframe')]
-            .some(frame => frame.srcdoc.includes('blueprint-held-apply-3')), undefined, { timeout: 20_000 });
+          await page.waitForFunction(() => [...document.querySelectorAll<HTMLElement>('.canonical-prototype-surface:not(.bp-chrome-before-surface)')]
+            .some(surface => surface.shadowRoot?.innerHTML.includes('blueprint-held-apply-3')), undefined, { timeout: 20_000 });
           await page.waitForFunction(() => document.querySelector<HTMLElement>('.bp-chrome-changes')?.dataset.marks !== 'pending', undefined, { timeout: 20_000 });
           assert.equal(snapshotRequests, 2, 'The second event must fetch the revision that the first apply already shows, or this test proves nothing.');
           assert.equal(await page.locator('.bp-chrome-agent-status').getAttribute('data-phase'), 'working');
@@ -844,11 +844,11 @@ describe('Blueprint MCP and template governance', () => {
           const pageErrors: string[] = [];
           page.on('pageerror', error => pageErrors.push(error.message));
           await page.goto(`${server.url}?board=screens`);
-          await page.locator('[data-board-root="screens"] iframe.canonical-prototype-iframe').first().waitFor({ timeout: 20_000 });
+          await page.locator('[data-board-root="screens"] .canonical-prototype-surface[data-blueprint-ready="true"]').first().waitFor({ timeout: 20_000 });
           const screenCssPath = path.join(projectCopy, 'prototype/screens/workspace.css');
           await writeFile(screenCssPath, `${await readFile(screenCssPath, 'utf8')}\n/* @font-face { font-family: "Old Sans"; src: url("fonts/old%ZZ.woff2"); } */\n[data-blueprint-screen="workspace"] { --blueprint-font-comment-test: 1; }\n`, 'utf8');
-          await page.waitForFunction(() => [...document.querySelectorAll<HTMLIFrameElement>('iframe.canonical-prototype-iframe')]
-            .some(frame => frame.srcdoc.includes('blueprint-font-comment-test')), undefined, { timeout: 20_000 });
+          await page.waitForFunction(() => [...document.querySelectorAll<HTMLElement>('.canonical-prototype-surface:not(.bp-chrome-before-surface)')]
+            .some(surface => surface.shadowRoot?.innerHTML.includes('blueprint-font-comment-test')), undefined, { timeout: 20_000 });
           await page.reload();
           await page.locator('.bp-chrome-section-button').first().waitFor({ timeout: 20_000 });
           assert.deepEqual(pageErrors, []);
@@ -872,7 +872,7 @@ describe('Blueprint MCP and template governance', () => {
         try {
           const page = await browser.newPage();
           await page.goto(`${server.url}?board=screens`);
-          await page.locator('[data-board-root="screens"] iframe.canonical-prototype-iframe').first().waitFor({ timeout: 20_000 });
+          await page.locator('[data-board-root="screens"] .canonical-prototype-surface[data-blueprint-ready="true"]').first().waitFor({ timeout: 20_000 });
           const fonts = await page.evaluate(() => document.getElementById('bp-project-fonts')?.textContent ?? '');
           const origin = new URL(server.url).origin;
           assert.match(fonts, /font-family: "Inter Tight"/);
@@ -898,7 +898,7 @@ describe('Blueprint MCP and template governance', () => {
         try {
           const page = await browser.newPage();
           await page.goto(`${server.url}?board=screens`);
-          await page.locator('[data-board-root="screens"] iframe.canonical-prototype-iframe').first().waitFor({ timeout: 20_000 });
+          await page.locator('[data-board-root="screens"] .canonical-prototype-surface[data-blueprint-ready="true"]').first().waitFor({ timeout: 20_000 });
           await page.evaluate(() => {
             const record = window as Window & { __BLUEPRINT_INJECTED_FAULT__?: boolean };
             const getElementById = document.getElementById.bind(document);
@@ -918,8 +918,8 @@ describe('Blueprint MCP and template governance', () => {
           await page.waitForFunction(() => Object.values((window as Window & { __BLUEPRINT_PROJECT_BUNDLE__?: { prototypeSourceContents: Record<string, string> } }).__BLUEPRINT_PROJECT_BUNDLE__?.prototypeSourceContents ?? {})
             .some(source => source.includes('blueprint-later-comment')), undefined, { timeout: 20_000 });
           await waitForAppliedLiveChange(page);
-          await page.waitForFunction(() => [...document.querySelectorAll<HTMLIFrameElement>('iframe.canonical-prototype-iframe')]
-            .some(frame => frame.srcdoc.includes('blueprint-failed-apply-test')), undefined, { timeout: 10_000 });
+          await page.waitForFunction(() => [...document.querySelectorAll<HTMLElement>('.canonical-prototype-surface:not(.bp-chrome-before-surface)')]
+            .some(surface => surface.shadowRoot?.innerHTML.includes('blueprint-failed-apply-test')), undefined, { timeout: 10_000 });
         } finally {
           await browser.close();
         }
@@ -1098,7 +1098,7 @@ describe('Blueprint MCP and template governance', () => {
               candidateLabels: ['Calm', 'Bold']
             }
           });
-          await page.locator('.exploration-frame-slot[data-exploration-candidate-id="bold"] iframe.canonical-prototype-iframe').waitFor({ timeout: 20_000 });
+          await page.locator('.exploration-frame-slot[data-exploration-candidate-id="bold"] .canonical-prototype-surface[data-blueprint-ready="true"]').waitFor({ timeout: 20_000 });
           await waitForAppliedLiveChange(page);
           assert.deepEqual(await frameSlotsOutsideViewport(page, '.exploration-frame-slot'), []);
         } finally {
@@ -1131,7 +1131,7 @@ describe('Blueprint MCP and template governance', () => {
           const screens = JSON.parse(await readFile(screensPath, 'utf8')) as { screens: Array<{ id: string; prototype: { reviewConditions: unknown[] } }> };
           screens.screens.find(screen => screen.id === 'workspace')!.prototype.reviewConditions.push({ id: 'phone-default', framePresetId: 'phone', state: 'default' });
           await writeFile(screensPath, `${JSON.stringify(screens, null, 2)}\n`, 'utf8');
-          await page.locator('.exploration-frame-slot[data-exploration-role="current"] iframe.canonical-prototype-iframe').waitFor({ timeout: 20_000 });
+          await page.locator('.exploration-frame-slot[data-exploration-role="current"] .canonical-prototype-surface[data-blueprint-ready="true"]').waitFor({ timeout: 20_000 });
           await waitForAppliedLiveChange(page);
           assert.deepEqual(await frameSlotsOutsideViewport(page, '.exploration-frame-slot'), []);
         } finally {
@@ -1232,9 +1232,9 @@ describe('Blueprint MCP and template governance', () => {
           });
           await assertEventually(async () => (await (await fetch(new URL('/__blueprint/project', url))).text()).includes('"workspace-hero"'));
           await page.goto(`${url}?board=screens&exploration=workspace-hero`);
-          const boldFrame = page.locator('.exploration-frame-slot[data-exploration-candidate-id="bold"] iframe.canonical-prototype-iframe');
+          const boldFrame = page.locator('.exploration-frame-slot[data-exploration-candidate-id="bold"] .canonical-prototype-surface[data-blueprint-ready="true"]');
           await boldFrame.waitFor();
-          await page.waitForFunction(() => document.querySelectorAll('.exploration-frame-slot iframe.canonical-prototype-iframe').length === 3);
+          await page.waitForFunction(() => document.querySelectorAll('.exploration-frame-slot .canonical-prototype-surface[data-blueprint-ready="true"]').length === 3);
           const boldBox = await boldFrame.boundingBox();
           assert.ok(boldBox);
           await page.mouse.click(boldBox.x + boldBox.width / 2, boldBox.y + boldBox.height * 0.52);
@@ -1273,7 +1273,7 @@ describe('Blueprint MCP and template governance', () => {
         try {
           const page = await browser.newPage({ viewport: { width: 1400, height: 1000 } });
           await page.goto(`${served.url as string}?board=screens`);
-          await page.locator('iframe.canonical-prototype-iframe').first().waitFor();
+          await page.locator('.canonical-prototype-surface[data-blueprint-ready="true"]').first().waitFor();
           const workspaceHtml = path.join(projectCopy, 'prototype/screens/workspace.html');
           const buttonCss = path.join(projectCopy, 'prototype/primitives/button.css');
           const firstPatch = `await tools.apply_patch("*** Update File: design/blueprint/prototype/screens/workspace.html")`;
@@ -1294,13 +1294,23 @@ describe('Blueprint MCP and template governance', () => {
           await workspaceSlot.locator('.bp-chrome-change-layer .bp-chrome-change-box').first().waitFor();
           assert.equal(await workspaceSlot.locator('.frame.bp-chrome-changed').count(), 0);
 
-          const workspaceFrames = 'iframe.canonical-prototype-iframe[data-prototype-target-boundary="mira-ai/screen/workspace"]';
-          const frameShowsEdit = (): Promise<boolean> => page.evaluate(selector => [...document.querySelectorAll<HTMLIFrameElement>(selector)]
-            .every(frame => frame.srcdoc.includes('Growth insights')), workspaceFrames);
+          const workspaceFrames = '.frame[data-boundary-id="mira-ai/screen/workspace"] .canonical-prototype-screen';
+          const frameShowsEdit = (): Promise<boolean> => page.evaluate(selector => [...document.querySelectorAll<HTMLElement>(selector)]
+            .every(host => {
+              const active = host.dataset.changeView === 'before'
+                ? host.querySelector<HTMLElement>(':scope > .bp-chrome-before-surface')
+                : host.querySelector<HTMLElement>(':scope > .canonical-prototype-surface:not(.bp-chrome-before-surface)');
+              return active?.shadowRoot?.innerHTML.includes('Growth insights') ?? false;
+            }), workspaceFrames);
           await page.locator('.bp-chrome-changes-toggle').click();
           await page.locator('.bp-chrome-changes-toggle[aria-pressed="true"]').waitFor();
-          await page.waitForFunction(selector => [...document.querySelectorAll<HTMLIFrameElement>(selector)]
-            .every(frame => frame.srcdoc.includes('Growth research')), workspaceFrames);
+          await page.waitForFunction(selector => [...document.querySelectorAll<HTMLElement>(selector)]
+            .every(host => {
+              const active = host.dataset.changeView === 'before'
+                ? host.querySelector<HTMLElement>(':scope > .bp-chrome-before-surface')
+                : host.querySelector<HTMLElement>(':scope > .canonical-prototype-surface:not(.bp-chrome-before-surface)');
+              return active?.shadowRoot?.innerHTML.includes('Growth research') ?? false;
+            }), workspaceFrames);
           await page.locator('.bp-chrome-changes-toggle').click();
           await page.locator('.bp-chrome-changes-toggle[aria-pressed="false"]').waitFor();
           await assertEventually(frameShowsEdit);
@@ -1759,18 +1769,18 @@ describe('Blueprint MCP and template governance', () => {
         try {
           await page.goto(`${url}?board=screens&page=mobile`);
           const frame = page.locator('.board-screens .frame[data-screen-id="hub"]').first();
-          const iframe = frame.locator('.canonical-prototype-iframe').first();
-          await iframe.waitFor({ state: 'attached', timeout: 15000 });
-          const live = await iframe.getAttribute('srcdoc') ?? '';
+          const surface = frame.locator('.canonical-prototype-surface[data-blueprint-ready="true"]').first();
+          await surface.waitFor({ state: 'attached', timeout: 15000 });
+          const live = await surface.evaluate(node => node.shadowRoot?.innerHTML ?? '');
           assert.ok(live.includes(`${origin}/__blueprint/assets/${hashes['prototype/assets/art/eclipse.svg']}`));
           assert.doesNotMatch(live, /;base64,/);
-          const art = iframe.contentFrame().locator('img.hub__art');
+          const art = frame.locator('img.hub__art');
           await art.waitFor({ state: 'attached', timeout: 15000 });
           await page.waitForFunction(() => document.fonts.status === 'loaded');
           await assertEventuallyWithin(() => screenAssetRefs(bundle, 'hub').every(assetRef => assetResponses.get(hashes[assetRef]) === 200));
           assert.deepEqual(failedAssets, []);
           assert.ok(await art.evaluate(image => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0));
-          const faces = await iframe.contentFrame().locator('body').evaluate(async () => {
+          const faces = await page.evaluate(async () => {
             await document.fonts.ready;
             return [...document.fonts].map(face => `${face.family.replaceAll('"', '')}:${face.status}`).sort();
           });
@@ -1814,7 +1824,7 @@ describe('Blueprint MCP and template governance', () => {
           await page.clock.install();
           await page.goto(`${url}?board=screens&page=mobile`);
           await page.locator('.board-screens .frame[data-screen-id="hub"]').first().waitFor({ state: 'attached', timeout: 15000 });
-          for (let attempt = 0; attempt < 40 && await page.locator('.board-screens .canonical-prototype-iframe').count() === 0; attempt += 1) {
+          for (let attempt = 0; attempt < 40 && await page.locator('.board-screens .canonical-prototype-surface[data-blueprint-ready="true"]').count() === 0; attempt += 1) {
             await page.clock.runFor(250);
           }
 
@@ -1902,18 +1912,18 @@ describe('Blueprint MCP and template governance', () => {
         });
         try {
           await page.goto(`${url}?board=screens&page=mobile`);
-          const iframe = page.locator('.board-screens .frame[data-screen-id="hub"] .canonical-prototype-iframe').first();
-          await iframe.waitFor({ state: 'attached', timeout: 15000 });
+          const surface = page.locator('.board-screens .frame[data-screen-id="hub"] .canonical-prototype-surface[data-blueprint-ready="true"]').first();
+          await surface.waitFor({ state: 'attached', timeout: 15000 });
           const servedRevision = await page.evaluate(() => window.__BLUEPRINT_LIVE_RUNTIME__?.revision);
           assert.equal(servedRevision, (await served.settledProject!())?.revision);
 
           const sourcePath = path.join(project, 'prototype/screens/hub.html');
           await writeFile(sourcePath, (await readFile(sourcePath, 'utf8')).replace('Season 04', 'Season 05'));
           const second = await publishedRevisionAfter(served, servedRevision!);
-          await page.waitForFunction(() => document.querySelector('.board-screens .frame[data-screen-id="hub"] .canonical-prototype-iframe')?.getAttribute('srcdoc')?.includes('Season 05'), undefined, { timeout: 15000 });
+          await page.waitForFunction(() => document.querySelector('.board-screens .frame[data-screen-id="hub"] .canonical-prototype-surface')?.shadowRoot?.innerHTML.includes('Season 05'), undefined, { timeout: 15000 });
           await writeFile(sourcePath, (await readFile(sourcePath, 'utf8')).replace('Season 05', 'Season 06'));
           await publishedRevisionAfter(served, second);
-          await page.waitForFunction(() => document.querySelector('.board-screens .frame[data-screen-id="hub"] .canonical-prototype-iframe')?.getAttribute('srcdoc')?.includes('Season 06'), undefined, { timeout: 15000 });
+          await page.waitForFunction(() => document.querySelector('.board-screens .frame[data-screen-id="hub"] .canonical-prototype-surface')?.shadowRoot?.innerHTML.includes('Season 06'), undefined, { timeout: 15000 });
 
           assert.deepEqual(snapshotRequests, [{ base: servedRevision, delta: true }, { base: second, delta: true }]);
           const full = await (await fetch(new URL('/__blueprint/project', url))).json() as BlueprintProjectSnapshot;

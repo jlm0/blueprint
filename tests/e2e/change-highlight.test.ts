@@ -485,8 +485,8 @@ describe('the change highlight of the canvas', () => {
     return canvas.evaluate(value => {
       for (const slot of document.querySelectorAll<HTMLElement>('.frame-slot[data-live-frame-key]')) {
         slot.dataset.guardStamp = String(value);
-        const iframe = slot.querySelector<HTMLIFrameElement>('iframe.canonical-prototype-iframe');
-        if (iframe) iframe.dataset.guardStamp = String(value);
+        const surface = slot.querySelector<HTMLElement>('.canonical-prototype-surface:not(.bp-chrome-before-surface)');
+        if (surface) surface.dataset.guardStamp = `${value}:${surface.dataset.liveApplyCount ?? '0'}`;
       }
     }, stamp);
   }
@@ -497,7 +497,8 @@ describe('the change highlight of the canvas', () => {
       for (const slot of document.querySelectorAll<HTMLElement>('.frame-slot[data-live-frame-key]')) {
         const frame = slot.querySelector<HTMLElement>('.frame');
         if (!frame?.dataset.screenId) continue;
-        const iframe = slot.querySelector<HTMLIFrameElement>('iframe.canonical-prototype-iframe');
+        const surface = slot.querySelector<HTMLElement>('.canonical-prototype-surface:not(.bp-chrome-before-surface)');
+        const expected = `${value}:${surface?.dataset.liveApplyCount ?? '0'}`;
         marks[frame.dataset.screenId] = {
           frameMark: frame.classList.contains('bp-chrome-changed'),
           outlines: [...slot.querySelectorAll<HTMLElement>('.bp-chrome-change-layer .bp-chrome-change-box')].map(box => ({
@@ -506,7 +507,7 @@ describe('the change highlight of the canvas', () => {
             width: Number.parseFloat(box.style.width),
             height: Number.parseFloat(box.style.height)
           })),
-          rebuilt: slot.dataset.guardStamp !== String(value) || iframe?.dataset.guardStamp !== String(value)
+          rebuilt: slot.dataset.guardStamp !== String(value) || surface?.dataset.guardStamp !== expected
         };
       }
       return marks;
@@ -514,10 +515,18 @@ describe('the change highlight of the canvas', () => {
   }
 
   async function canvasDocuments(): Promise<Map<string, string>> {
-    const documents = await canvas.evaluate(() => [...document.querySelectorAll<HTMLElement>('.frame-slot[data-live-frame-key]')].map(slot => [
-      slot.querySelector<HTMLElement>('.frame')?.dataset.screenId ?? '',
-      slot.querySelector<HTMLIFrameElement>('iframe.canonical-prototype-iframe')?.srcdoc ?? ''
-    ] as const));
+    const documents = await canvas.evaluate(() => {
+      const fontsCss = document.getElementById('bp-project-fonts')?.textContent ?? '';
+      return [...document.querySelectorAll<HTMLElement>('.frame-slot[data-live-frame-key]')].map(slot => {
+        const screenId = slot.querySelector<HTMLElement>('.frame')?.dataset.screenId ?? '';
+        const surface = slot.querySelector<HTMLElement>('.canonical-prototype-surface:not(.bp-chrome-before-surface)');
+        const shadowHtml = surface?.shadowRoot?.innerHTML ?? '';
+        const width = surface?.clientWidth || 393;
+        const height = surface?.clientHeight || 852;
+        const doc = `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;}</style><style>${fontsCss}</style></head><body><div style="width:${width}px;height:${height}px;overflow:hidden;"><template shadowrootmode="open">${shadowHtml}</template></div></body></html>`;
+        return [screenId, doc] as const;
+      });
+    });
     return new Map(documents);
   }
 
@@ -626,7 +635,7 @@ describe('the change highlight of the canvas', () => {
     await compare.evaluate('globalThis.__name = target => target');
     await canvas.goto(`${served.url}?board=screens&page=${PAGE_ID}`);
     const frames = GUARD_SCREENS.length + 1;
-    await canvas.waitForFunction(count => document.querySelectorAll('.frame-slot iframe.canonical-prototype-iframe').length === count, frames, { timeout: 30_000 });
+    await canvas.waitForFunction(count => document.querySelectorAll('.frame-slot .canonical-prototype-surface[data-blueprint-ready="true"]').length === count, frames, { timeout: 30_000 });
     await canvas.evaluate(() => {
       const seen = { glow: false, sections: new Set<string>() };
       (globalThis as unknown as { guardSeen: typeof seen }).guardSeen = seen;
@@ -752,7 +761,7 @@ describe('the change highlight of the canvas', () => {
     const file = path.join(project, 'prototype/screens/audit-copy.html');
     const original = await readFile(file, 'utf8');
     const copyShown = (text: string): Promise<unknown> => canvas.waitForFunction(expected => (
-      document.querySelector<HTMLIFrameElement>('.frame[data-screen-id="audit-copy"] iframe.canonical-prototype-iframe')?.srcdoc.includes(expected)
+      document.querySelector<HTMLElement>('.frame[data-screen-id="audit-copy"] .canonical-prototype-surface:not(.bp-chrome-before-surface)')?.shadowRoot?.innerHTML.includes(expected) ?? false
     ), text, { timeout: 20_000 });
     await writeFile(file, original.replace('Your plan renews', 'Your plan ends'), 'utf8');
     await copyShown('Your plan ends');
@@ -770,7 +779,7 @@ describe('the change highlight of the canvas', () => {
       const slot = '.frame-slot:has(.frame[data-screen-id="audit-svg"])';
       await page.locator(`${slot} .bp-chrome-frame-placeholder`).waitFor({ state: 'attached', timeout: 30_000 });
       await page.waitForTimeout(SETTLE_MS);
-      assert.equal(await page.locator(`${slot} iframe.canonical-prototype-iframe`).count(), 0);
+      assert.equal(await page.locator(`${slot} .canonical-prototype-surface`).count(), 0);
       const tokens = path.join(project, 'tokens.json');
       await writeFile(tokens, setToken(await readFile(tokens, 'utf8'), 'audit-art', '#be123c'), 'utf8');
       await page.locator('.bp-chrome-changes').waitFor({ state: 'visible', timeout: 20_000 });
@@ -790,27 +799,20 @@ describe('the change highlight of the canvas', () => {
     await dismissChanges();
     const page = await browser.newPage({ viewport: { width: 1200, height: 700 } });
     try {
-      await page.addInitScript({ content: `
-        globalThis.__name = target => target;
-        globalThis.guardDocuments = [];
-        const post = Worker.prototype.postMessage;
-        Worker.prototype.postMessage = function (message, ...rest) {
-          if (message?.kind === 'document') globalThis.guardDocuments.push(message.target.screenId);
-          post.call(this, message, ...rest);
-        };
-      ` });
+      await page.addInitScript({ content: 'globalThis.__name = target => target;' });
       await page.goto(`${served.url}?board=screens&page=${PAGE_ID}`);
       const slot = '.frame-slot:has(.frame[data-screen-id="audit-hover"])';
       await page.locator(`${slot} .bp-chrome-frame-placeholder`).waitFor({ state: 'attached', timeout: 30_000 });
       await page.waitForTimeout(SETTLE_MS);
-      assert.equal(await page.locator(`${slot} iframe.canonical-prototype-iframe`).count(), 0);
+      assert.equal(await page.locator(`${slot} .canonical-prototype-surface`).count(), 0);
       const tokens = path.join(project, 'tokens.json');
       const current = JSON.parse(await readFile(tokens, 'utf8')).tokenGroups.flatMap((group: { tokens: Array<{ id: string; value: string }> }) => group.tokens).find((token: { id: string }) => token.id === 'audit-hover').value;
       await writeFile(tokens, setToken(await readFile(tokens, 'utf8'), 'audit-hover', current === '#0f766e' ? '#b45309' : '#0f766e'), 'utf8');
       await page.locator('.bp-chrome-changes').waitFor({ state: 'visible', timeout: 20_000 });
       await marksAre(page, 'settled');
+      assert.equal(await page.locator(`${slot}[data-change-diffed="true"]`).count(), 0);
       await page.setViewportSize({ width: 1200, height: 6000 });
-      await page.waitForFunction(() => (globalThis as unknown as { guardDocuments: string[] }).guardDocuments.filter(id => id === 'audit-hover').length >= 2, undefined, { timeout: 20_000 });
+      await page.locator(`${slot}[data-change-diffed="true"]`).waitFor({ state: 'attached', timeout: 20_000 });
       await marksAre(page, 'settled');
       assert.equal(await page.locator('.frame.bp-chrome-changed').count(), 0);
       assert.equal(await page.locator('.bp-chrome-change-box').count(), 0);
@@ -833,7 +835,7 @@ describe('the change highlight of the canvas', () => {
     const page = await browser.newPage({ viewport: { width: 1200, height: viewportHeight } });
     await page.addInitScript({ content: 'globalThis.__name = target => target;' });
     await page.goto(`${served.url}?board=screens&page=${PAGE_ID}`);
-    await page.locator('.frame[data-screen-id="audit-outer"] iframe.canonical-prototype-iframe').waitFor({ state: 'attached', timeout: 30_000 });
+    await page.locator('.frame[data-screen-id="audit-outer"] .canonical-prototype-surface[data-blueprint-ready="true"]').waitFor({ state: 'attached', timeout: 30_000 });
     return page;
   }
 
@@ -898,7 +900,7 @@ describe('the change highlight of the canvas', () => {
         await route.continue();
       });
       await page.goto(`${served.url}?board=screens&page=${PAGE_ID}`);
-      await page.locator('.frame[data-screen-id="audit-outer"] iframe.canonical-prototype-iframe').waitFor({ state: 'attached', timeout: 30_000 });
+      await page.locator('.frame[data-screen-id="audit-outer"] .canonical-prototype-surface[data-blueprint-ready="true"]').waitFor({ state: 'attached', timeout: 30_000 });
       snapshots = 0;
       await editToken('audit-inner');
       await page.locator('.bp-chrome-changes').waitFor({ state: 'visible', timeout: 20_000 });
@@ -930,7 +932,8 @@ describe('the change highlight of the canvas', () => {
       await page.evaluate(() => {
         const append = document.body.append;
         document.body.append = function (...nodes: Array<Node | string>) {
-          if (nodes[0] instanceof HTMLIFrameElement && nodes[0].getAttribute('sandbox') === 'allow-same-origin') throw new Error('The test stops this twin.');
+          const first = nodes[0];
+          if (first instanceof HTMLElement && first.dataset.blueprintDiffContainer === 'true') throw new Error('The test stops this diff.');
           return append.apply(this, nodes);
         };
       });
@@ -951,6 +954,7 @@ describe('the change highlight of the canvas', () => {
     try {
       await page.evaluate(() => {
         const removeProperty = CSSStyleDeclaration.prototype.removeProperty;
+        const removeAttribute = Element.prototype.removeAttribute;
         let armed = true;
         CSSStyleDeclaration.prototype.removeProperty = function (name: string) {
           if (armed && name === 'visibility') {
@@ -958,6 +962,13 @@ describe('the change highlight of the canvas', () => {
             throw new Error('The test stops this swap.');
           }
           return removeProperty.call(this, name);
+        };
+        Element.prototype.removeAttribute = function (name: string) {
+          if (armed && name === 'aria-busy' && this instanceof HTMLElement && this.classList.contains('frame-slot')) {
+            armed = false;
+            throw new Error('The test stops this swap.');
+          }
+          return removeAttribute.call(this, name);
         };
       });
       await editToken('audit-inner');
@@ -1021,23 +1032,14 @@ describe('the change highlight of the canvas', () => {
     const slot = '.frame-slot:has(.frame[data-screen-id="audit-hover"])';
     const marked = `.frame[data-screen-id="audit-hover"].bp-chrome-changed, ${slot} .bp-chrome-change-box`;
     try {
-      await page.addInitScript({ content: `
-        globalThis.__name = target => target;
-        globalThis.guardDocuments = [];
-        const post = Worker.prototype.postMessage;
-        Worker.prototype.postMessage = function (message, ...rest) {
-          if (message?.kind === 'document') globalThis.guardDocuments.push(message.target.screenId);
-          post.call(this, message, ...rest);
-        };
-      ` });
+      await page.addInitScript({ content: 'globalThis.__name = target => target;' });
       await page.goto(`${served.url}?board=screens&page=${PAGE_ID}`);
       await page.locator(`${slot} .bp-chrome-frame-placeholder`).waitFor({ state: 'attached', timeout: 30_000 });
       await page.waitForTimeout(SETTLE_MS);
       await writeFile(css, `${original}\n.audit-hover__card { box-shadow: inset 0 0 0 4px #be123c; }\n`, 'utf8');
       await page.locator('.bp-chrome-changes').waitFor({ state: 'visible', timeout: 20_000 });
       await marksAre(page, 'settled');
-      const documentsOf = (): Promise<string[]> => page.evaluate(() => (globalThis as unknown as { guardDocuments: string[] }).guardDocuments);
-      assert.ok(!(await documentsOf()).includes('audit-hover'), 'A frame out of view must load no document.');
+      assert.equal(await page.locator(`${slot}[data-change-diffed="true"]`).count(), 0, 'A frame out of view must not run a layout diff.');
       assert.equal(await page.locator(marked).count(), 0);
       const inView = (): Promise<boolean> => page.locator(slot).evaluate(element => {
         const box = element.getBoundingClientRect();
@@ -1048,7 +1050,7 @@ describe('the change highlight of the canvas', () => {
       for (let step = 0; step < 200 && !(await inView()); step += 1) await page.mouse.wheel(0, 200);
       assert.equal(await inView(), true, 'The wheel must bring the frame into view, or this test proves nothing.');
       await page.locator(marked).first().waitFor({ state: 'attached', timeout: 20_000 });
-      assert.ok((await documentsOf()).includes('audit-hover'));
+      await page.locator(`${slot}[data-change-diffed="true"]`).waitFor({ state: 'attached', timeout: 20_000 });
     } finally {
       await page.close();
       await writeFile(css, original, 'utf8');
@@ -1062,7 +1064,7 @@ describe('the change highlight of the canvas', () => {
     try {
       await page.addInitScript({ content: 'globalThis.__name = target => target;' });
       await page.goto(`${served.url}?board=screens&page=${PAGE_ID}`);
-      await page.locator('.frame[data-screen-id="home"] iframe.canonical-prototype-iframe').waitFor({ state: 'attached', timeout: 30_000 });
+      await page.locator('.frame[data-screen-id="home"] .canonical-prototype-surface[data-blueprint-ready="true"]').waitFor({ state: 'attached', timeout: 30_000 });
       const css = path.join(project, 'prototype/screens/web-home.css');
       const original = await readFile(css, 'utf8');
       await writeFile(css, `${original}\n[data-blueprint-screen="web-home"] { color: #be123c; background: #fde68a; padding: 40px; }\n`, 'utf8');
@@ -1084,12 +1086,12 @@ describe('the change highlight of the canvas', () => {
       await page.addInitScript({ content: 'globalThis.__name = target => target;' });
       await page.route('**/*frame-output-worker*', route => route.abort());
       await page.goto(`${served.url}?board=screens&page=${PAGE_ID}`);
-      await page.locator('.frame[data-screen-id="audit-plain"] iframe.canonical-prototype-iframe').waitFor({ state: 'attached', timeout: 30_000 });
+      await page.locator('.frame[data-screen-id="audit-plain"] .canonical-prototype-surface[data-blueprint-ready="true"]').waitFor({ state: 'attached', timeout: 30_000 });
       const tokens = path.join(project, 'tokens.json');
       await writeFile(tokens, setToken(await readFile(tokens, 'utf8'), 'audit-art', '#0369a1'), 'utf8');
       await page.waitForFunction(() => {
-        const frames = [...document.querySelectorAll<HTMLIFrameElement>('iframe.canonical-prototype-iframe')];
-        return frames.length > 0 && frames.every(frame => frame.srcdoc.includes('#0369a1'));
+        const surfaces = [...document.querySelectorAll<HTMLElement>('.canonical-prototype-surface:not(.bp-chrome-before-surface)')];
+        return surfaces.length > 0 && surfaces.every(surface => surface.shadowRoot?.innerHTML.includes('#0369a1'));
       }, undefined, { timeout: 30_000 });
       await page.locator('.frame.bp-chrome-changed').first().waitFor({ state: 'attached', timeout: 20_000 });
     } finally {
@@ -1122,7 +1124,7 @@ describe('the change highlight of the canvas', () => {
     });
     await cdp.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false });
     await cdp.detach();
-    assert.ok(heap.includes('canonical-prototype-iframe'), 'The heap snapshot is empty.');
+    assert.ok(heap.includes('canonical-prototype-surface'), 'The heap snapshot is empty.');
     assert.ok(!heap.includes(marker), 'The page still holds the old document.');
     const workerHeap = await frameOutputWorkerHeap();
     assert.ok(workerHeap.length > 0, 'The worker heap snapshot is empty.');
