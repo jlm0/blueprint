@@ -5,17 +5,20 @@ import {
   activeBoardId,
   activeScreenPage,
   boardState,
+  currentCanvasViewKey,
   focusedReviewIsRequested,
   hasScreenPage,
   isVisibleBoard,
   latestChanges,
   project,
   requestedExplorationId,
+  saveCanvasView,
   screenPages,
   setActiveScreenPage
 } from './canvas-state';
 import { canvas, closeOverlaySubnav, itemNav, projectMark, projectName, sectionTitle, switcher } from './chrome';
 import { el } from './dom';
+import { declaredFrameUses } from './frame-uses';
 import {
   DOCUMENT_SECTIONS,
   type DocumentSectionId,
@@ -116,12 +119,44 @@ export function refreshItemNav(): void {
   }
 }
 
+function changedScreenIdsInLatestChanges(): Set<string> {
+  const changedIds = new Set<string>();
+  if (latestChanges.length === 0) return changedIds;
+  const changedBoundaries = new Set<string>();
+  for (const change of latestChanges) {
+    if (change.kind === 'screen') changedIds.add(change.localId);
+    else if (change.kind === 'section') {
+      const screenId = change.localId.split('/')[0];
+      if (screenId) changedIds.add(screenId);
+    } else if (change.screenId) {
+      changedIds.add(change.screenId);
+    }
+    if (change.kind === 'primitive' || change.kind === 'component') {
+      changedBoundaries.add(change.boundaryId);
+    }
+  }
+  if (changedBoundaries.size > 0) {
+    for (const screen of project.screens.screens) {
+      const uses = declaredFrameUses(project, screen).usedBoundaryIds;
+      for (const id of changedBoundaries) {
+        if (uses.has(id)) {
+          changedIds.add(screen.id);
+          break;
+        }
+      }
+    }
+  }
+  return changedIds;
+}
+
 function refreshScreenNav(): void {
   const pageIds = new Set(screenPages.map(page => page.id));
+  const changedScreenIds = changedScreenIdsInLatestChanges();
   const createScreenButton = (screen: ScreenDefinition): HTMLElement => {
     const button = el('button', 'bp-chrome-item') as HTMLButtonElement;
     button.type = 'button';
     button.dataset.screen = screen.id;
+    if (changedScreenIds.has(screen.id)) button.dataset.changed = 'true';
     button.append(el('span', 'bp-chrome-item-label', screenFrameLabel(screen)));
     button.addEventListener('click', () => {
       closeOverlaySubnav();
@@ -137,6 +172,7 @@ function refreshScreenNav(): void {
       label: screenPage.name,
       description: screenPage.description,
       items: screens.map(createScreenButton),
+      changed: screens.some(screen => changedScreenIds.has(screen.id)),
       page: { id: screenPage.id, active: screenPage.id === activeScreenPage, select: () => setScreenPage(screenPage.id) }
     }));
   }
@@ -148,6 +184,7 @@ function createNavGroup(options: {
   label: string;
   description?: string;
   items: HTMLElement[];
+  changed?: boolean;
   page?: { id: string; active: boolean; select: () => void };
 }): HTMLElement {
   const storageKey = navGroupStorageKey(options.key);
@@ -158,6 +195,7 @@ function createNavGroup(options: {
   toggle.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
   const label = el('button', 'bp-chrome-nav-group-label') as HTMLButtonElement;
   label.type = 'button';
+  if (options.changed) label.dataset.changed = 'true';
   label.append(el('span', 'bp-chrome-nav-group-name', options.label), el('span', 'bp-chrome-nav-group-count', String(options.items.length)));
   const list = el('div', 'bp-chrome-nav-group-items');
   list.append(...options.items);
@@ -226,6 +264,9 @@ export function refreshNavigationState(): void {
 }
 
 function setScreenPage(pageId: string, focusScreenId?: string): void {
+  if (activeBoardId === 'screens') {
+    saveCanvasView(currentCanvasViewKey('screens'), canvas.snapshot());
+  }
   setActiveScreenPage(pageId);
   revealNavGroup(`screens:${pageId}`);
   const url = new URL(window.location.href);
@@ -274,7 +315,7 @@ function focusScreenFrames(screenId: string): void {
   const frames = root ? [...root.querySelectorAll<HTMLElement>('.frame-slot')].filter(slot => (
     slot.querySelector<HTMLElement>('.frame')?.dataset.screenId === screenId
   )) : [];
-  if (frames.length > 0) canvas.fitTo(frames);
+  if (frames.length > 0) canvas.fitTo(frames, { animate: true, overview: true });
 }
 
 function sectionIcon(section: SectionId): string {

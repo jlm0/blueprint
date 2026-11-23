@@ -1,7 +1,9 @@
 import './styles.css';
 import { createAgentStatus } from './agent-focus';
 import { createFitButton, showBoard, wireBoards } from './boards';
+import { wireBoundaryPreview } from './boundary-preview';
 import { annotateMountedHost, renderCanvasAnnotations } from './canvas-annotations';
+import { wireOverlayStage } from './canvas-overlay-stage';
 import { createSelectionBar, wireCanvasSelection } from './canvas-selection';
 import {
   declaredScreenPages,
@@ -19,6 +21,7 @@ import { createChrome, stage } from './chrome';
 import { createFindingsPanel } from './design-findings';
 import { mountDocumentBoard } from './document-board';
 import { loadConfiguredProject } from './fixture-projects';
+import { wireFlowConnectors } from './flow-connectors';
 import { wireFrameHost } from './frame-host';
 import {
   connectBlueprintLiveRuntime,
@@ -80,6 +83,9 @@ restoreRequestedSection();
 loadServedLiveSnapshot();
 wireFrameHost(annotateMountedHost);
 wireCanvasSelection();
+wireBoundaryPreview();
+wireOverlayStage();
+wireFlowConnectors();
 
 const requestedScreen = project.screens.screens.find(screen => screen.id === new URLSearchParams(location.search).get('screen'));
 

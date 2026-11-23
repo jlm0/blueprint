@@ -1,17 +1,22 @@
 import type { CanvasProjectBundle } from '../core/types';
-import type { PrototypeReviewSelectionRequest } from '../prototype/compiler';
+import { type PrototypeReviewSelectionRequest, createCompileSession } from '../prototype/compiler';
+import { annotateMountedHost } from './canvas-annotations';
 import { frameMounterByRoot, waitForPrototypeFrames } from './boards';
 import { renderCanvasAnnotations } from './canvas-annotations';
 import { activeBoardId, activeScreenPage, boardState, focusedReviewIsRequested, project } from './canvas-state';
-import { type ScreenFrame, rememberFrameThumbnail, slotScreenFrame } from './frame-host';
+import { gpuBackend } from './chrome';
+import { type ScreenFrame, compileScreenShadow, rememberFrameThumbnail, slotScreenFrame } from './frame-host';
 import { yieldToMain } from './frame-mounting';
 import { changedFrameOutputs } from './frame-output-client';
 import { framesInChangeScope } from './frame-output-service';
+import { invalidateBoundaryRegions } from './frame-overlay';
 import { changedBundlePaths, rebuildScope } from './frame-rebuild';
+import { declaredFrameUses, prototypeUsesByHost } from './frame-uses';
 import { frameViewBySlot } from './frame-viewer';
 import { createPrototypeFrame } from './prototype-frame';
 import { refreshCanvasReviewState } from './review-state';
 import { layoutScreenFrames, liveFrameKey } from './screen-layout';
+import { applyShadowSurfaceContent } from './shadow-surface';
 import { createTokenIndex } from './tokens';
 
 const RECONCILE_SLICE_MS = 16;
@@ -70,6 +75,7 @@ export async function reconcileScreenFrames(previousBundle: CanvasProjectBundle)
     ?? new Set(framesInChangeScope(previousBundle, project, targets, false).map(target => target.key));
   if ([...oldFrames.values()].some(slot => !slot.isConnected)) return false;
   const tokenIndex = createTokenIndex(project);
+  const compileSession = createCompileSession();
   const release = mounter.hold();
   try {
     const swaps: Promise<void>[] = [];
@@ -79,14 +85,77 @@ export async function reconcileScreenFrames(previousBundle: CanvasProjectBundle)
         await yieldToMain();
         sliceStart = performance.now();
       }
-      const previous = oldFrames.get(liveFrameKey(layout.screen.id, layout.preset.id, layout.prototypeSelection));
+      const key = liveFrameKey(layout.screen.id, layout.preset.id, layout.prototypeSelection);
+      const previous = oldFrames.get(key);
       if (!previous) continue;
       const replaced = slotScreenFrame(previous);
-      if (replaced && !replaced.failed && !changed.has(liveFrameKey(layout.screen.id, layout.preset.id, layout.prototypeSelection))) {
+      if (replaced && !replaced.failed && !changed.has(key)) {
         keepFrame(replaced, previous);
         continue;
       }
-      const next = createPrototypeFrame(project, tokenIndex, layout, mounter);
+
+      const canUpdateInPlace = Boolean(
+        replaced?.mounted
+        && replaced.surface
+        && !replaced.failed
+        && layout.prototypeSelection
+        && !layout.selectionError
+        && replaced.source.preset.width === layout.preset.width
+        && replaced.source.preset.height === layout.preset.height
+        && replaced.source.preset.type === layout.preset.type
+      );
+      if (canUpdateInPlace && replaced?.surface && layout.prototypeSelection) {
+        let updatedInPlace = false;
+        try {
+          const nextSource = {
+            bundle: project,
+            screen: layout.screen,
+            preset: layout.preset,
+            selection: layout.prototypeSelection
+          };
+          const compiled = compileScreenShadow(nextSource, compileSession);
+          const surface = replaced.surface;
+          replaced.source = nextSource;
+          replaced.bytes = compiled.css.length + compiled.tokenCss.length + compiled.bodyHtml.length;
+          const declared = declaredFrameUses(project, layout.screen);
+          prototypeUsesByHost.set(replaced.host, {
+            targetBoundaryId: compiled.targetBoundaryId,
+            usedBoundaryIds: new Set(compiled.observedUses.map(use => use.targetBoundaryId)),
+            sectionBoundaryIds: declared.sectionBoundaryIds
+          });
+          const view = frameViewBySlot.get(previous);
+          if (view) {
+            view.bundle = project;
+            view.screen = layout.screen;
+            view.preset = layout.preset;
+          }
+          surface.host.dataset.liveApplyCount = String((Number(surface.host.dataset.liveApplyCount ?? '0') || 0) + 1);
+          const ready = applyShadowSurfaceContent(surface, compiled);
+          previous.classList.add('bp-chrome-live-frame-updating');
+          previous.setAttribute('aria-busy', 'true');
+          swaps.push(ready.then(() => {
+            previous.classList.remove('bp-chrome-live-frame-updating');
+            previous.removeAttribute('aria-busy');
+            if (!replaced.host.isConnected) return;
+            invalidateBoundaryRegions(replaced.host);
+            replaced.onBundleChanged?.(project);
+            annotateMountedHost(replaced.host);
+            gpuBackend?.markDirty(replaced.host);
+            const frameEl = previous.querySelector<HTMLElement>('.frame');
+            if (frameEl) {
+              frameEl.classList.remove('bp-chrome-live-reveal');
+              void frameEl.offsetWidth;
+              frameEl.classList.add('bp-chrome-live-reveal');
+            }
+          }));
+          updatedInPlace = true;
+        } catch {
+          updatedInPlace = false;
+        }
+        if (updatedInPlace) continue;
+      }
+
+      const next = createPrototypeFrame(project, tokenIndex, layout, mounter, compileSession);
       if (!replaced?.mounted) {
         if (replaced) mounter.remove(replaced);
         previous.replaceWith(next);

@@ -1,6 +1,7 @@
 import type { BlueprintAgentActivityEvent, BlueprintAgentActivityFocus } from '../core/activity';
 import { boundaryId } from '../core/address';
 import { activeBoardId, boardState, project } from './canvas-state';
+import { canvas, viewport } from './chrome';
 import { el, findBoundaryElement } from './dom';
 import { createFrameOverlay, resetFrameOverlay, showFrameOverlay } from './frame-overlay';
 import { prototypeHostsUsingBoundary } from './frame-uses';
@@ -31,6 +32,14 @@ type AgentStatusState = 'working' | 'thinking' | 'applying' | 'complete' | 'wait
 
 let agentStatus: HTMLElement;
 let agentStatusLabel: HTMLElement;
+let agentJumpButton: HTMLButtonElement;
+let agentFollowButton: HTMLButtonElement;
+let offscreenBeacon: HTMLButtonElement;
+let followingAgent = false;
+let followCameraMove = false;
+let lastFollowedTargetKey: string | undefined;
+let beaconRafPending = false;
+let agentControlsWired = false;
 
 export function createAgentStatus(): HTMLElement {
   agentStatus = el('div', 'bp-chrome-agent-status');
@@ -46,8 +55,135 @@ export function createAgentStatus(): HTMLElement {
     agentStatusMark.append(dot);
   }
   agentStatusLabel = el('span', 'bp-chrome-agent-status-label');
-  agentStatus.append(agentStatusMark, agentStatusLabel);
+  agentJumpButton = el('button', 'bp-chrome-agent-jump', 'Jump') as HTMLButtonElement;
+  agentJumpButton.type = 'button';
+  agentJumpButton.hidden = true;
+  agentJumpButton.title = 'Jump to agent focus target';
+  agentJumpButton.addEventListener('click', jumpToAgentFocus);
+  agentFollowButton = el('button', 'bp-chrome-agent-follow', 'Follow') as HTMLButtonElement;
+  agentFollowButton.type = 'button';
+  agentFollowButton.hidden = true;
+  agentFollowButton.title = 'Follow agent edits automatically';
+  agentFollowButton.setAttribute('aria-pressed', 'false');
+  agentFollowButton.addEventListener('click', () => {
+    followingAgent = !followingAgent;
+    agentFollowButton.setAttribute('aria-pressed', String(followingAgent));
+    if (followingAgent) jumpToAgentFocus();
+  });
+  agentStatus.append(agentStatusMark, agentStatusLabel, agentJumpButton, agentFollowButton);
+
+  offscreenBeacon = el('button', 'bp-chrome-offscreen-beacon') as HTMLButtonElement;
+  offscreenBeacon.type = 'button';
+  offscreenBeacon.hidden = true;
+  offscreenBeacon.title = 'Jump to off-screen agent focus';
+  offscreenBeacon.addEventListener('click', jumpToAgentFocus);
+  viewport.append(offscreenBeacon);
+
+  if (!agentControlsWired) {
+    agentControlsWired = true;
+    canvas.onViewChange(() => {
+      if (followingAgent && !followCameraMove && canvas.gesturing()) {
+        followingAgent = false;
+        agentFollowButton.setAttribute('aria-pressed', 'false');
+      }
+      scheduleBeaconSync();
+    });
+    canvas.onViewSettled(() => {
+      followCameraMove = false;
+      scheduleBeaconSync();
+    });
+  }
   return agentStatus;
+}
+
+function scheduleBeaconSync(): void {
+  if (beaconRafPending) return;
+  beaconRafPending = true;
+  requestAnimationFrame(() => {
+    beaconRafPending = false;
+    syncAgentFocusNavigation(false);
+  });
+}
+
+function primaryAgentFocusSlot(): HTMLElement | undefined {
+  if (activeBoardId !== 'screens') return undefined;
+  for (const element of focusedActivityElements) {
+    if (!element.isConnected) continue;
+    const slot = element.closest<HTMLElement>('.frame-slot');
+    if (slot) return slot;
+  }
+  const root = boardState.get('screens')?.root;
+  return root?.querySelector<HTMLElement>('.frame-slot:has(.bp-chrome-agent-frame-focus)') ?? undefined;
+}
+
+function jumpToAgentFocus(): void {
+  const slot = primaryAgentFocusSlot();
+  if (!slot) return;
+  followCameraMove = true;
+  canvas.fitTo([slot], { animate: true, overview: true });
+  queueMicrotask(() => {
+    followCameraMove = false;
+  });
+}
+
+function directionArrow(dx: number, dy: number): string {
+  const angle = Math.atan2(dy, dx) * (180 / Math.PI);
+  if (angle >= -22.5 && angle < 22.5) return '→';
+  if (angle >= 22.5 && angle < 67.5) return '↘';
+  if (angle >= 67.5 && angle < 112.5) return '↓';
+  if (angle >= 112.5 && angle < 157.5) return '↙';
+  if (angle >= -67.5 && angle < -22.5) return '↗';
+  if (angle >= -112.5 && angle < -67.5) return '↑';
+  if (angle >= -157.5 && angle < -112.5) return '↖';
+  return '←';
+}
+
+function syncAgentFocusNavigation(allowAutoFollow: boolean): void {
+  const slot = primaryAgentFocusSlot();
+  const hasSlot = Boolean(slot);
+  if (agentJumpButton) agentJumpButton.hidden = !hasSlot;
+  if (agentFollowButton) agentFollowButton.hidden = !hasSlot;
+  if (!slot || viewport.hidden) {
+    if (offscreenBeacon) offscreenBeacon.hidden = true;
+    lastFollowedTargetKey = undefined;
+    return;
+  }
+  if (!offscreenBeacon.isConnected && viewport.isConnected) viewport.append(offscreenBeacon);
+
+  const key = slot.dataset.liveFrameKey ?? slot.querySelector<HTMLElement>('.frame')?.dataset.screenId;
+  if (allowAutoFollow && followingAgent && key && key !== lastFollowedTargetKey) {
+    lastFollowedTargetKey = key;
+    jumpToAgentFocus();
+  } else if (key) {
+    lastFollowedTargetKey = key;
+  }
+
+  const vp = viewport.getBoundingClientRect();
+  const box = slot.getBoundingClientRect();
+  const isOutside = box.right < vp.left || box.left > vp.right || box.bottom < vp.top || box.top > vp.bottom;
+  if (!isOutside || vp.width <= 0 || vp.height <= 0) {
+    offscreenBeacon.hidden = true;
+    return;
+  }
+
+  const targetCx = (box.left + box.right) / 2 - vp.left;
+  const targetCy = (box.top + box.bottom) / 2 - vp.top;
+  const vpCx = vp.width / 2;
+  const vpCy = vp.height / 2;
+  const dx = targetCx - vpCx;
+  const dy = targetCy - vpCy;
+  const padX = 84;
+  const padY = 64;
+  const maxDx = Math.max(1, vpCx - padX);
+  const maxDy = Math.max(1, vpCy - padY);
+  const scale = Math.max(Math.abs(dx) / maxDx, Math.abs(dy) / maxDy, 1);
+  const x = Math.round(vpCx + dx / scale);
+  const y = Math.round(vpCy + dy / scale);
+  const name = slot.querySelector('.frame-name')?.textContent?.trim() || 'Agent focus';
+  offscreenBeacon.textContent = `${directionArrow(dx, dy)} ${name}`;
+  offscreenBeacon.style.left = `${x}px`;
+  offscreenBeacon.style.top = `${y}px`;
+  offscreenBeacon.hidden = false;
 }
 
 export function addPendingProjectApplies(change: number): void {
@@ -163,6 +299,7 @@ export function renderAgentFocus(): void {
   }
   if (canvasFocuses.length > 0) renderCanvasAgentFocus(canvasFocuses, label);
   setFocusedActivityFailed(lastAgentActivity?.phase === 'failed');
+  syncAgentFocusNavigation(true);
 }
 
 function renderCanvasAgentFocus(canvasFocuses: BlueprintAgentActivityFocus[], label: string): void {
@@ -207,6 +344,9 @@ function clearAgentFocus(): void {
     delete element.dataset.agentActivityLabel;
   }
   focusedActivityElements = [];
+  if (agentJumpButton) agentJumpButton.hidden = true;
+  if (agentFollowButton) agentFollowButton.hidden = true;
+  if (offscreenBeacon) offscreenBeacon.hidden = true;
 }
 
 export const agentFocusOverlay = createFrameOverlay('bp-chrome-agent-frame-focus', 'bp-chrome-agent-frame-focus-box', 'focusBoundaryIds', layer => {
