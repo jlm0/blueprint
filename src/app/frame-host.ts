@@ -8,10 +8,11 @@ import {
   compilePrototypeDocument,
   compilePrototypeShadow
 } from '../prototype/compiler';
-import { frameMounterByRoot } from './boards';
+import { frameMountReadyMap, frameMounterByRoot } from './boards';
 import { canvas, gpuBackend } from './chrome';
 import { createPrototypeCompileError, el } from './dom';
 import type { MountableFrame } from './frame-mounting';
+import { compileFrameShadow } from './frame-output-client';
 import { registerMountedSurface } from './frame-overlay';
 import {
   FRAME_THUMBNAIL_LIMIT,
@@ -59,6 +60,8 @@ export interface ScreenFrame extends MountableFrame {
   surface?: PrototypeShadowSurface;
   session?: CompileSession;
   failed?: boolean;
+  mountToken?: number;
+  mountReady?: Promise<void>;
   onFailed?: () => void;
   /** Keeps what the chrome of a frame shows up to date when the frame keeps its document for a new snapshot. */
   onBundleChanged?: (bundle: CanvasProjectBundle) => void;
@@ -143,8 +146,94 @@ export async function captureServedScreenFrame(frame: ScreenFrame): Promise<Blob
 
 const SERVE_HAS_NO_CAPTURE_BROWSER = 503;
 
+const ATTACH_BUDGET_MS = 4;
+
+interface PendingMountAttach {
+  readonly frame: ScreenFrame;
+  readonly token: number;
+  readonly compiled: CompiledPrototypeShadow | undefined;
+  readonly settle: () => void;
+}
+
+const pendingMountAttaches: PendingMountAttach[] = [];
+let attachRafId = 0;
+let stopAttachSettleWait: (() => void) | undefined;
+
+function scheduleMountAttachFlush(): void {
+  if (attachRafId || pendingMountAttaches.length === 0) return;
+  if (canvas.gesturing()) {
+    stopAttachSettleWait ??= canvas.onViewSettled(() => {
+      if (canvas.gesturing()) return;
+      const stop = stopAttachSettleWait;
+      stopAttachSettleWait = undefined;
+      stop?.();
+      scheduleMountAttachFlush();
+    });
+    return;
+  }
+  attachRafId = window.requestAnimationFrame(flushMountAttachQueue);
+}
+
+function flushMountAttachQueue(): void {
+  attachRafId = 0;
+  if (canvas.gesturing()) {
+    scheduleMountAttachFlush();
+    return;
+  }
+  const sliceStart = performance.now();
+  while (pendingMountAttaches.length > 0) {
+    const item = pendingMountAttaches.shift()!;
+    try {
+      const { frame, token } = item;
+      if (frame.mountToken !== token || !frame.mounted || frame.failed || !frame.host.isConnected) {
+        continue;
+      }
+      if (item.compiled) {
+        finishMountScreenFrame(frame, item.compiled);
+      } else {
+        try {
+          finishMountScreenFrame(frame, compileScreenShadow(frame.source, frame.session));
+        } catch (error) {
+          failScreenFrame(frame, error);
+        }
+      }
+    } finally {
+      item.settle();
+    }
+    if (performance.now() - sliceStart >= ATTACH_BUDGET_MS) break;
+  }
+  if (pendingMountAttaches.length > 0) scheduleMountAttachFlush();
+}
+
 function mountScreenFrame(frame: ScreenFrame): void {
   if (frame.mounted || frame.failed) return;
+  const token = (frame.mountToken ?? 0) + 1;
+  frame.mountToken = token;
+
+  if (typeof Worker === 'function' && gpuBackend?.mode === 'webgpu') {
+    frame.mounted = true;
+    const { bundle, screen, preset, selection } = frame.source;
+    const target = {
+      key: liveFrameKey(screen.id, preset.id, selection),
+      screenId: screen.id,
+      state: selection.state,
+      preset
+    };
+    const mountPromise = new Promise<void>(resolve => {
+      void compileFrameShadow(bundle, target, preset.width, preset.height).then(compiled => {
+        if (frame.mountToken !== token || !frame.mounted || frame.failed || !frame.host.isConnected) {
+          resolve();
+          return;
+        }
+        pendingMountAttaches.push({ frame, token, compiled, settle: resolve });
+        scheduleMountAttachFlush();
+      });
+    });
+    frame.mountReady = mountPromise;
+    frameMountReadyMap().set(frame.host, mountPromise);
+    return;
+  }
+
   let compiled: CompiledPrototypeShadow;
   try {
     compiled = compileScreenShadow(frame.source, frame.session);
@@ -152,6 +241,11 @@ function mountScreenFrame(frame: ScreenFrame): void {
     failScreenFrame(frame, error);
     return;
   }
+  finishMountScreenFrame(frame, compiled);
+}
+
+function finishMountScreenFrame(frame: ScreenFrame, compiled: CompiledPrototypeShadow): void {
+  if (frame.surface || frame.failed || !frame.host.isConnected) return;
   const { screen, selection, preset } = frame.source;
   const surface = createPrototypeShadowSurface(compiled, {
     className: 'canonical-prototype-surface',
@@ -190,6 +284,7 @@ function mountScreenFrame(frame: ScreenFrame): void {
     const offsetY = preset.type === 'mobile' ? PHONE_BEZEL : 48;
     gpuBackend.registerScreen({
       id: screen.id,
+      frameType: preset.type,
       host: frame.host,
       frameEl,
       surface,
@@ -228,8 +323,15 @@ function mountScreenFrame(frame: ScreenFrame): void {
 }
 
 function unmountScreenFrame(frame: ScreenFrame): void {
+  frame.mountToken = (frame.mountToken ?? 0) + 1;
+  frame.mountReady = undefined;
+  frameMountReadyMap().delete(frame.host);
   const active = frame.surface?.host;
-  if (!active) return;
+  if (!active) {
+    frame.mounted = false;
+    frame.requested = false;
+    return;
+  }
   gpuBackend?.unregisterScreen(frame.host);
   frame.host.querySelector(`:scope > .${FRAME_COVER_CLASS}`)?.remove();
   registerMountedSurface(frame.host, undefined);

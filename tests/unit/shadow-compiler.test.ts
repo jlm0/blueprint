@@ -125,3 +125,77 @@ test('compilePrototypeShadow caches scoped CSS cleanly across repeated calls', a
   assert.equal(second.tokenCss, first.tokenCss);
   assert.equal(thirdFreshSession.css, first.css);
 });
+
+test('compilePrototypeShadow prunes provably display:none branches while preserving conservative overrides', async () => {
+  const bundle = await withScreenCss(`
+    .branch { display: none; }
+    [data-blueprint-state="default"] .branch--active { display: block; }
+    [data-blueprint-state="other"] .branch--other { display: block; }
+    .has-sibling-show + .branch--sibling { display: block; }
+    .container:has(.trigger) .branch--has { display: block; }
+    @media (max-width: 500px) { .branch--mobile-only { display: block; } }
+    @media (prefers-contrast: more) { .branch--contrast { display: block; } }
+  `, `
+    <main data-blueprint-screen="screen">
+      <div class="container">
+        <div class="branch branch--active"><p>Active</p></div>
+        <div class="branch branch--other"><p>Other</p></div>
+        <div class="has-sibling-show"></div>
+        <div class="branch branch--sibling"><p>Sibling</p></div>
+        <div class="branch branch--has"><p>Has</p></div>
+        <div class="branch branch--mobile-only"><p>Mobile</p></div>
+        <div class="branch branch--contrast"><p>Contrast</p></div>
+        <div class="branch" style="display: flex"><p>Inline</p></div>
+      </div>
+    </main>
+  `);
+  const screen = bundle.screens.screens[0]!;
+  screen.sections = [];
+  if (screen.prototype) screen.prototype.renderedUses = [];
+  const phone = bundle.manifest.framePresets.find(preset => preset.type === 'mobile')!;
+  const desktop = bundle.manifest.framePresets.find(preset => preset.type === 'desktop')!;
+
+  const phoneShadow = compilePrototypeShadow({ bundle, target: { kind: 'screen', id: screen.id }, framePreset: phone });
+  assert.match(phoneShadow.bodyHtml, />Active</);
+  assert.doesNotMatch(phoneShadow.bodyHtml, />Other</);
+  assert.match(phoneShadow.bodyHtml, />Sibling</);
+  assert.match(phoneShadow.bodyHtml, />Has</);
+  assert.match(phoneShadow.bodyHtml, />Mobile</);
+  assert.match(phoneShadow.bodyHtml, />Contrast</);
+  assert.match(phoneShadow.bodyHtml, />Inline</);
+
+  const desktopShadow = compilePrototypeShadow({ bundle, target: { kind: 'screen', id: screen.id }, framePreset: desktop });
+  assert.doesNotMatch(desktopShadow.bodyHtml, />Mobile</);
+  assert.doesNotMatch(desktopShadow.bodyHtml, />Other</);
+
+  const doc = compilePrototypeDocument({ bundle, target: { kind: 'screen', id: screen.id }, framePreset: phone });
+  assert.match(doc.html, />Other</);
+});
+
+test('compilePrototypeShadow preserves declared section markers and content inside hidden subtrees while pruning non-section bloat', async () => {
+  const bundle = await withScreenCss(`
+    .hidden-section, .hidden-wrapper { display: none; }
+  `, `
+    <main data-blueprint-screen="screen">
+      <div class="hidden-section">Pruned sibling</div>
+      <section class="hidden-section" data-blueprint-section="hero"><div class="heavy-child">Hidden hero</div></section>
+      <div class="hidden-wrapper"><section data-blueprint-section="nested"><p>Nested child</p></section></div>
+    </main>
+  `);
+  const screen = bundle.screens.screens[0]!;
+  const templateSection = screen.sections[0]!;
+  assert.ok(templateSection);
+  screen.sections = [
+    { ...templateSection, id: 'hero', name: 'Hero', description: 'Hero section' },
+    { ...templateSection, id: 'nested', name: 'Nested', description: 'Nested section' }
+  ];
+  if (screen.prototype) screen.prototype.renderedUses = [];
+  const phone = bundle.manifest.framePresets.find(preset => preset.type === 'mobile')!;
+
+  const compiled = compilePrototypeShadow({ bundle, target: { kind: 'screen', id: screen.id }, framePreset: phone });
+  assert.doesNotMatch(compiled.bodyHtml, /Pruned sibling/);
+  assert.match(compiled.bodyHtml, />Hidden hero</);
+  assert.match(compiled.bodyHtml, />Nested child</);
+  assert.match(compiled.bodyHtml, /data-blueprint-section-boundary-id="umbra-gaming\/section\/[^/]+\/hero"/);
+  assert.match(compiled.bodyHtml, /data-blueprint-section-boundary-id="umbra-gaming\/section\/[^/]+\/nested"/);
+});

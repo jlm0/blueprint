@@ -2,13 +2,12 @@ export const QUAD_KIND_SNAPSHOT = 0;
 export const QUAD_KIND_PLACEHOLDER = 1;
 export const QUAD_KIND_RING = 2;
 export const QUAD_KIND_COMPARE = 3;
+export const QUAD_KIND_BEZEL = 4;
 
 export const COMPARE_MODE_WIPE = 0;
 export const COMPARE_MODE_CROSSFADE = 1;
 
-/** Returns the WGSL shader for instanced screen compositing, 4x4 box filtering, rounded SDF clips, rings, and split-wipe comparisons. */
-export function buildCompositeShaderSource(): string {
-  return `
+const VIEW_STRUCT_WGSL = `
 struct View {
   size: vec2f,
   origin: vec2f,
@@ -17,7 +16,57 @@ struct View {
   atlasSize: f32,
   pad0: f32,
   placeholder: vec4f,
+  bgColor: vec4f,
+  gridMinorColor: vec4f,
+  gridMajorColor: vec4f,
+  gridParams: vec4f,
 }
+`;
+
+/** Returns the WGSL shader for the fullscreen canvas background and world grid pass. */
+export function buildGridShaderSource(): string {
+  return `
+${VIEW_STRUCT_WGSL}
+
+@group(0) @binding(0) var<uniform> view: View;
+
+@vertex
+fn gridVs(@builtin(vertex_index) vertex: u32) -> @builtin(position) vec4f {
+  let corner = vec2f(f32(vertex & 1u), f32(vertex >> 1u));
+  return vec4f(corner.x * 2.0 - 1.0, 1.0 - corner.y * 2.0, 0.0, 1.0);
+}
+
+@fragment
+fn gridFs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  let cssPos = floor(pos.xy / view.dpr);
+  let p = cssPos - view.gridParams.zw;
+  let minor = max(1.0, view.gridParams.x);
+  let major = max(minor, view.gridParams.y);
+  let minorRem = p - floor(p / minor) * minor;
+  let majorRem = p - floor(p / major) * major;
+
+  var rgb = view.bgColor.rgb;
+  if (majorRem.y < 1.0) {
+    rgb = mix(rgb, view.gridMajorColor.rgb, view.gridMajorColor.a);
+  }
+  if (majorRem.x < 1.0) {
+    rgb = mix(rgb, view.gridMajorColor.rgb, view.gridMajorColor.a);
+  }
+  if (minorRem.y < 1.0) {
+    rgb = mix(rgb, view.gridMinorColor.rgb, view.gridMinorColor.a);
+  }
+  if (minorRem.x < 1.0) {
+    rgb = mix(rgb, view.gridMinorColor.rgb, view.gridMinorColor.a);
+  }
+  return vec4f(rgb, 1.0);
+}
+`;
+}
+
+/** Returns the WGSL shader for instanced screen compositing, 4x4 box filtering, rounded SDF clips, rings, bezels, and split-wipe comparisons. */
+export function buildCompositeShaderSource(): string {
+  return `
+${VIEW_STRUCT_WGSL}
 
 @group(0) @binding(0) var<uniform> view: View;
 @group(0) @binding(1) var atlas: texture_2d_array<f32>;
@@ -64,6 +113,12 @@ fn vs(@builtin(vertex_index) vertex: u32, instance: Instance) -> Varyings {
     out.texelB = vec2f(0.0);
     out.boundsB = vec4f(0.0);
     out.color = instance.uv;
+  } else if (instance.info.y > 3.5) {
+    out.texelA = vec2f(0.0);
+    out.boundsA = instance.uvB;
+    out.texelB = vec2f(0.0);
+    out.boundsB = vec4f(0.0);
+    out.color = instance.uv;
   } else {
     out.texelA = mix(instance.uv.xy, instance.uv.zw, corner);
     out.boundsA = vec4f(instance.uv.xy + 0.5, instance.uv.zw - 0.5);
@@ -92,15 +147,18 @@ fn sampleClampedAtlas(texel: vec2f, bounds: vec4f, layer: i32, dx: vec2f, dy: ve
   return color / f32(taps.x * taps.y);
 }
 
+fn roundedSdf(localUv: vec2f, size: vec2f, radius: f32) -> f32 {
+  let halfSize = size * 0.5;
+  let clampedRadius = min(max(radius, 0.0), min(halfSize.x, halfSize.y));
+  let p = abs(localUv * size - halfSize) - (halfSize - clampedRadius);
+  return length(max(p, vec2f(0.0))) + min(max(p.x, p.y), 0.0) - clampedRadius;
+}
+
 fn roundedMask(localUv: vec2f, size: vec2f, radius: f32) -> f32 {
   if (radius <= 0.0) {
     return 1.0;
   }
-  let halfSize = size * 0.5;
-  let clampedRadius = min(radius, min(halfSize.x, halfSize.y));
-  let p = abs(localUv * size - halfSize) - (halfSize - clampedRadius);
-  let dist = length(max(p, vec2f(0.0))) + min(max(p.x, p.y), 0.0) - clampedRadius;
-  return clamp(0.5 - dist * view.zoom, 0.0, 1.0);
+  return clamp(0.5 - roundedSdf(localUv, size, radius) * view.zoom, 0.0, 1.0);
 }
 
 @fragment
@@ -114,6 +172,21 @@ fn fs(in: Varyings) -> @location(0) vec4f {
   if (kind > 1.5 && kind < 2.5) {
     let outside = max(in.boundsA.xy - in.texelA, in.texelA - in.boundsA.zw);
     return select(vec4f(0.0), in.color, max(outside.x, outside.y) > 0.0);
+  }
+  if (kind > 3.5) {
+    let dist = roundedSdf(in.localUv, in.size, in.params.z);
+    let alpha = clamp(0.5 - dist * view.zoom, 0.0, 1.0);
+    if (alpha <= 0.001) {
+      discard;
+    }
+    let borderWidth = in.params.w;
+    var rgb = in.color.rgb;
+    if (borderWidth > 0.0 && in.boundsA.a > 0.0) {
+      let borderCov = clamp((dist + borderWidth) * view.zoom + 0.5, 0.0, 1.0) * in.boundsA.a;
+      rgb = mix(rgb, in.boundsA.rgb, borderCov);
+    }
+    let outA = in.color.a * alpha;
+    return vec4f(rgb * outA, outA);
   }
 
   let mask = roundedMask(in.localUv, in.size, in.params.z);

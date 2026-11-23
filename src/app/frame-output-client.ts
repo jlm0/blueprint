@@ -1,4 +1,5 @@
 import type { CanvasProjectBundle } from '../core/types';
+import type { CompiledPrototypeShadow } from '../prototype/compiler';
 import type { FrameOutputTarget } from './frame-output';
 import type { FrameOutputAnswer, FrameOutputRequest } from './frame-output-service';
 
@@ -97,6 +98,33 @@ export async function compileFrameDocument(bundle: CanvasProjectBundle, frame: F
     const snapshot = snapshotId(target, bundle);
     const answer = await ask(target, request => ({ kind: 'document', request, snapshot, target: frame, assetOrigin: location.origin }));
     return answer?.kind === 'document' ? answer.html : undefined;
+  } catch {
+    failWorker();
+    return undefined;
+  }
+}
+
+export async function compileFrameShadow(
+  bundle: CanvasProjectBundle,
+  frame: FrameOutputTarget,
+  viewportWidth: number,
+  viewportHeight: number
+): Promise<CompiledPrototypeShadow | undefined> {
+  const target = frameOutputWorker();
+  if (!target) return undefined;
+  try {
+    const snapshot = snapshotId(target, bundle);
+    const assetOrigin = typeof location === 'object' && location.origin !== 'null' ? location.origin : undefined;
+    const answer = await ask(target, request => ({
+      kind: 'shadow',
+      request,
+      snapshot,
+      target: frame,
+      viewportWidth,
+      viewportHeight,
+      assetOrigin
+    }));
+    return answer?.kind === 'shadow' ? answer.compiled : undefined;
   } catch {
     failWorker();
     return undefined;

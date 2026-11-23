@@ -2,15 +2,19 @@ import type { Atlas, AtlasSlot } from './atlas';
 import {
   COMPARE_MODE_CROSSFADE,
   COMPARE_MODE_WIPE,
+  QUAD_KIND_BEZEL,
   QUAD_KIND_COMPARE,
   QUAD_KIND_PLACEHOLDER,
   QUAD_KIND_RING,
   QUAD_KIND_SNAPSHOT,
-  buildCompositeShaderSource
+  buildCompositeShaderSource,
+  buildGridShaderSource
 } from './shaders';
 import type { GpuRect } from './spatial-grid';
 
 const FLOATS_PER_INSTANCE = 20;
+const GRID_MINOR_WORLD_PX = 26;
+const GRID_MAJOR_MULTIPLIER = 5;
 
 export interface CameraViewState {
   readonly originX: number;
@@ -18,16 +22,22 @@ export interface CameraViewState {
   readonly zoom: number;
 }
 
-/** Instanced WebGPU quad renderer drawing screen snapshots, placeholders, rings, and split-wipe comparisons. */
+/** Instanced WebGPU quad renderer drawing viewport grid, device bezels, screen snapshots, placeholders, rings, and split-wipe comparisons. */
 export class CompositeRenderer {
   private instances = new Float32Array(FLOATS_PER_INSTANCE * 1024);
   private count = 0;
   private instanceBuffer: GPUBuffer;
   private readonly uniforms: GPUBuffer;
-  private readonly uniformData = new Float32Array(12);
+  private readonly uniformData = new Float32Array(28);
+  private readonly gridPipeline: GPURenderPipeline;
+  private readonly gridBindGroup: GPUBindGroup;
   private readonly pipeline: GPURenderPipeline;
   private readonly bindGroup: GPUBindGroup;
   private readonly sampler: GPUSampler;
+
+  public backgroundColor: [number, number, number, number] = [0.118, 0.118, 0.118, 1];
+  public gridMinorColor: [number, number, number, number] = [1, 1, 1, 0.02];
+  public gridMajorColor: [number, number, number, number] = [1, 1, 1, 0.04];
 
   constructor(
     private readonly device: GPUDevice,
@@ -36,6 +46,26 @@ export class CompositeRenderer {
     private readonly atlas: Atlas,
     public placeholderColor: [number, number, number, number]
   ) {
+    const gridBindGroupLayout = device.createBindGroupLayout({
+      entries: [
+        { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: {} }
+      ]
+    });
+    const gridModule = device.createShaderModule({
+      label: 'blueprint grid shader',
+      code: buildGridShaderSource()
+    });
+    this.gridPipeline = device.createRenderPipeline({
+      label: 'blueprint grid pipeline',
+      layout: device.createPipelineLayout({ bindGroupLayouts: [gridBindGroupLayout] }),
+      vertex: { module: gridModule, entryPoint: 'gridVs', buffers: [] },
+      fragment: {
+        module: gridModule,
+        entryPoint: 'gridFs',
+        targets: [{ format: this.format }]
+      },
+      primitive: { topology: 'triangle-strip' }
+    });
     const bindGroupLayout = device.createBindGroupLayout({
       entries: [
         { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: {} },
@@ -86,6 +116,10 @@ export class CompositeRenderer {
     this.uniforms = device.createBuffer({
       size: this.uniformData.byteLength,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
+    });
+    this.gridBindGroup = device.createBindGroup({
+      layout: gridBindGroupLayout,
+      entries: [{ binding: 0, resource: { buffer: this.uniforms } }]
     });
     this.bindGroup = device.createBindGroup({
       layout: bindGroupLayout,
@@ -197,8 +231,50 @@ export class CompositeRenderer {
     data[o + 11] = 0;
   }
 
+  /** Queues a rounded device bezel or card frame behind screen snapshots. */
+  bezel(
+    rect: GpuRect,
+    fillColor: [number, number, number, number],
+    borderColor: [number, number, number, number],
+    cornerRadius = 0,
+    borderWidth = 0
+  ): void {
+    const o = this.pushInstance();
+    const data = this.instances;
+    data[o] = rect.x;
+    data[o + 1] = rect.y;
+    data[o + 2] = rect.width;
+    data[o + 3] = rect.height;
+    data[o + 4] = fillColor[0];
+    data[o + 5] = fillColor[1];
+    data[o + 6] = fillColor[2];
+    data[o + 7] = fillColor[3];
+    data[o + 8] = 0;
+    data[o + 9] = QUAD_KIND_BEZEL;
+    data[o + 10] = 0;
+    data[o + 11] = 0;
+    data[o + 12] = borderColor[0];
+    data[o + 13] = borderColor[1];
+    data[o + 14] = borderColor[2];
+    data[o + 15] = borderColor[3];
+    data[o + 16] = 0;
+    data[o + 17] = 0;
+    data[o + 18] = cornerRadius;
+    data[o + 19] = borderWidth;
+  }
+
   draw(camera: CameraViewState, cssWidth: number, cssHeight: number, dpr: number): void {
     if (cssWidth <= 0 || cssHeight <= 0) return;
+    let minor = GRID_MINOR_WORLD_PX * camera.zoom;
+    while (minor > 0 && minor < 12) minor *= 2;
+    while (minor > 56) minor /= 2;
+    if (!Number.isFinite(minor) || minor <= 0) minor = GRID_MINOR_WORLD_PX;
+    const major = minor * GRID_MAJOR_MULTIPLIER;
+    const viewX = -camera.originX * camera.zoom;
+    const viewY = -camera.originY * camera.zoom;
+    const gridOffsetX = Math.round((((viewX % major) + major) % major) * 100) / 100;
+    const gridOffsetY = Math.round((((viewY % major) + major) % major) * 100) / 100;
+
     this.uniformData.set([
       cssWidth,
       cssHeight,
@@ -211,7 +287,23 @@ export class CompositeRenderer {
       this.placeholderColor[0],
       this.placeholderColor[1],
       this.placeholderColor[2],
-      this.placeholderColor[3]
+      this.placeholderColor[3],
+      this.backgroundColor[0],
+      this.backgroundColor[1],
+      this.backgroundColor[2],
+      this.backgroundColor[3],
+      this.gridMinorColor[0],
+      this.gridMinorColor[1],
+      this.gridMinorColor[2],
+      this.gridMinorColor[3],
+      this.gridMajorColor[0],
+      this.gridMajorColor[1],
+      this.gridMajorColor[2],
+      this.gridMajorColor[3],
+      minor,
+      major,
+      gridOffsetX,
+      gridOffsetY
     ]);
     this.device.queue.writeBuffer(this.uniforms, 0, this.uniformData);
     if (this.count > 0) {
@@ -223,12 +315,20 @@ export class CompositeRenderer {
       colorAttachments: [
         {
           view: this.context.getCurrentTexture().createView(),
-          clearValue: { r: 0, g: 0, b: 0, a: 0 },
+          clearValue: {
+            r: this.backgroundColor[0],
+            g: this.backgroundColor[1],
+            b: this.backgroundColor[2],
+            a: 1
+          },
           loadOp: 'clear',
           storeOp: 'store'
         }
       ]
     });
+    pass.setPipeline(this.gridPipeline);
+    pass.setBindGroup(0, this.gridBindGroup);
+    pass.draw(4, 1, 0, 0);
     if (this.count > 0) {
       pass.setPipeline(this.pipeline);
       pass.setBindGroup(0, this.bindGroup);

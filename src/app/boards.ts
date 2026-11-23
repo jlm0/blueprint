@@ -21,6 +21,13 @@ import { activeItem, activeSection } from './sections';
 import { prototypeShadowSurfaceForHost } from './shadow-surface';
 
 export const frameMounterByRoot = new WeakMap<HTMLElement, FrameMounter>();
+let frameMountReadyByHost: WeakMap<HTMLElement, Promise<void>> | undefined;
+
+/** Returns the lazy WeakMap tracking pending worker-backed screen mounts by host. */
+export function frameMountReadyMap(): WeakMap<HTMLElement, Promise<void>> {
+  frameMountReadyByHost ??= new WeakMap<HTMLElement, Promise<void>>();
+  return frameMountReadyByHost;
+}
 
 export let boardConfigs: Record<BoardId, BoardConfig>;
 let refreshNavigationState: () => void;
@@ -304,6 +311,16 @@ async function waitForBoardFrames(root: HTMLElement): Promise<void> {
 }
 
 export async function waitForPrototypeFrames(root: HTMLElement): Promise<void> {
+  const readyByHost = frameMountReadyByHost;
+  const mountWaits: Promise<void>[] = [];
+  if (readyByHost) {
+    for (const screenHost of root.querySelectorAll<HTMLElement>('.canonical-prototype-screen')) {
+      const pendingMount = readyByHost.get(screenHost);
+      if (pendingMount) mountWaits.push(pendingMount);
+    }
+  }
+  if (mountWaits.length > 0) await Promise.all(mountWaits);
+
   const readyStates = new Set<Promise<void>>();
   for (const host of root.querySelectorAll<HTMLElement>('.canonical-prototype-surface, .canonical-primitive-surface')) {
     const surface = prototypeShadowSurfaceForHost(host);

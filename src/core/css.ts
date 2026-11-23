@@ -77,6 +77,11 @@ export interface CssRule {
   declarations: CssDeclaration[];
 }
 
+export interface CssViewportRule extends CssRule {
+  /** True when enclosed by a runtime media query or conditional at-rule (`@supports`, `@container`, etc.). */
+  conditional: boolean;
+}
+
 /** A piece with `selectors` is one whole rule, so that a caller can drop it when no selector can match. */
 export interface CssOutputItem {
   text: string;
@@ -140,6 +145,7 @@ interface CssEdit {
 
 interface CssSheet {
   rules?: CssRule[] | null;
+  viewportRules?: Map<string, CssViewportRule[] | null>;
   fontFaces?: CssFontFace[];
   declarations?: CssDeclaration[];
   references?: CssReferences;
@@ -403,6 +409,92 @@ export function listCssRules(css: string): readonly CssRule[] | null {
     }
   }
   return sheet.rules;
+}
+
+/** Extracts rules active at a static `(viewportWidth, viewportHeight)`, tagging runtime/conditional blocks. */
+export function listCssRulesForViewport(
+  css: string,
+  viewportWidth: number,
+  viewportHeight: number
+): readonly CssViewportRule[] | null {
+  const sheet = sheetFor(css);
+  const key = `${viewportWidth}x${viewportHeight}`;
+  let byViewport = sheet.viewportRules;
+  if (!byViewport) {
+    byViewport = new Map();
+    sheet.viewportRules = byViewport;
+  }
+  if (!byViewport.has(key)) {
+    try {
+      const root = parse(css, { map: false }) as Root;
+      const rules: CssViewportRule[] = [];
+      let unsafeKeyframes = false;
+      root.walkAtRules(atRule => {
+        if (KEYFRAME_AT_RULE.test(atRule.name)) {
+          atRule.walkDecls(decl => {
+            if (decl.prop.toLowerCase() === 'display') unsafeKeyframes = true;
+          });
+        }
+      });
+      if (unsafeKeyframes) {
+        byViewport.set(key, null);
+      } else {
+        collectViewportRules(root, viewportWidth, viewportHeight, false, undefined, rules);
+        byViewport.set(key, rules);
+      }
+    } catch {
+      byViewport.set(key, null);
+    }
+  }
+  return byViewport.get(key) ?? null;
+}
+
+function collectViewportRules(
+  container: Root | AtRule | Rule,
+  viewportWidth: number,
+  viewportHeight: number,
+  conditional: boolean,
+  parentCopies: SelectorCopy[] | undefined,
+  out: CssViewportRule[]
+): void {
+  for (const node of container.nodes ?? []) {
+    if (node.type === 'atrule') {
+      const name = node.name.toLowerCase();
+      if (KEYFRAME_AT_RULE.test(name) || !node.nodes) continue;
+      let nextConditional = conditional;
+      if (name === 'media') {
+        const evaluated = evaluateMediaQueryList(node.params, viewportWidth, viewportHeight);
+        if (evaluated === 'false') continue;
+        if (evaluated !== 'true') nextConditional = true;
+      } else if (name !== 'layer') {
+        nextConditional = true;
+      }
+      collectViewportRules(node, viewportWidth, viewportHeight, nextConditional, parentCopies, out);
+      continue;
+    }
+    if (node.type !== 'rule') continue;
+    const own: SelectorCopy[] = parentCopies === undefined
+      ? node.selectors.map(text => ({ selector: readSelector(text), resolved: text }))
+      : parentCopies.flatMap(parentCopy => node.selectors.map((text, index) => {
+          const resolved = withParent(text, parentCopy.resolved);
+          return { selector: { ...readSelector(resolved), text: collapseCssWhitespace(text.trim()), nested: { parent: parentCopy.selector, index } }, resolved };
+        }));
+    const directDecls: CssDeclaration[] = [];
+    for (const child of node.nodes ?? []) {
+      if (child.type === 'decl') {
+        directDecls.push(describeDeclaration(child.prop, `${child.value}${child.important ? ' !important' : ''}`));
+      }
+    }
+    if (directDecls.length > 0) {
+      out.push({
+        selectors: own.map(copy => copy.selector),
+        nested: parentCopies !== undefined,
+        declarations: directDecls,
+        conditional
+      });
+    }
+    collectViewportRules(node, viewportWidth, viewportHeight, conditional, own, out);
+  }
 }
 
 interface SelectorCopy {

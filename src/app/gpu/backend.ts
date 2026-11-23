@@ -24,6 +24,7 @@ declare global {
 
 export interface RegisteredScreenSurface {
   readonly id: string;
+  readonly frameType: 'mobile' | 'desktop';
   readonly host: HTMLElement;
   readonly frameEl: HTMLElement;
   readonly surface: PrototypeShadowSurface;
@@ -39,11 +40,11 @@ export interface GpuCanvasControllerHost {
   readonly onViewSettled: (listener: () => void) => () => void;
 }
 
-const DEFAULT_ATLAS_SIZE = 2048;
-const DEFAULT_ATLAS_LAYERS = 16;
-const MAX_PROMOTIONS_PER_FRAME = 8;
-const SLOW_WORK_MS = 18;
-const FAST_WORK_MS = 10;
+const DEFAULT_ATLAS_SIZE = 4096;
+const DEFAULT_ATLAS_LAYERS = 8;
+const MAX_PROMOTIONS_PER_FRAME = 3;
+const SLOW_FRAME_INTERVAL_MS = 22;
+const FAST_FRAME_INTERVAL_MS = 12;
 
 export class GpuCanvasBackend {
   private readonly nodes = new Map<HTMLElement, GpuScreenNode>();
@@ -62,8 +63,9 @@ export class GpuCanvasBackend {
   private resizeObserver: ResizeObserver | undefined;
   private rafId = 0;
   private frameNumber = 0;
-  private lastWorkMs = 0;
-  private promotionsPerFrame = 6;
+  private lastFrameAt = 0;
+  private promotionsPerFrame = 2;
+  private awaitingPaint = false;
   private consecutiveFailures = 0;
   private totalRasterized = 0;
   private activeMode: 'webgpu' | 'dom' = 'dom';
@@ -172,17 +174,19 @@ export class GpuCanvasBackend {
         this.markInitialized();
         return;
       }
-      gpuContext.configure({ device, format, alphaMode: 'premultiplied' });
+      gpuContext.configure({ device, format, alphaMode: 'opaque' });
 
       this.device = device;
       this.gpuContext = gpuContext;
       this.canvas = canvas;
+      this.viewportEl.dataset.gpuActive = 'true';
       this.viewportEl.prepend(canvas);
 
       this.buildGpuResources(device, gpuContext, format, canvas);
 
       canvas.onpaint = () => {
-        if (this.activeMode === 'webgpu' && !this.destroyed) {
+        if (this.activeMode === 'webgpu' && !this.destroyed && this.awaitingPaint) {
+          this.awaitingPaint = false;
           this.renderFrame(true);
         }
       };
@@ -252,7 +256,7 @@ export class GpuCanvasBackend {
     );
     this.pages = new GpuPages(canvas, Math.min(2048, atlasSize));
     this.planner = new Planner(this.atlas, node => this.pages?.lift(node));
-    this.rasterizer = new Rasterizer(device, this.atlas, { calls: 48, pixels: 48_000_000, ms: 10 });
+    this.rasterizer = new Rasterizer(device, this.atlas, { calls: 8, pixels: 18_000_000, ms: 5 });
     this.renderer = new CompositeRenderer(device, gpuContext, format, this.atlas, [0.14, 0.14, 0.16, 1]);
   }
 
@@ -271,7 +275,7 @@ export class GpuCanvasBackend {
       }
       const device = await adapter.requestDevice();
       const format = gpu.getPreferredCanvasFormat();
-      this.gpuContext.configure({ device, format, alphaMode: 'premultiplied' });
+      this.gpuContext.configure({ device, format, alphaMode: 'opaque' });
       this.atlas?.destroy();
       this.renderer?.destroy();
       this.device = device;
@@ -313,10 +317,11 @@ export class GpuCanvasBackend {
 
   private attachScreenToGpu(registration: RegisteredScreenSurface): void {
     if (!this.pages) return;
-    const { host, frameEl, surface, rect, cornerRadius, id } = registration;
+    const { host, frameEl, surface, rect, cornerRadius, id, frameType } = registration;
     const placement = this.pages.placeElement(surface.host, rect.width, rect.height);
     const node: GpuScreenNode = {
       id,
+      frameType,
       host,
       surfaceElement: surface.host,
       rect,
@@ -442,6 +447,12 @@ export class GpuCanvasBackend {
     });
   }
 
+  private requestPaint(): void {
+    if (!this.canvas || typeof this.canvas.requestPaint !== 'function') return;
+    this.awaitingPaint = true;
+    this.canvas.requestPaint();
+  }
+
   private renderFrame(inPaint: boolean): void {
     if (
       this.destroyed
@@ -488,39 +499,18 @@ export class GpuCanvasBackend {
 
     if (!inPaint) {
       this.parkUnusedPages(this.planner.ordered);
-      if (this.planner.ordered.length === 0) {
+      if (this.planner.ordered.length === 0 || moving) {
         this.compositeFrame(camera, cssWidth, cssHeight, dpr);
         this.publishStatus();
-        this.lastWorkMs = performance.now() - start;
-        return;
-      }
-      if (moving) {
-        const hasMissing = this.planner.needs[0] > 0;
-        let hasReadyPage = false;
-        if (hasMissing) {
-          for (const plan of this.planner.ordered) {
-            if (plan.page.drawable) {
-              if (plan.page.promotedFrame < this.frameNumber) hasReadyPage = true;
-              continue;
-            }
-            plan.page.setDrawable(true, this.frameNumber);
-            break;
-          }
-        }
-        if (hasMissing && hasReadyPage && typeof this.canvas.requestPaint === 'function') {
-          this.canvas.requestPaint();
-          this.publishStatus();
-          return;
-        }
-        this.compositeFrame(camera, cssWidth, cssHeight, dpr);
-        this.publishStatus();
-        this.lastWorkMs = performance.now() - start;
-        if (hasMissing) this.schedule();
         return;
       }
 
-      if (this.lastWorkMs > SLOW_WORK_MS) this.promotionsPerFrame = Math.max(1, this.promotionsPerFrame >> 1);
-      else if (this.lastWorkMs < FAST_WORK_MS) this.promotionsPerFrame = Math.min(MAX_PROMOTIONS_PER_FRAME, this.promotionsPerFrame + 1);
+      const interval = start - this.lastFrameAt;
+      if (this.lastFrameAt > 0 && interval < 100) {
+        if (interval > SLOW_FRAME_INTERVAL_MS) this.promotionsPerFrame = Math.max(1, this.promotionsPerFrame >> 1);
+        else if (interval < FAST_FRAME_INTERVAL_MS) this.promotionsPerFrame = Math.min(MAX_PROMOTIONS_PER_FRAME, this.promotionsPerFrame + 1);
+      }
+      this.lastFrameAt = start;
       const limit = this.promotionsPerFrame;
       let promoted = 0;
       for (const plan of this.planner.ordered) {
@@ -529,24 +519,22 @@ export class GpuCanvasBackend {
         plan.page.setDrawable(true, this.frameNumber);
         promoted += 1;
       }
-      const hasReadyPage = this.planner.ordered.some(plan => plan.page.drawable && plan.page.promotedFrame < this.frameNumber);
-      if (hasReadyPage && typeof this.canvas.requestPaint === 'function') {
-        this.canvas.requestPaint();
+      if (typeof this.canvas.requestPaint === 'function') {
+        this.requestPaint();
         this.publishStatus();
         return;
       }
       this.compositeFrame(camera, cssWidth, cssHeight, dpr);
       this.publishStatus();
-      this.lastWorkMs = performance.now() - start;
       this.schedule();
       return;
     }
 
     let pending = 0;
-    if (this.planner.ordered.length > 0) {
+    if (this.planner.ordered.length > 0 && !moving) {
       const stats = this.rasterizer.rasterize(this.planner.ordered, this.frameNumber, start, {
-        skipThumbs: this.planner.needs[0] > 0 || moving,
-        maxMs: moving ? 4 : undefined
+        skipThumbs: this.planner.needs[0] > 0,
+        pages: this.pages
       });
       pending = stats.pending;
       this.totalRasterized += stats.rasterized;
@@ -559,13 +547,14 @@ export class GpuCanvasBackend {
       } else if (stats.rasterized > 0) {
         this.consecutiveFailures = 0;
       }
+    } else if (this.planner.ordered.length > 0) {
+      pending = 1;
     }
 
     this.parkUnusedPages(this.planner.ordered);
     this.compositeFrame(camera, cssWidth, cssHeight, dpr);
     this.publishStatus();
-    this.lastWorkMs = performance.now() - start;
-    if (pending > 0) {
+    if (pending > 0 && !moving) {
       this.schedule();
     }
   }
@@ -583,9 +572,29 @@ export class GpuCanvasBackend {
   private compositeFrame(camera: CameraViewState, cssWidth: number, cssHeight: number, dpr: number): void {
     if (!this.atlas || !this.planner || !this.renderer) return;
     const light = typeof document !== 'undefined' && document.documentElement.dataset.surround === 'light';
+    this.renderer.backgroundColor = light ? [229 / 255, 229 / 255, 229 / 255, 1] : [30 / 255, 30 / 255, 30 / 255, 1];
+    this.renderer.gridMinorColor = light ? [0, 0, 0, 0.025] : [1, 1, 1, 0.02];
+    this.renderer.gridMajorColor = light ? [0, 0, 0, 0.045] : [1, 1, 1, 0.04];
     this.renderer.placeholderColor = light ? [0.94, 0.94, 0.96, 1] : [0.14, 0.14, 0.16, 1];
     this.renderer.begin();
     for (const node of this.planner.visible) {
+      if (node.frameType === 'mobile') {
+        this.renderer.bezel(
+          { x: node.rect.x - 11, y: node.rect.y - 11, width: node.rect.width + 22, height: node.rect.height + 22 },
+          [0x16 / 255, 0x16 / 255, 0x16 / 255, 1],
+          [0x2e / 255, 0x2e / 255, 0x2e / 255, 1],
+          66,
+          1.5
+        );
+      } else {
+        this.renderer.bezel(
+          { x: node.rect.x, y: node.rect.y - 48, width: node.rect.width, height: node.rect.height + 48 },
+          [0xf2 / 255, 0xf2 / 255, 0xf2 / 255, 1],
+          light ? [0, 0, 0, 0.1] : [1, 1, 1, 0.08],
+          10,
+          1
+        );
+      }
       const afterSlot = this.atlas.isValid(node.slot)
         ? node.slot
         : (this.atlas.isValid(node.thumb) ? node.thumb : null);
@@ -628,6 +637,7 @@ export class GpuCanvasBackend {
   private fallbackToDom(reason: string): void {
     this.activeMode = 'dom';
     this.reason = reason;
+    delete this.viewportEl.dataset.gpuActive;
     setBoundaryMeasureHook(undefined);
     for (const node of this.nodes.values()) {
       delete node.host.dataset.gpuSurfaceMode;
@@ -643,6 +653,7 @@ export class GpuCanvasBackend {
       node.host.prepend(node.surfaceElement);
       this.pendingRegistrations.set(node.host, {
         id: node.id,
+        frameType: node.frameType,
         host: node.host,
         frameEl: frameEl ?? node.host,
         surface: {

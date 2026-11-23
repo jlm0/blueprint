@@ -7,6 +7,7 @@ export interface AtlasSlot {
   width: number;
   height: number;
   generation: number;
+  shared?: boolean;
 }
 
 interface AtlasLayer {

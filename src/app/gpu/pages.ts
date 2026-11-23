@@ -15,6 +15,7 @@ export interface GpuTile {
 
 export interface GpuScreenNode {
   readonly id: string;
+  readonly frameType: 'mobile' | 'desktop';
   readonly host: HTMLElement;
   readonly surfaceElement: HTMLElement;
   rect: GpuRect;

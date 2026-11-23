@@ -143,6 +143,7 @@ export function createCanvasController({
   window.addEventListener('resize', refreshBounds);
 
   function syncViewportGrid(): void {
+    if (viewport.dataset?.gpuActive === 'true') return;
     const style = viewport.style;
     if (!style) return;
     let minor = GRID_MINOR_WORLD_PX * view.s;
@@ -173,11 +174,12 @@ export function createCanvasController({
   }
 
   function applyGesture(): void {
-    writeTransform();
-    for (const listener of viewListeners) listener(view);
+    if (viewport.dataset) viewport.dataset.gesturing = 'true';
     clearTimeout(settleTimer);
     settleTimer = setTimeout(settle, GESTURE_IDLE_MS);
     forcedSettleTimer ??= setTimeout(settleDuringGesture, GESTURE_SETTLE_MAX_MS);
+    writeTransform();
+    for (const listener of viewListeners) listener(view);
   }
 
   function cancelAnimation(): void {
@@ -193,6 +195,7 @@ export function createCanvasController({
   }
 
   function settle(): void {
+    if (viewport.dataset) delete viewport.dataset.gesturing;
     clearTimeout(settleTimer);
     clearTimeout(forcedSettleTimer);
     settleTimer = undefined;

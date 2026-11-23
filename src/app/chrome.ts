@@ -6,7 +6,13 @@ interface FrameHeaderEntry {
   readonly slot: HTMLElement;
   readonly head: HTMLElement | null;
   readonly logicalWidth: number;
+  readonly worldX: number;
+  readonly worldY: number;
+  readonly worldWidth: number;
+  readonly worldHeight: number;
   density?: 'hidden' | 'compact' | 'full';
+  culled?: boolean;
+  compactChrome?: boolean;
 }
 
 const SUBNAV_STORAGE_KEY = 'blueprint.subnav';
@@ -115,18 +121,28 @@ export function createChrome(app: HTMLElement, exitFocusedReview: () => void): v
       const frameEl = slot.querySelector<HTMLElement>(':scope > .frame');
       const head = slot.querySelector<HTMLElement>(':scope > .bp-chrome-frame-head');
       const rawWidth = frameEl ? parseFloat(frameEl.style.getPropertyValue('--frame-width')) : 0;
+      const rawHeight = frameEl ? parseFloat(frameEl.style.getPropertyValue('--frame-height')) : 0;
       const logicalWidth = Number.isFinite(rawWidth) && rawWidth > 0 ? rawWidth : 393;
-      headers.push({ slot, head, logicalWidth });
+      const isDesktop = frameEl?.dataset.frameType === 'desktop';
+      const worldX = parseFloat(slot.style.left || '0') || 0;
+      const worldY = parseFloat(slot.style.top || '0') || 0;
+      const worldWidth = logicalWidth + (isDesktop ? 0 : 22);
+      const worldHeight = (Number.isFinite(rawHeight) && rawHeight > 0 ? rawHeight : 852) + (isDesktop ? 48 : 22);
+      headers.push({ slot, head, logicalWidth, worldX, worldY, worldWidth, worldHeight });
     }
     cachedHeaders = headers;
     cachedWorldLabels = [...world.querySelectorAll<HTMLElement>('.bp-chrome-world-label')];
     cachedHeaderScaleText = undefined;
   };
 
-  const syncFrameHeaders = (scale: number): void => {
+  const syncFrameHeaders = (view: { readonly x: number; readonly y: number; readonly s: number }): void => {
     if (!cachedHeaders || (cachedHeaders.length > 0 && !cachedHeaders[0].slot.isConnected)) {
       rebuildHeaderCache();
     }
+    const scale = view.s;
+    const gpuActive = gpuBackend?.mode === 'webgpu';
+    const vpSize = gpuActive ? canvas.viewportSize() : null;
+    const margin = 240;
     const headScale = Math.round(Math.min(2.4, Math.max(1, 0.8 / Math.max(0.01, scale))) * 100) / 100;
     const nextScaleText = headScale > 1.005 ? String(headScale) : '';
     const scaleChanged = nextScaleText !== cachedHeaderScaleText;
@@ -148,28 +164,65 @@ export function createChrome(app: HTMLElement, exitFocusedReview: () => void): v
         entry.slot.dataset.headDensity = density;
         if (entry.head) entry.head.dataset.headDensity = density;
       }
+      const compactChrome = gpuActive && projected < 160;
+      if (entry.compactChrome !== compactChrome) {
+        entry.compactChrome = compactChrome;
+        if (compactChrome) entry.slot.dataset.gpuCompactChrome = 'true';
+        else delete entry.slot.dataset.gpuCompactChrome;
+      }
+      if (vpSize) {
+        const sx = entry.worldX * scale + view.x;
+        const sy = entry.worldY * scale + view.y;
+        const sw = entry.worldWidth * scale;
+        const sh = entry.worldHeight * scale;
+        const culled = sx + sw < -margin || sy + sh < -margin || sx > vpSize.width + margin || sy > vpSize.height + margin;
+        if (entry.culled !== culled) {
+          entry.culled = culled;
+          if (culled) entry.slot.dataset.gpuCulled = 'true';
+          else delete entry.slot.dataset.gpuCulled;
+        }
+      } else if (entry.culled) {
+        entry.culled = false;
+        delete entry.slot.dataset.gpuCulled;
+      }
     }
   };
 
-  const scheduleHeaderSync = (scale: number): void => {
-    pendingHeaderScale = scale;
+  const scheduleHeaderSync = (view: { readonly x: number; readonly y: number; readonly s: number }): void => {
+    pendingHeaderScale = view.s;
     if (headerRafScheduled) return;
     headerRafScheduled = true;
     window.requestAnimationFrame(() => {
       headerRafScheduled = false;
-      if (pendingHeaderScale !== undefined) syncFrameHeaders(pendingHeaderScale);
+      if (pendingHeaderScale !== undefined) syncFrameHeaders(canvas.view);
     });
   };
 
   canvas.onViewChange(view => {
+    if (gpuBackend?.mode === 'webgpu' && canvas.gesturing()) {
+      if (!cachedHeaders || (cachedHeaders.length > 0 && !cachedHeaders[0].slot.isConnected)) {
+        rebuildHeaderCache();
+      }
+      if ((cachedHeaders?.length ?? 0) > 24 && world.dataset.gpuGestureCulled !== 'true') {
+        world.dataset.gpuGestureCulled = 'true';
+      }
+      if (view.s === lastScale) return;
+      lastScale = view.s;
+      return;
+    }
     if (view.s === lastScale) return;
     lastScale = view.s;
-    scheduleHeaderSync(view.s);
+    scheduleHeaderSync(view);
   });
   canvas.onViewSettled(view => {
     lastScale = view.s;
-    if (canvas.gesturing()) scheduleHeaderSync(view.s);
-    else syncFrameHeaders(view.s);
+    if (canvas.gesturing()) {
+      if (gpuBackend?.mode === 'webgpu') return;
+      scheduleHeaderSync(view);
+      return;
+    }
+    syncFrameHeaders(view);
+    if (world.dataset.gpuGestureCulled) delete world.dataset.gpuGestureCulled;
   });
 }
 

@@ -1,5 +1,11 @@
 import type { CanvasProjectBundle, ScreenDefinition } from '../core/types';
-import { compilePrototypeDocument } from '../prototype/compiler';
+import {
+  type CompileSession,
+  type CompiledPrototypeShadow,
+  compilePrototypeDocument,
+  compilePrototypeShadow,
+  createCompileSession
+} from '../prototype/compiler';
 import { type FrameOutputTarget, type FrameShape, createFrameOutputHasher, frameOutputOutsideRules, frameTargetIn } from './frame-output';
 import { changedBundlePaths, frameNeedsRebuild, onlyTokenValuesChanged, rebuildScope } from './frame-rebuild';
 import { screenTokenReads } from './frame-token-reads';
@@ -9,17 +15,20 @@ export type FrameOutputRequest =
   | { kind: 'snapshot'; snapshot: number; bundle: CanvasProjectBundle }
   | { kind: 'release'; snapshot: number }
   | { kind: 'compare'; request: number; before: number; after: number; targets: FrameOutputTarget[] }
-  | { kind: 'document'; request: number; snapshot: number; target: FrameOutputTarget; assetOrigin: string };
+  | { kind: 'document'; request: number; snapshot: number; target: FrameOutputTarget; assetOrigin: string }
+  | { kind: 'shadow'; request: number; snapshot: number; target: FrameOutputTarget; viewportWidth: number; viewportHeight: number; assetOrigin?: string };
 
 export type FrameOutputAnswer =
   | { kind: 'compare'; request: number; changed: string[]; unconfirmable: string[] }
   | { kind: 'document'; request: number; html: string }
+  | { kind: 'shadow'; request: number; compiled: CompiledPrototypeShadow }
   | { kind: 'failed'; request: number; message: string };
 
 interface FrameOutputSnapshot {
   bundle: CanvasProjectBundle;
   hashes: Map<string, string>;
   shapes: Map<string, FrameShape>;
+  shadowSession?: CompileSession;
 }
 
 export function framesInChangeScope<T extends { screenId: string }>(
@@ -68,6 +77,25 @@ export function createFrameOutputService(createHasher = createFrameOutputHasher)
       return undefined;
     }
     try {
+      if (request.kind === 'shadow') {
+        const entry = snapshotById(request.snapshot);
+        entry.shadowSession ??= createCompileSession();
+        const { screenId, state, preset } = request.target;
+        return {
+          kind: 'shadow',
+          request: request.request,
+          compiled: compilePrototypeShadow({
+            bundle: entry.bundle,
+            target: { kind: 'screen', id: screenId },
+            state,
+            framePreset: preset,
+            viewportWidth: request.viewportWidth,
+            viewportHeight: request.viewportHeight,
+            assetOrigin: request.assetOrigin,
+            session: entry.shadowSession
+          })
+        };
+      }
       if (request.kind === 'document') {
         const { screenId, state, preset } = request.target;
         return {

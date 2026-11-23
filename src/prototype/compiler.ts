@@ -42,6 +42,13 @@ import {
 } from '../core/markup';
 import { checkVariantList, hasVariantSeparator, variantListIds, variantListMessage } from '../core/variant-list';
 import { PROTOTYPE_ASSET_PATH_PREFIX } from './host-policy';
+import {
+  type DisplayPruningIndex,
+  type ElementDescriptor,
+  ancestorCacheSignature,
+  buildDisplayPruningIndex,
+  pruneHiddenSubtrees
+} from './prune-hidden';
 
 /**
  * Identifies the canonical source boundary to compile.
@@ -88,6 +95,8 @@ export interface CompilePrototypeShadowOptions extends Omit<CompilePrototypeDocu
   viewportHeight?: number;
   /** Optional shared compile session to deduplicate work across frames in one pass. */
   session?: CompileSession;
+  /** Prunes subtrees provably forced to `display: none` for the target state and viewport. Defaults to true. */
+  pruneHidden?: boolean;
 }
 
 export interface CompiledPrototypeShadow {
@@ -196,16 +205,21 @@ interface CompilerContext {
   brandMarks: PlacedBrandMark[];
   styleRefs: string[];
   styleRefSet: Set<string>;
+  pruneHidden: boolean;
+  pruningIndex?: DisplayPruningIndex;
+  ancestorStack: ElementDescriptor[];
 }
 
 /** State shared by the documents compiled in one call, such as one validation pass. */
 export interface CompileSession {
   fragments: Map<string, CompiledFragment>;
+  prunedFragments?: Map<string, CompiledFragment>;
   preparedSources: Map<string, PreparedSource>;
   reusableSheetOrder?: Map<string, number>;
   tokenSource?: TokenFile;
   tokenCss?: string;
   scopedCss?: Map<string, { css: string; fontFaces: readonly string[] }>;
+  displayPruningIndices?: Map<string, DisplayPruningIndex>;
 }
 
 const MAX_SCOPED_CSS_CACHE = 256;
@@ -377,10 +391,11 @@ export function compilePrototypeShadow(options: CompilePrototypeShadowOptions): 
     ? { kind: 'linked', assetSource: reviewServerAssetSource(options.assetOrigin) }
     : { kind: 'inline' };
   const session = options.session ?? createCompileSession();
-  const parts = compileDocumentParts(options, session, output);
   const boundaryKind = options.target.kind;
   const viewportWidth = options.viewportWidth ?? options.framePreset?.width ?? 1280;
   const viewportHeight = options.viewportHeight ?? options.framePreset?.height ?? (boundaryKind === 'screen' ? 800 : 0);
+  const pruneHidden = options.pruneHidden !== false;
+  const parts = compileDocumentParts(options, session, output, { pruneHidden, viewportWidth, viewportHeight });
   const scopedApp = scopeCssCached(session, parts.combinedAppCss, viewportWidth, viewportHeight, true);
   const scopedTokens = scopeCssCached(session, parts.safeTokenCss, viewportWidth, viewportHeight, false);
 
@@ -431,10 +446,28 @@ function compileDocumentOutput(options: CompileInput, session: CompileSession, o
   };
 }
 
+function displayPruningIndexCached(
+  bundle: CanvasProjectBundle,
+  target: PrototypeCompileTarget,
+  session: CompileSession,
+  viewportWidth: number,
+  viewportHeight: number
+): DisplayPruningIndex {
+  const key = `${target.kind}:${target.id}:${viewportWidth}x${viewportHeight}`;
+  const map = (session.displayPruningIndices ??= new Map());
+  let index = map.get(key);
+  if (!index) {
+    index = buildDisplayPruningIndex(bundle, target, viewportWidth, viewportHeight);
+    map.set(key, index);
+  }
+  return index;
+}
+
 function compileDocumentParts(
   options: CompileInput,
   session: CompileSession,
-  _output: AssetOutput
+  _output: AssetOutput,
+  shadowOptions?: { readonly pruneHidden: boolean; readonly viewportWidth: number; readonly viewportHeight: number }
 ): {
   context: CompilerContext;
   boundaryName: string;
@@ -453,6 +486,26 @@ function compileDocumentParts(
       ? boundary.prototype.assetRefs ?? []
       : options.bundle.screens.screens.flatMap(screen => screen.prototype?.assetRefs ?? [])
   );
+  const pruneHidden = shadowOptions?.pruneHidden === true;
+  const pruningIndex = pruneHidden && shadowOptions
+    ? displayPruningIndexCached(options.bundle, options.target, session, shadowOptions.viewportWidth, shadowOptions.viewportHeight)
+    : undefined;
+  const ancestorStack: ElementDescriptor[] = pruneHidden
+    ? [
+        {
+          tag: 'html',
+          classes: new Set(['bp-shadow-root']),
+          attributes: new Map([['lang', 'en'], ['data-blueprint-state', state]]),
+          anyCharacterRef: false
+        },
+        {
+          tag: 'body',
+          classes: new Set(['bp-shadow-body']),
+          attributes: new Map(),
+          anyCharacterRef: false
+        }
+      ]
+    : [];
   const context: CompilerContext = {
     bundle: options.bundle,
     session,
@@ -462,7 +515,10 @@ function compileDocumentParts(
     activeObservedUsesBySource: new Map(),
     brandMarks: [],
     styleRefs: [],
-    styleRefSet: new Set()
+    styleRefSet: new Set(),
+    pruneHidden,
+    pruningIndex,
+    ancestorStack
   };
   const topLevelAxes = resolveTopLevelAxes(boundary, options.variant, options.size);
   const { fragment } = compileBoundaryFragment(context, boundary, state, '', [], topLevelAxes);
@@ -705,8 +761,14 @@ function compileBoundaryFragment(
   if (stack.length === 0) {
     return compileFragmentSource(context, boundary, state, invocationChildren, stack, invocationAttributes);
   }
-  const key = JSON.stringify([boundary.kind, boundary.id, state, invocationAttributes, invocationChildren]);
-  const cached = context.session.fragments.get(key);
+  const cache = context.pruneHidden
+    ? (context.session.prunedFragments ??= new Map())
+    : context.session.fragments;
+  const ancestorSig = context.pruneHidden && context.pruningIndex
+    ? ancestorCacheSignature(context.ancestorStack, context.pruningIndex)
+    : '';
+  const key = JSON.stringify([boundary.kind, boundary.id, state, invocationAttributes, invocationChildren, ancestorSig]);
+  const cached = cache.get(key);
   if (cached && canReuseFragment(context, cached, stack)) {
     for (const outer of context.recorders) {
       for (const id of cached.boundaryIds) outer.boundaryIds.add(id);
@@ -725,7 +787,7 @@ function compileBoundaryFragment(
   } finally {
     context.recorders.pop();
   }
-  context.session.fragments.set(key, { ...record, ...rendered });
+  cache.set(key, { ...record, ...rendered });
   return rendered;
 }
 
@@ -774,20 +836,40 @@ function compileFragmentSource(
     fragment = applyInvocationAttributes(fragment, axes, boundary);
     fragment = applyParams(context.bundle, fragment, boundary, invocationAttributes.params);
 
+    let ancestorByUseIndex: ReadonlyArray<readonly ElementDescriptor[]> | undefined;
+    if (context.pruneHidden && context.pruningIndex) {
+      const pruned = pruneHiddenSubtrees(fragment, context.pruningIndex, context.ancestorStack);
+      fragment = pruned.fragment;
+      ancestorByUseIndex = pruned.ancestorByUseIndex;
+    }
+
     const nextStack = [...stack, currentBoundaryId];
     const ownSections = listSectionTags(fragment);
     const expansions: MarkupEdit[] = [];
     const nestedSections: SectionTag[][] = [];
+    let useIndex = 0;
     for (const use of iterateUseElements(fragment)) {
-      const rendered = expandUse(context, boundary, currentBoundaryId, use, nextStack);
+      const prevAncestors = context.ancestorStack;
+      if (ancestorByUseIndex?.[useIndex]) {
+        context.ancestorStack = ancestorByUseIndex[useIndex] as ElementDescriptor[];
+      }
+      let rendered: RenderedFragment;
+      try {
+        rendered = expandUse(context, boundary, currentBoundaryId, use, nextStack);
+      } finally {
+        context.ancestorStack = prevAncestors;
+      }
+      useIndex += 1;
       expansions.push({ start: use.start, end: use.end, text: rendered.fragment });
       nestedSections.push(rendered.sections);
     }
     const sections = composeSections(ownSections, expansions, nestedSections);
     fragment = applyMarkupEdits(fragment, expansions);
 
-    const replacedSlotUseKeys = collectReplacedSlotUseKeys(context.bundle, boundary, appliedSlots.replacedDefaults);
-    assertRenderedUses(boundary, ownObservedUseKeys, replacedSlotUseKeys);
+    if (!context.pruneHidden) {
+      const replacedSlotUseKeys = collectReplacedSlotUseKeys(context.bundle, boundary, appliedSlots.replacedDefaults);
+      assertRenderedUses(boundary, ownObservedUseKeys, replacedSlotUseKeys);
+    }
     const rendered = boundary.kind === 'screen'
       ? { fragment: applySectionMetadata(context.bundle, boundary, fragment, sections), sections: [] }
       : { fragment, sections };

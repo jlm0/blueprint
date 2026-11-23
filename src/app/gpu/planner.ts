@@ -1,5 +1,5 @@
 import type { Atlas, AtlasSlot } from './atlas';
-import type { GpuPage, GpuScreenNode } from './pages';
+import type { GpuPage, GpuPages, GpuScreenNode } from './pages';
 import { type GpuRect, intersectRects, rectContains, rectsIntersect } from './spatial-grid';
 
 export const THUMBNAIL_SCALE = 1 / 16;
@@ -289,7 +289,7 @@ export class Rasterizer {
     ordered: readonly PagePlan[],
     frameNumber: number,
     start: number,
-    options?: { skipThumbs?: boolean; maxMs?: number }
+    options?: { skipThumbs?: boolean; maxMs?: number; pages?: GpuPages }
   ): RasterizeStats {
     let calls = 0;
     let pixels = 0;
@@ -298,6 +298,7 @@ export class Rasterizer {
     let hadDrawFailure = false;
     const limitMs = options?.maxMs ?? this.budget.ms;
     const skipThumbs = options?.skipThumbs ?? false;
+    const pages = options?.pages;
 
     const overBudget = (): boolean => (
       calls > 0
@@ -311,56 +312,139 @@ export class Rasterizer {
         continue;
       }
 
-      for (const node of plan.nodes) {
-        if (overBudget()) {
-          pending += 1;
-          continue;
+      const members = pages?.nodesOf(page);
+      const scale = plan.nodes.reduce((max, node) => Math.max(max, node.targetScale), 0);
+      const neededArea = plan.nodes.reduce((sum, node) => sum + node.rect.width * node.rect.height, 0);
+      const wholeFits = Boolean(
+        members &&
+        members.size > 1 &&
+        scale > 0 &&
+        page.width * scale <= this.atlas.size / 2 &&
+        page.height * scale <= this.atlas.size / 2
+      );
+      const whole = wholeFits && (plan.nodes.length >= 2 || neededArea >= 0.25 * page.width * page.height);
+      const wholeSlot = whole
+        ? this.slotFor(
+            page.wholeSlot,
+            texelExtent(page.width, scale),
+            texelExtent(page.height, scale),
+            scale === THUMBNAIL_SCALE
+          )
+        : null;
+      if (wholeSlot) page.wholeSlot = wholeSlot;
+      if (wholeSlot && !this.draw(page.element, null, wholeSlot)) {
+        hadDrawFailure = true;
+        pending += plan.nodes.length + plan.beforeNodes.length + plan.previews.length + plan.tiles.length;
+        continue;
+      }
+
+      if (wholeSlot && members) {
+        calls += 1;
+        pixels += wholeSlot.width * wholeSlot.height;
+        for (const member of members) {
+          const part: AtlasSlot = {
+            layer: wholeSlot.layer,
+            generation: wholeSlot.generation,
+            x: wholeSlot.x + member.pageX * scale,
+            y: wholeSlot.y + member.pageY * scale,
+            width: member.rect.width * scale,
+            height: member.rect.height * scale,
+            shared: true
+          };
+          member.slot = part;
+          member.slotScale = scale;
+          member.drawableDirty = false;
+          member.wholeStale = false;
+          member.wholeDrawnAt = start;
+          if (scale === THUMBNAIL_SCALE) {
+            member.thumb = part;
+            member.thumbAt = start;
+          }
         }
-        const sourceRect: GpuRect = {
-          x: node.pageX,
-          y: node.pageY,
-          width: node.rect.width,
-          height: node.rect.height
-        };
-        for (const scale of candidateScales(node.targetScale)) {
-          const isThumb = scale === THUMBNAIL_SCALE;
-          const width = texelExtent(node.rect.width, scale);
-          const height = texelExtent(node.rect.height, scale);
-          const previous = isThumb ? node.thumb : node.slot;
-          const slot = this.slotFor(previous, width, height, isThumb);
-          if (!slot) continue;
-          if (slot === previous && !node.drawableDirty && !node.wholeStale && this.atlas.isValid(slot)) {
-            node.slot = slot;
-            node.slotScale = scale;
-            break;
-          }
-          if (!this.draw(page.element, sourceRect, slot)) {
-            hadDrawFailure = true;
+        rasterized += members.size;
+      } else {
+        for (const node of plan.nodes) {
+          if (overBudget()) {
             pending += 1;
+            continue;
+          }
+          const sourceRect: GpuRect = {
+            x: node.pageX,
+            y: node.pageY,
+            width: node.rect.width,
+            height: node.rect.height
+          };
+          for (const nodeScale of candidateScales(node.targetScale)) {
+            const isThumb = nodeScale === THUMBNAIL_SCALE;
+            const width = texelExtent(node.rect.width, nodeScale);
+            const height = texelExtent(node.rect.height, nodeScale);
+            const previous = isThumb ? node.thumb : node.slot;
+            const slot = this.slotFor(previous, width, height, isThumb);
+            if (!slot) continue;
+            if (slot === previous && !node.drawableDirty && !node.wholeStale && this.atlas.isValid(slot)) {
+              node.slot = slot;
+              node.slotScale = nodeScale;
+              break;
+            }
+            if (!this.draw(page.element, sourceRect, slot)) {
+              hadDrawFailure = true;
+              pending += 1;
+              break;
+            }
+            calls += 1;
+            pixels += slot.width * slot.height;
+            rasterized += 1;
+            node.slot = slot;
+            node.slotScale = nodeScale;
+            node.drawableDirty = false;
+            node.wholeStale = false;
+            node.wholeDrawnAt = start;
+            if (isThumb) {
+              node.thumb = slot;
+              node.thumbAt = start;
+            } else if (!skipThumbs && !this.atlas.isValid(node.thumb) && !overBudget()) {
+              const thumbWidth = texelExtent(node.rect.width, THUMBNAIL_SCALE);
+              const thumbHeight = texelExtent(node.rect.height, THUMBNAIL_SCALE);
+              const thumbSlot = this.slotFor(node.thumb, thumbWidth, thumbHeight, true);
+              if (thumbSlot && this.draw(page.element, sourceRect, thumbSlot)) {
+                calls += 1;
+                node.thumb = thumbSlot;
+                node.thumbAt = start;
+              }
+            }
             break;
           }
-          calls += 1;
-          pixels += slot.width * slot.height;
-          rasterized += 1;
-          node.slot = slot;
-          node.slotScale = scale;
-          node.drawableDirty = false;
-          node.wholeStale = false;
-          node.wholeDrawnAt = start;
-          if (isThumb) {
-            node.thumb = slot;
-            node.thumbAt = start;
-          } else if (!skipThumbs && !this.atlas.isValid(node.thumb) && !overBudget()) {
-            const thumbWidth = texelExtent(node.rect.width, THUMBNAIL_SCALE);
-            const thumbHeight = texelExtent(node.rect.height, THUMBNAIL_SCALE);
-            const thumbSlot = this.slotFor(node.thumb, thumbWidth, thumbHeight, true);
-            if (thumbSlot && this.draw(page.element, sourceRect, thumbSlot)) {
-              calls += 1;
-              node.thumb = thumbSlot;
-              node.thumbAt = start;
+        }
+      }
+
+      if (!skipThumbs && members && members.size > 1 && !overBudget()) {
+        let missingThumb = false;
+        for (const member of members) {
+          if (!member.drawableDirty && !this.atlas.isValid(member.thumb)) {
+            missingThumb = true;
+            break;
+          }
+        }
+        if (missingThumb) {
+          const thumbW = texelExtent(page.width, THUMBNAIL_SCALE);
+          const thumbH = texelExtent(page.height, THUMBNAIL_SCALE);
+          const pageThumbSlot = this.atlas.allocatePinned(thumbW, thumbH);
+          if (pageThumbSlot && this.draw(page.element, null, pageThumbSlot)) {
+            calls += 1;
+            for (const member of members) {
+              if (member.drawableDirty || this.atlas.isValid(member.thumb)) continue;
+              member.thumb = {
+                layer: pageThumbSlot.layer,
+                generation: pageThumbSlot.generation,
+                x: pageThumbSlot.x + member.pageX * THUMBNAIL_SCALE,
+                y: pageThumbSlot.y + member.pageY * THUMBNAIL_SCALE,
+                width: member.rect.width * THUMBNAIL_SCALE,
+                height: member.rect.height * THUMBNAIL_SCALE,
+                shared: true
+              };
+              member.thumbAt = start;
             }
           }
-          break;
         }
       }
 
@@ -456,6 +540,9 @@ export class Rasterizer {
   private slotFor(previous: AtlasSlot | null, width: number, height: number, thumbnail: boolean): AtlasSlot | null {
     if (
       this.atlas.isValid(previous)
+      && !previous.shared
+      && Number.isInteger(previous.x)
+      && Number.isInteger(previous.y)
       && this.atlas.isPinned(previous) === thumbnail
       && previous.width === width
       && previous.height === height
@@ -465,18 +552,20 @@ export class Rasterizer {
     return thumbnail ? this.atlas.allocatePinned(width, height) : this.atlas.allocate(width, height);
   }
 
-  private draw(element: Element, source: GpuRect, slot: AtlasSlot): boolean {
+  private draw(element: Element, source: GpuRect | null, slot: AtlasSlot): boolean {
     const queue = this.device.queue;
     if (typeof queue.drawElementImageToTexture !== 'function') return false;
     try {
       queue.drawElementImageToTexture(
-        {
-          source: element,
-          sourceX: source.x,
-          sourceY: source.y,
-          sourceWidth: source.width,
-          sourceHeight: source.height
-        },
+        source
+          ? {
+              source: element,
+              sourceX: source.x,
+              sourceY: source.y,
+              sourceWidth: source.width,
+              sourceHeight: source.height
+            }
+          : { source: element },
         {
           texture: this.atlas.texture,
           origin: { x: slot.x, y: slot.y, z: slot.layer },

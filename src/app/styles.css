@@ -876,6 +876,19 @@ body {
     130px 130px;
 }
 
+.bp-chrome-viewport[data-gpu-active="true"] {
+  background-image: none;
+}
+
+.bp-chrome-viewport[data-gpu-active="true"][data-gesturing="true"] #world {
+  pointer-events: none;
+}
+
+.bp-chrome-viewport[data-gpu-active="true"] #world[data-gpu-gesture-culled="true"] > .frame-slot,
+.bp-chrome-viewport[data-gpu-active="true"] #world[data-gpu-gesture-culled="true"] > .bp-chrome-world-label {
+  content-visibility: hidden;
+}
+
 .bp-chrome-viewport.pan-ready {
   cursor: grab;
 }
@@ -2452,8 +2465,7 @@ body {
 }
 
 .bp-chrome-frame-head[data-head-density="hidden"] {
-  opacity: 0;
-  pointer-events: none;
+  display: none;
 }
 
 .bp-chrome-frame-head[data-head-density="compact"] {
@@ -2739,6 +2751,45 @@ body {
   padding: 0;
   border: 11px solid #161616;
   background: transparent;
+}
+
+.bp-chrome-viewport[data-gpu-active="true"] .frame.frame-device[data-gpu-backed="true"] {
+  box-shadow: none;
+  overflow: visible;
+}
+
+.bp-chrome-viewport[data-gpu-active="true"] .frame.frame-device[data-frame-type="mobile"][data-gpu-backed="true"] {
+  border-color: transparent;
+  border-radius: 0;
+}
+
+.bp-chrome-viewport[data-gpu-active="true"] .frame.frame-device[data-frame-type="desktop"][data-gpu-backed="true"] {
+  border-radius: 0;
+}
+
+.bp-chrome-viewport[data-gpu-active="true"] .frame.frame-device[data-frame-type="desktop"][data-gpu-backed="true"] > .browser-bar {
+  border-radius: 10px 10px 0 0;
+}
+
+.bp-chrome-viewport[data-gpu-active="true"] .frame.frame-device[data-gpu-backed="true"] > .frame-display {
+  border-radius: 0;
+  overflow: visible;
+}
+
+.bp-chrome-viewport[data-gpu-active="true"] .frame-slot[data-gpu-culled="true"] {
+  content-visibility: hidden;
+  contain: layout style paint;
+}
+
+.bp-chrome-viewport[data-gpu-active="true"] .frame-slot[data-gpu-compact-chrome="true"] .status-bar,
+.bp-chrome-viewport[data-gpu-active="true"] .frame-slot[data-gpu-compact-chrome="true"] .home-indicator,
+.bp-chrome-viewport[data-gpu-active="true"] .frame-slot[data-gpu-compact-chrome="true"] .dynamic-island,
+.bp-chrome-viewport[data-gpu-active="true"] .frame-slot[data-gpu-compact-chrome="true"] .browser-bar {
+  display: none;
+}
+
+.bp-chrome-viewport[data-gpu-active="true"] .frame-slot[data-gpu-compact-chrome="true"] .frame.frame-device[data-frame-type="desktop"] {
+  padding-top: 48px;
 }
 
 .frame.frame-device[data-gpu-backed="true"] > .frame-display,

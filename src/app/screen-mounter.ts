@@ -4,9 +4,9 @@ import { DEFAULT_FRAME_MOUNT_POLICY, type FrameMounter, createFrameMounter } fro
 
 const GPU_FRAME_MOUNT_POLICY = {
   nearMargin: 1200,
-  farMargin: 3600,
-  maxFrames: 512,
-  maxBytes: 128 * 1024 * 1024
+  farMargin: Number.POSITIVE_INFINITY,
+  maxFrames: 1024,
+  maxBytes: 512 * 1024 * 1024
 };
 
 /** Creates a shared viewport-aware virtualized FrameMounter bound to canvas view updates. */
@@ -26,7 +26,10 @@ export function createScreenFrameMounter(root: HTMLElement): FrameMounter {
       window.removeEventListener('resize', schedule);
     }
   });
-  stopViewChanges = canvas.onViewSettled(() => canvas.gesturing() ? mounter.mountOne() : mounter.schedule());
+  stopViewChanges = canvas.onViewSettled(() => {
+    if (!canvas.gesturing()) mounter.schedule();
+    else if (gpuBackend?.mode !== 'webgpu') mounter.mountOne();
+  });
   stopGpuMode = gpuBackend?.onModeChange(() => mounter.schedule()) ?? (() => undefined);
   window.addEventListener('resize', schedule);
   // A new board fits its view in the next animation frame, so the first batch waits for that view.

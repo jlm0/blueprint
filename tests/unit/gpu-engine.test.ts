@@ -3,7 +3,7 @@ import test from 'node:test';
 import { Atlas } from '../../src/app/gpu/atlas';
 import { GpuCanvasBackend, type GpuCanvasControllerHost } from '../../src/app/gpu/backend';
 import { detectGpuCanvasSupport } from '../../src/app/gpu/detect';
-import { GpuPage, type GpuScreenNode } from '../../src/app/gpu/pages';
+import { GpuPage, GpuPages, type GpuScreenNode } from '../../src/app/gpu/pages';
 import { Planner, Rasterizer, THUMBNAIL_SCALE, selectTierScale } from '../../src/app/gpu/planner';
 
 import { Shelves } from '../../src/app/gpu/shelves';
@@ -60,6 +60,7 @@ function fakeGpuDevice() {
 function makeTestNode(id: string, page: GpuPage, width: number, height: number): GpuScreenNode {
   return {
     id,
+    frameType: 'mobile',
     host: {} as HTMLElement,
     surfaceElement: {} as HTMLElement,
     rect: { x: 0, y: 0, width, height },
@@ -304,6 +305,69 @@ test('Rasterizer skips secondary thumb capture when skipThumbs is enabled', () =
   assert.equal(node.thumb, null);
 });
 
+test('Rasterizer batches shared macro-page nodes into one uncropped draw and slices shared slots safely', () => {
+  const prevDocument = (globalThis as { document?: unknown }).document;
+  (globalThis as { document: unknown }).document = {
+    createElement: () => ({
+      dataset: {},
+      style: {},
+      setAttribute() {},
+      removeAttribute() {},
+      append() {},
+      remove() {}
+    })
+  };
+  try {
+    const { device, getDraws } = fakeGpuDevice();
+    const atlas = new Atlas(device, 2048, 4, () => [], () => []);
+    const rasterizer = new Rasterizer(device, atlas, { calls: 12, pixels: 24_000_000, ms: 50 });
+    const fakeCanvas = { append() {} } as unknown as HTMLCanvasElement;
+    const pages = new GpuPages(fakeCanvas, 1024);
+
+    const mkNode = (id: string, width: number, height: number): GpuScreenNode => {
+      const surfaceHost = { style: {} as Record<string, string> } as unknown as HTMLElement;
+      const placement = pages.placeElement(surfaceHost, width, height);
+      const node = makeTestNode(id, placement.page, width, height);
+      node.pageX = placement.x;
+      node.pageY = placement.y;
+      node.targetScale = 1;
+      pages.join(node);
+      return node;
+    };
+    const a = mkNode('a', 300, 400);
+    const b = mkNode('b', 300, 400);
+    a.page.setDrawable(true, 0);
+
+    const stats = rasterizer.rasterize(
+      [{ page: a.page, nodes: [a, b], beforeNodes: [], previews: [], tiles: [], priority: 0 }],
+      1,
+      100,
+      { pages, skipThumbs: true }
+    );
+
+    assert.equal(stats.calls, 1);
+    assert.equal(getDraws(), 1);
+    assert.equal(a.slot?.shared, true);
+    assert.equal(b.slot?.shared, true);
+    assert.equal(a.slot?.layer, b.slot?.layer);
+    assert.equal(a.page.drawable, false);
+
+    // Subsequent dirty redraw of node `a` must allocate its own slot instead of mutating shared page slice.
+    const sharedLayerSlot = a.slot;
+    a.drawableDirty = true;
+    a.page.setDrawable(true, 1);
+    rasterizer.rasterize(
+      [{ page: a.page, nodes: [a], beforeNodes: [], previews: [], tiles: [], priority: 0 }],
+      2,
+      200,
+      { pages, skipThumbs: true }
+    );
+    assert.notEqual(a.slot, sharedLayerSlot);
+  } finally {
+    (globalThis as { document?: unknown }).document = prevDocument;
+  }
+});
+
 test('GpuCanvasBackend settles initializing state, notifies mode changes, parks unused pages, and hit-tests in O(1)', async () => {
   const noopController: GpuCanvasControllerHost = {
     view: { x: 0, y: 0, s: 1 },
@@ -399,6 +463,7 @@ test('GpuCanvasBackend settles initializing state, notifies mode changes, parks 
     const surfaceHost = fakeEl() as unknown as HTMLElement;
     backend.registerScreen({
       id: 'home',
+      frameType: 'mobile',
       host: screenHost,
       frameEl,
       surface: { host: surfaceHost } as unknown as import('../../src/app/shadow-surface').PrototypeShadowSurface,
@@ -408,13 +473,19 @@ test('GpuCanvasBackend settles initializing state, notifies mode changes, parks 
     assert.equal(backend.hitTestHost(150, 200), screenHost);
     assert.equal(backend.hitTestHost(10, 10), undefined);
 
-    // Promote page on frame 1 while visible, then pan offscreen so page parks automatically.
+    // Promote page on frame 1 (rAF -> requestPaint -> onpaint), then pan offscreen so page parks automatically.
     rafQueue.shift()?.();
     const pages = [...((backend as unknown as { pages: { all: () => Iterable<GpuPage> } }).pages.all())];
     assert.equal(pages.some(page => page.drawable), true);
+    (fakeCanvasEl as unknown as { onpaint?: () => void }).onpaint?.();
     webgpuController.view = { x: -5000, y: -5000, s: 1 };
     rafQueue.shift()?.();
     assert.equal(pages.some(page => page.drawable), false);
+
+    // Spurious canvas.onpaint without a preceding requestPaint must not render.
+    const framesBefore = window.__BLUEPRINT_RENDERER__?.frameCount ?? 0;
+    (fakeCanvasEl as unknown as { onpaint?: () => void }).onpaint?.();
+    assert.equal(window.__BLUEPRINT_RENDERER__?.frameCount, framesBefore);
     unsub();
   } finally {
     Object.assign(globalThis, {
