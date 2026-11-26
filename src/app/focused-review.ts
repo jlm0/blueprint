@@ -103,7 +103,7 @@ export function mountHistoryScreens(
         && entry.framePresetId === preset.id
     ))
     .sort((left, right) => right.version - left.version);
-  appendHistoryRowLabel(root, 'Versions', startX, y - 56);
+  appendHistoryRowLabel(root, 'Versions', startX, y - 76);
   let x = startX;
   root.append(createExplorationPrototypeFrame({
     bundle,
@@ -155,7 +155,7 @@ export function mountHistoryScreens(
       root,
       `${exploration.title} · ${historyLifecycleLabel(exploration.lifecycle)}`,
       startX,
-      y - 56
+      y - 76
     );
     x = startX;
     const baselineScreen = exploration.target.baseline.screen;
@@ -209,7 +209,7 @@ export function mountHistoryScreens(
 }
 
 function appendHistoryRowLabel(root: HTMLElement, label: string, x: number, y: number): void {
-  const rowLabel = el('div', 'bp-chrome-history-row-label', label);
+  const rowLabel = el('div', 'bp-chrome-history-row-label bp-chrome-world-label', label);
   rowLabel.style.left = `${x}px`;
   rowLabel.style.top = `${y}px`;
   root.append(rowLabel);

@@ -105,6 +105,8 @@ fn vs(@builtin(vertex_index) vertex: u32, instance: Instance) -> Varyings {
   let bottomRight = round((end - view.origin) * scale) / view.dpr;
   let point = mix(topLeft, bottomRight, corner);
 
+  let worldPos = mix(instance.rect.xy, instance.rect.xy + instance.rect.zw, corner);
+
   var out: Varyings;
   out.position = vec4f(point.x / view.size.x * 2.0 - 1.0, 1.0 - point.y / view.size.y * 2.0, 0.0, 1.0);
   if (isRing) {
@@ -113,22 +115,36 @@ fn vs(@builtin(vertex_index) vertex: u32, instance: Instance) -> Varyings {
     out.texelB = vec2f(0.0);
     out.boundsB = vec4f(0.0);
     out.color = instance.uv;
+    out.localUv = corner;
+    out.size = instance.rect.zw;
   } else if (instance.info.y > 3.5) {
     out.texelA = vec2f(0.0);
     out.boundsA = instance.uvB;
     out.texelB = vec2f(0.0);
     out.boundsB = vec4f(0.0);
     out.color = instance.uv;
+    out.localUv = corner;
+    out.size = instance.rect.zw;
   } else {
     out.texelA = mix(instance.uv.xy, instance.uv.zw, corner);
     out.boundsA = vec4f(instance.uv.xy + 0.5, instance.uv.zw - 0.5);
     out.texelB = mix(instance.uvB.xy, instance.uvB.zw, corner);
     out.boundsB = vec4f(instance.uvB.xy + 0.5, instance.uvB.zw - 0.5);
     out.color = view.placeholder;
+    if (instance.info.y > 2.5) {
+      let clipOrigin = vec2f(instance.rect.x, instance.rect.y - instance.info.z);
+      let clipSize = vec2f(instance.rect.z, instance.rect.w + instance.info.z);
+      out.localUv = (worldPos - clipOrigin) / max(clipSize, vec2f(1.0));
+      out.size = clipSize;
+    } else {
+      let hasClip = instance.uvB.z > 0.0 && instance.uvB.w > 0.0;
+      let clipOrigin = select(instance.rect.xy, instance.uvB.xy, hasClip);
+      let clipSize = select(instance.rect.zw, instance.uvB.zw, hasClip);
+      out.localUv = (worldPos - clipOrigin) / max(clipSize, vec2f(1.0));
+      out.size = clipSize;
+    }
   }
   out.info = instance.info;
-  out.localUv = corner;
-  out.size = instance.rect.zw;
   out.params = instance.params;
   return out;
 }

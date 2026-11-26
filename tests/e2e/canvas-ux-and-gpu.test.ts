@@ -165,6 +165,122 @@ describe('Blueprint canvas UX, comparison, collaboration, and WebGPU/fallback re
     }
   });
 
+  it('keeps window chrome intact and screen labels consistent across zoom-out, zoom-in, and mid-gesture transitions', async t => {
+    const bundle = await loadProjectFromFs(meridianRoot);
+    const verifyZoomBehavior = async (
+      targetBrowser: Browser,
+      pageQuery: string,
+      frameType: 'mobile' | 'desktop',
+      waitForWebGpu: boolean
+    ): Promise<void> => {
+      const page = await targetBrowser.newPage({ viewport: { width: 1440, height: 900 } });
+      try {
+        await page.addInitScript(projectBundle => {
+          Object.defineProperty(window, '__BLUEPRINT_PROJECT_BUNDLE__', { configurable: true, value: projectBundle });
+        }, bundle);
+        await page.goto(`${baseUrl}/${pageQuery}`);
+        if (waitForWebGpu) {
+          await page.waitForFunction(
+            () => window.__BLUEPRINT_RENDERER__?.mode === 'webgpu' && (window.__BLUEPRINT_RENDERER__?.frameCount ?? 0) >= 2,
+            undefined,
+            { timeout: 15_000 }
+          );
+          await page.waitForSelector('.frame[data-gpu-backed="true"]', { timeout: 10_000 });
+        } else {
+          await page.waitForSelector('.board-screens .canonical-prototype-surface[data-blueprint-ready="true"]', { timeout: 15_000 });
+        }
+
+        // 1. Zoom in deeply (~210%): label chip stays compact (~22-34px) and gap to frame stays steady.
+        await page.locator('#viewport').dispatchEvent('wheel', { ctrlKey: true, deltaY: -135, clientX: 720, clientY: 450, bubbles: true });
+        await page.waitForTimeout(250);
+        const deepIn = await page.evaluate(() => {
+          const slot = document.querySelector('.board-screens .frame-slot');
+          const chip = slot?.querySelector('.bp-chrome-frame-chip');
+          const frame = slot?.querySelector('.frame');
+          const cr = chip?.getBoundingClientRect();
+          const fr = frame?.getBoundingClientRect();
+          return {
+            scale: Number(/scale\(([^)]+)\)/.exec(document.querySelector<HTMLElement>('#world')?.style.transform ?? '')?.[1] ?? 1),
+            chipHeight: cr?.height ?? 0,
+            gap: cr && fr ? fr.top - cr.bottom : -1
+          };
+        });
+        assert.ok(deepIn.scale > 1.8, `Expected zoomed-in scale > 1.8, got ${deepIn.scale}`);
+        assert.ok(deepIn.chipHeight >= 20 && deepIn.chipHeight <= 36, `Expected steady chip height 20-36px, got ${deepIn.chipHeight}`);
+        assert.ok(deepIn.gap >= 5 && deepIn.gap <= 20, `Expected steady gap 5-20px, got ${deepIn.gap}`);
+
+        // 2. Zoom out: chrome remains visible and compact mobile label truncates with ellipsis + dot inside chip.
+        const outDelta = frameType === 'mobile' ? 185 : 340;
+        await page.locator('#viewport').dispatchEvent('wheel', { ctrlKey: true, deltaY: outDelta, clientX: 720, clientY: 450, bubbles: true });
+        await page.waitForTimeout(250);
+        const zoomedOut = await page.evaluate(type => {
+          const slot = document.querySelector<HTMLElement>('.board-screens .frame-slot');
+          const chip = slot?.querySelector<HTMLElement>('.bp-chrome-frame-chip');
+          const name = chip?.querySelector<HTMLElement>('.frame-name');
+          const dot = chip?.querySelector<HTMLElement>('.dot');
+          const chrome = slot?.querySelector<HTMLElement>(type === 'mobile' ? '.status-bar' : '.browser-bar');
+          const indicator = slot?.querySelector<HTMLElement>('.home-indicator');
+          const cr = chip?.getBoundingClientRect();
+          const dr = dot?.getBoundingClientRect();
+          return {
+            density: slot?.dataset.headDensity,
+            chromeDisplay: chrome ? getComputedStyle(chrome).display : null,
+            indicatorDisplay: indicator ? getComputedStyle(indicator).display : null,
+            nameOverflow: name ? getComputedStyle(name).textOverflow : null,
+            dotInsideLeft: cr && dr ? dr.left >= cr.left - 1 : false
+          };
+        }, frameType);
+        assert.equal(zoomedOut.density, 'compact', `Expected compact label density when zoomed out on ${frameType}`);
+        assert.notEqual(zoomedOut.chromeDisplay, 'none', `Window chrome must stay visible when zoomed out on ${frameType}`);
+        if (frameType === 'mobile') {
+          assert.notEqual(zoomedOut.indicatorDisplay, 'none', 'Mobile home indicator must stay visible when zoomed out');
+        }
+        assert.equal(zoomedOut.nameOverflow, 'ellipsis', 'Compact frame label must truncate with ellipsis');
+        assert.equal(zoomedOut.dotInsideLeft, true, 'Compact frame label must preserve leading dot inside chip');
+
+        // 3. Zoom back in mid-gesture (checked within 25ms, well before 120ms settle): density and scale update live.
+        await page.locator('#viewport').dispatchEvent('wheel', { ctrlKey: true, deltaY: -180, clientX: 720, clientY: 450, bubbles: true });
+        await page.waitForTimeout(25);
+        const midGesture = await page.evaluate(() => {
+          const slot = document.querySelector<HTMLElement>('.board-screens .frame-slot');
+          const head = slot?.querySelector<HTMLElement>('.bp-chrome-frame-head');
+          const cr = head?.querySelector('.bp-chrome-frame-chip')?.getBoundingClientRect();
+          return {
+            gesturing: document.querySelector<HTMLElement>('#viewport')?.dataset.gesturing,
+            density: slot?.dataset.headDensity,
+            headScale: head?.style.scale ?? '',
+            chipHeight: cr?.height ?? 0
+          };
+        });
+        assert.equal(midGesture.gesturing, 'true', 'Should still be mid-gesture before 120ms settle');
+        assert.equal(midGesture.density, 'full', 'Frame head density should update live mid-gesture on zoom-in');
+        assert.ok(midGesture.chipHeight >= 20 && midGesture.chipHeight <= 36, `Chip height mid-gesture should stay steady, got ${midGesture.chipHeight}`);
+      } finally {
+        await page.close();
+      }
+    };
+
+    await verifyZoomBehavior(browser, '?board=screens&page=overview&renderer=dom', 'desktop', false);
+    await verifyZoomBehavior(browser, '?board=screens&page=phone&renderer=dom', 'mobile', false);
+
+    if (await fileExists(CHROME_156_PATH)) {
+      const gpuBrowser = await chromium.launch({
+        executablePath: CHROME_156_PATH,
+        headless: true,
+        ignoreDefaultArgs: ['--disable-gpu'],
+        args: ['--headless=new', '--enable-features=CanvasDrawElement', '--enable-unsafe-webgpu', '--use-gl=angle', '--use-angle=metal']
+      });
+      try {
+        await verifyZoomBehavior(gpuBrowser, '?board=screens&page=overview&renderer=gpu', 'desktop', true);
+        await verifyZoomBehavior(gpuBrowser, '?board=screens&page=phone&renderer=gpu', 'mobile', true);
+      } finally {
+        await gpuBrowser.close();
+      }
+    } else {
+      t.diagnostic(`Skipping live Chrome 156 WebGPU zoom test (${CHROME_156_PATH} not installed).`);
+    }
+  });
+
   it('toggles instant zero-flash Before/After, draggable split Wipe, sidebar change dots, agent beacon, and flow connectors', async () => {
     const tempDir = await mkdtemp(path.join(tmpdir(), 'blueprint-canvas-ux-'));
     const projectDir = path.join(tempDir, 'design/blueprint');

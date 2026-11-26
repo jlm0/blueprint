@@ -5,6 +5,8 @@ import { GpuCanvasBackend, type GpuCanvasControllerHost } from '../../src/app/gp
 import { detectGpuCanvasSupport } from '../../src/app/gpu/detect';
 import { GpuPage, GpuPages, type GpuScreenNode } from '../../src/app/gpu/pages';
 import { Planner, Rasterizer, THUMBNAIL_SCALE, selectTierScale } from '../../src/app/gpu/planner';
+import { CompositeRenderer } from '../../src/app/gpu/renderer';
+import { buildCompositeShaderSource } from '../../src/app/gpu/shaders';
 
 import { Shelves } from '../../src/app/gpu/shelves';
 import { SpatialGrid } from '../../src/app/gpu/spatial-grid';
@@ -487,6 +489,151 @@ test('GpuCanvasBackend settles initializing state, notifies mode changes, parks 
     (fakeCanvasEl as unknown as { onpaint?: () => void }).onpaint?.();
     assert.equal(window.__BLUEPRINT_RENDERER__?.frameCount, framesBefore);
     unsub();
+  } finally {
+    Object.assign(globalThis, {
+      window: prevWindow,
+      document: prevDocument,
+      HTMLCanvasElement: prevHtmlCanvas,
+      GPUQueue: prevGpuQueue,
+      GPUShaderStage: prevShaderStage,
+      GPUBufferUsage: prevBufferUsage
+    });
+    if (prevNavigatorDesc) Object.defineProperty(globalThis, 'navigator', prevNavigatorDesc);
+  }
+});
+
+test('GpuCanvasBackend composites camera updates in a microtask before rAF and CompositeRenderer writes clipRect', async () => {
+  const prevWindow = globalThis.window;
+  const prevDocument = (globalThis as { document?: unknown }).document;
+  const prevNavigatorDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const prevHtmlCanvas = (globalThis as { HTMLCanvasElement?: unknown }).HTMLCanvasElement;
+  const prevGpuQueue = (globalThis as { GPUQueue?: unknown }).GPUQueue;
+  const prevShaderStage = (globalThis as { GPUShaderStage?: unknown }).GPUShaderStage;
+  const prevBufferUsage = (globalThis as { GPUBufferUsage?: unknown }).GPUBufferUsage;
+  const { device } = fakeGpuDevice();
+  let submits = 0;
+  let lastWrittenFloats: Float32Array | undefined;
+  device.queue.submit = () => { submits += 1; };
+  device.queue.writeBuffer = (_buffer: GPUBuffer, _offset: number, data: ArrayBufferView | ArrayBuffer, dataOffset = 0, size?: number) => {
+    if (data instanceof Float32Array && data.length > 28) {
+      lastWrittenFloats = data.slice(dataOffset, dataOffset + (size ?? data.length));
+    }
+  };
+
+  const rafQueue: Array<() => void> = [];
+  let viewListener: (() => void) | undefined;
+  let requestPaintCount = 0;
+  const fakeEl = () => ({
+    style: {} as Record<string, string>,
+    dataset: {} as Record<string, string>,
+    isConnected: true,
+    hidden: false,
+    clientWidth: 800,
+    clientHeight: 600,
+    setAttribute() {},
+    removeAttribute() {},
+    prepend() {},
+    append() {},
+    remove() {},
+    closest: () => null,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 })
+  });
+  class FakeCanvas {}
+  Object.defineProperty(FakeCanvas.prototype, 'requestPaint', { value() {} });
+  Object.defineProperty(FakeCanvas.prototype, 'content', { value: '', writable: true });
+  class FakeQueue {}
+  Object.defineProperty(FakeQueue.prototype, 'drawElementImageToTexture', { value() {} });
+  const fakeCanvasEl = {
+    ...fakeEl(),
+    width: 800,
+    height: 600,
+    requestPaint() { requestPaintCount += 1; },
+    getContext: () => ({ configure() {}, getCurrentTexture: () => ({ createView: () => ({}) }) })
+  };
+  Object.assign(globalThis, {
+    window: {
+      isSecureContext: true,
+      devicePixelRatio: 1,
+      requestAnimationFrame: (cb: () => void) => rafQueue.push(cb),
+      setTimeout,
+      clearTimeout
+    },
+    document: {
+      documentElement: { dataset: {} },
+      createElement: (tag: string) => (tag === 'canvas' ? fakeCanvasEl : fakeEl())
+    },
+    HTMLCanvasElement: FakeCanvas,
+    GPUQueue: FakeQueue,
+    GPUShaderStage: { VERTEX: 1, FRAGMENT: 2 },
+    GPUBufferUsage: { UNIFORM: 64, VERTEX: 32, COPY_DST: 8 }
+  });
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: {
+      gpu: {
+        getPreferredCanvasFormat: () => 'bgra8unorm',
+        requestAdapter: async () => ({ requestDevice: async () => device })
+      }
+    }
+  });
+  try {
+    let gesturing = true;
+    const controller = {
+      view: { x: 0, y: 0, s: 1 },
+      gesturing: () => gesturing,
+      viewportSize: () => ({ width: 800, height: 600 }),
+      onViewChange: (listener: () => void) => {
+        viewListener = listener;
+        return () => undefined;
+      },
+      onViewSettled: () => () => undefined
+    };
+    const backend = new GpuCanvasBackend(fakeEl() as unknown as HTMLElement, controller);
+    await backend.init();
+    backend.registerScreen({
+      id: 'web',
+      frameType: 'desktop',
+      host: fakeEl() as unknown as HTMLElement,
+      frameEl: fakeEl() as unknown as HTMLElement,
+      surface: { host: fakeEl() as unknown as HTMLElement } as unknown as import('../../src/app/shadow-surface').PrototypeShadowSurface,
+      rect: { x: 100, y: 148, width: 1440, height: 900 },
+      cornerRadius: 10
+    });
+
+    const submitsBefore = submits;
+    controller.view = { x: -40, y: -20, s: 1.5 };
+    viewListener?.();
+    await Promise.resolve();
+    assert.ok(submits > submitsBefore, 'onViewChange should composite synchronously via microtask before next rAF');
+    // Desktop window bezel + clipped quad should both have been submitted, with windowRect [100, 100, 1440, 948] in quad uvB (floats 12..15).
+    assert.ok(lastWrittenFloats && lastWrittenFloats.length >= 40);
+    assert.deepEqual(Array.from(lastWrittenFloats.slice(32, 36)), [100, 100, 1440, 948]);
+
+    // Non-gesturing renderFrame(false) should composite immediately before calling requestPaint().
+    gesturing = false;
+    const submitsBeforePaintReq = submits;
+    rafQueue.shift()?.();
+    assert.ok(requestPaintCount >= 1);
+    assert.ok(submits > submitsBeforePaintReq, 'renderFrame(false) should composite before awaiting canvas.onpaint');
+
+    // Direct renderer & shader checks for quad clipRect and compareQuad clipTopInset.
+    const renderer = new CompositeRenderer(
+      device,
+      { getCurrentTexture: () => ({ createView: () => ({}) }) } as unknown as GPUCanvasContext,
+      'bgra8unorm',
+      new Atlas(device, 128, 3, () => []),
+      [0, 0, 0, 1]
+    );
+    renderer.begin();
+    renderer.quad({ x: 10, y: 20, width: 100, height: 100 }, null, 55, { x: 0, y: 0, width: 393, height: 852 });
+    const fakeSlot = { layer: 1, generation: 1, x: 0, y: 0, width: 10, height: 10, shared: false };
+    renderer.compareQuad({ x: 10, y: 58, width: 1440, height: 900 }, fakeSlot, fakeSlot, 'wipe', 0.5, 10, 48);
+    renderer.draw({ originX: 0, originY: 0, zoom: 1 }, 800, 600, 1);
+    assert.deepEqual(Array.from(lastWrittenFloats.slice(12, 16)), [0, 0, 393, 852]);
+    assert.equal(lastWrittenFloats[30], 48);
+    const shader = buildCompositeShaderSource();
+    assert.match(shader, /let hasClip = instance\.uvB\.z > 0\.0 && instance\.uvB\.w > 0\.0;/);
+    assert.match(shader, /let clipOrigin = vec2f\(instance\.rect\.x, instance\.rect\.y - instance\.info\.z\);/);
   } finally {
     Object.assign(globalThis, {
       window: prevWindow,

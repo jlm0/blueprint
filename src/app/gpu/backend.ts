@@ -66,6 +66,7 @@ export class GpuCanvasBackend {
   private lastFrameAt = 0;
   private promotionsPerFrame = 2;
   private awaitingPaint = false;
+  private cameraSyncQueued = false;
   private consecutiveFailures = 0;
   private totalRasterized = 0;
   private activeMode: 'webgpu' | 'dom' = 'dom';
@@ -197,7 +198,7 @@ export class GpuCanvasBackend {
         this.recoverFromDeviceLoss();
       });
 
-      this.controller.onViewChange(() => this.schedule());
+      this.controller.onViewChange(() => this.onCameraChanged());
       this.controller.onViewSettled(() => this.schedule());
       if (typeof ResizeObserver === 'function') {
         this.resizeObserver = new ResizeObserver(entries => {
@@ -438,6 +439,65 @@ export class GpuCanvasBackend {
     this.schedule();
   }
 
+  private readCamera(): {
+    cssWidth: number;
+    cssHeight: number;
+    dpr: number;
+    camera: CameraViewState;
+    worldView: GpuRect;
+    s: number;
+  } {
+    const cssWidth = this.canvas!.clientWidth || this.controller.viewportSize().width;
+    const cssHeight = this.canvas!.clientHeight || this.controller.viewportSize().height;
+    const dpr = cssWidth > 0 ? this.canvas!.width / cssWidth : (window.devicePixelRatio || 1);
+    const { x, y, s } = this.controller.view;
+    const camera: CameraViewState = {
+      originX: -x / s,
+      originY: -y / s,
+      zoom: s
+    };
+    const worldView: GpuRect = {
+      x: camera.originX,
+      y: camera.originY,
+      width: cssWidth / Math.max(0.01, s),
+      height: cssHeight / Math.max(0.01, s)
+    };
+    return { cssWidth, cssHeight, dpr, camera, worldView, s };
+  }
+
+  private onCameraChanged(): void {
+    if (this.activeMode !== 'webgpu' || this.destroyed || this.viewportEl.hidden) return;
+    if (!this.cameraSyncQueued) {
+      this.cameraSyncQueued = true;
+      queueMicrotask(() => {
+        this.cameraSyncQueued = false;
+        this.compositeForCameraNow();
+      });
+    }
+    if (!this.controller.gesturing()) {
+      this.schedule();
+    }
+  }
+
+  private compositeForCameraNow(): void {
+    if (
+      this.destroyed
+      || this.activeMode !== 'webgpu'
+      || this.viewportEl.hidden
+      || !this.canvas
+      || !this.atlas
+      || !this.planner
+      || !this.renderer
+    ) {
+      return;
+    }
+    const { cssWidth, cssHeight, dpr, camera, worldView, s } = this.readCamera();
+    if (cssWidth <= 0 || cssHeight <= 0) return;
+    const candidates = this.grid.query(worldView);
+    this.planner.plan(candidates, worldView, s, dpr, true);
+    this.compositeFrame(camera, cssWidth, cssHeight, dpr);
+  }
+
   private schedule(): void {
     if (this.activeMode !== 'webgpu' || this.rafId !== 0 || this.destroyed) return;
     this.rafId = window.requestAnimationFrame(() => {
@@ -478,21 +538,7 @@ export class GpuCanvasBackend {
     }
     const start = performance.now();
     this.atlas.nextFrame();
-    const cssWidth = this.canvas.clientWidth || this.controller.viewportSize().width;
-    const cssHeight = this.canvas.clientHeight || this.controller.viewportSize().height;
-    const dpr = cssWidth > 0 ? this.canvas.width / cssWidth : (window.devicePixelRatio || 1);
-    const { x, y, s } = this.controller.view;
-    const camera: CameraViewState = {
-      originX: -x / s,
-      originY: -y / s,
-      zoom: s
-    };
-    const worldView: GpuRect = {
-      x: camera.originX,
-      y: camera.originY,
-      width: cssWidth / Math.max(0.01, s),
-      height: cssHeight / Math.max(0.01, s)
-    };
+    const { cssWidth, cssHeight, dpr, camera, worldView, s } = this.readCamera();
     const candidates = this.grid.query(worldView);
     const moving = this.controller.gesturing();
     this.planner.plan(candidates, worldView, s, dpr, moving);
@@ -520,6 +566,7 @@ export class GpuCanvasBackend {
         promoted += 1;
       }
       if (typeof this.canvas.requestPaint === 'function') {
+        this.compositeFrame(camera, cssWidth, cssHeight, dpr);
         this.requestPaint();
         this.publishStatus();
         return;
@@ -578,6 +625,8 @@ export class GpuCanvasBackend {
     this.renderer.placeholderColor = light ? [0.94, 0.94, 0.96, 1] : [0.14, 0.14, 0.16, 1];
     this.renderer.begin();
     for (const node of this.planner.visible) {
+      let clipRect = node.rect;
+      let clipTopInset = 0;
       if (node.frameType === 'mobile') {
         this.renderer.bezel(
           { x: node.rect.x - 11, y: node.rect.y - 11, width: node.rect.width + 22, height: node.rect.height + 22 },
@@ -587,11 +636,19 @@ export class GpuCanvasBackend {
           1.5
         );
       } else {
+        const windowRect: GpuRect = {
+          x: node.rect.x,
+          y: node.rect.y - 48,
+          width: node.rect.width,
+          height: node.rect.height + 48
+        };
+        clipRect = windowRect;
+        clipTopInset = 48;
         this.renderer.bezel(
-          { x: node.rect.x, y: node.rect.y - 48, width: node.rect.width, height: node.rect.height + 48 },
+          { x: windowRect.x - 1, y: windowRect.y - 1, width: windowRect.width + 2, height: windowRect.height + 2 },
           [0xf2 / 255, 0xf2 / 255, 0xf2 / 255, 1],
           light ? [0, 0, 0, 0.1] : [1, 1, 1, 0.08],
-          10,
+          node.cornerRadius > 0 ? node.cornerRadius + 1 : 11,
           1
         );
       }
@@ -601,7 +658,7 @@ export class GpuCanvasBackend {
       const beforeSlot = this.atlas.isValid(node.beforeSlot) ? node.beforeSlot : null;
 
       if (node.compareMode === 'before' && beforeSlot) {
-        this.renderer.quad(node.rect, beforeSlot, node.cornerRadius);
+        this.renderer.quad(node.rect, beforeSlot, node.cornerRadius, clipRect);
         continue;
       }
       if ((node.compareMode === 'wipe' || node.compareMode === 'reveal') && afterSlot && beforeSlot) {
@@ -611,23 +668,24 @@ export class GpuCanvasBackend {
           beforeSlot,
           node.compareMode === 'wipe' ? 'wipe' : 'crossfade',
           node.wipeRatio,
-          node.cornerRadius
+          node.cornerRadius,
+          clipTopInset
         );
         continue;
       }
 
-      this.renderer.quad(node.rect, afterSlot, node.cornerRadius);
+      this.renderer.quad(node.rect, afterSlot, node.cornerRadius, clipRect);
       for (const tile of node.tiles) {
         if (!isCurrentTile(tile, this.planner.detailScale) && this.atlas.isValid(tile.slot)) {
-          this.renderer.quad(tile.rect, tile.slot, 0);
+          this.renderer.quad(tile.rect, tile.slot, node.cornerRadius, clipRect);
         }
       }
       if (node.preview && node.previewRect && this.atlas.isValid(node.preview)) {
-        this.renderer.quad(node.previewRect, node.preview, 0);
+        this.renderer.quad(node.previewRect, node.preview, node.cornerRadius, clipRect);
       }
       for (const tile of node.tiles) {
         if (isCurrentTile(tile, this.planner.detailScale) && this.atlas.isValid(tile.slot)) {
-          this.renderer.quad(tile.rect, tile.slot, 0);
+          this.renderer.quad(tile.rect, tile.slot, node.cornerRadius, clipRect);
         }
       }
     }

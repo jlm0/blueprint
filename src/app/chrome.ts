@@ -12,7 +12,24 @@ interface FrameHeaderEntry {
   readonly worldHeight: number;
   density?: 'hidden' | 'compact' | 'full';
   culled?: boolean;
-  compactChrome?: boolean;
+  appliedScaleText?: string;
+}
+
+const HEAD_TARGET_SCREEN_SCALE = 0.8;
+const HEAD_MIN_WORLD_SCALE = 0.05;
+const HEAD_MAX_WORLD_SCALE = 2.4;
+
+/** Computes the world-space counter-scale and density tier for a screen frame header at canvas zoom `scale`. */
+export function computeFrameHeadMetrics(
+  scale: number,
+  logicalWidth: number
+): { headScale: number; density: 'hidden' | 'compact' | 'full' } {
+  const headScale = Math.round(
+    Math.min(HEAD_MAX_WORLD_SCALE, Math.max(HEAD_MIN_WORLD_SCALE, HEAD_TARGET_SCREEN_SCALE / Math.max(0.01, scale))) * 10000
+  ) / 10000;
+  const projected = logicalWidth * scale;
+  const density: 'hidden' | 'compact' | 'full' = projected < 44 ? 'hidden' : projected < 190 ? 'compact' : 'full';
+  return { headScale, density };
 }
 
 const SUBNAV_STORAGE_KEY = 'blueprint.subnav';
@@ -111,9 +128,6 @@ export function createChrome(app: HTMLElement, exitFocusedReview: () => void): v
   });
   gpuBackend = new GpuCanvasBackend(viewport, canvas);
   void gpuBackend.init();
-  let lastScale = Number.NaN;
-  let pendingHeaderScale: number | undefined;
-  let headerRafScheduled = false;
 
   const rebuildHeaderCache = (): void => {
     const headers: FrameHeaderEntry[] = [];
@@ -136,40 +150,22 @@ export function createChrome(app: HTMLElement, exitFocusedReview: () => void): v
   };
 
   const syncFrameHeaders = (view: { readonly x: number; readonly y: number; readonly s: number }): void => {
-    if (!cachedHeaders || (cachedHeaders.length > 0 && !cachedHeaders[0].slot.isConnected)) {
+    if (!cachedHeaders || cachedHeaders.some(entry => !entry.slot.isConnected)) {
       rebuildHeaderCache();
     }
     const scale = view.s;
     const gpuActive = gpuBackend?.mode === 'webgpu';
     const vpSize = gpuActive ? canvas.viewportSize() : null;
-    const margin = 240;
-    const headScale = Math.round(Math.min(2.4, Math.max(1, 0.8 / Math.max(0.01, scale))) * 100) / 100;
-    const nextScaleText = headScale > 1.005 ? String(headScale) : '';
-    const scaleChanged = nextScaleText !== cachedHeaderScaleText;
-    if (scaleChanged) {
+    const margin = 400;
+    const { headScale } = computeFrameHeadMetrics(scale, 1000);
+    const nextScaleText = Math.abs(headScale - 1) > 0.0005 ? String(headScale) : '';
+    if (nextScaleText !== cachedHeaderScaleText) {
       cachedHeaderScaleText = nextScaleText;
       for (const label of cachedWorldLabels ?? []) {
         label.style.scale = nextScaleText;
       }
     }
     for (const entry of cachedHeaders ?? []) {
-      const projected = entry.logicalWidth * scale;
-      const density: 'hidden' | 'compact' | 'full' = projected < 72 ? 'hidden' : projected < 190 ? 'compact' : 'full';
-      const hidden = density === 'hidden';
-      if (entry.head && !hidden && (scaleChanged || entry.density === 'hidden')) {
-        entry.head.style.scale = nextScaleText;
-      }
-      if (entry.density !== density) {
-        entry.density = density;
-        entry.slot.dataset.headDensity = density;
-        if (entry.head) entry.head.dataset.headDensity = density;
-      }
-      const compactChrome = gpuActive && projected < 160;
-      if (entry.compactChrome !== compactChrome) {
-        entry.compactChrome = compactChrome;
-        if (compactChrome) entry.slot.dataset.gpuCompactChrome = 'true';
-        else delete entry.slot.dataset.gpuCompactChrome;
-      }
       if (vpSize) {
         const sx = entry.worldX * scale + view.x;
         const sy = entry.worldY * scale + view.y;
@@ -181,49 +177,28 @@ export function createChrome(app: HTMLElement, exitFocusedReview: () => void): v
           if (culled) entry.slot.dataset.gpuCulled = 'true';
           else delete entry.slot.dataset.gpuCulled;
         }
+        if (culled) continue;
       } else if (entry.culled) {
         entry.culled = false;
         delete entry.slot.dataset.gpuCulled;
       }
+      const { density } = computeFrameHeadMetrics(scale, entry.logicalWidth);
+      if (entry.density !== density) {
+        entry.density = density;
+        entry.slot.dataset.headDensity = density;
+        if (entry.head) entry.head.dataset.headDensity = density;
+      }
+      if (entry.head && density !== 'hidden' && entry.appliedScaleText !== nextScaleText) {
+        entry.head.style.scale = nextScaleText;
+        entry.appliedScaleText = nextScaleText;
+      }
     }
   };
 
-  const scheduleHeaderSync = (view: { readonly x: number; readonly y: number; readonly s: number }): void => {
-    pendingHeaderScale = view.s;
-    if (headerRafScheduled) return;
-    headerRafScheduled = true;
-    window.requestAnimationFrame(() => {
-      headerRafScheduled = false;
-      if (pendingHeaderScale !== undefined) syncFrameHeaders(canvas.view);
-    });
-  };
-
-  canvas.onViewChange(view => {
-    if (gpuBackend?.mode === 'webgpu' && canvas.gesturing()) {
-      if (!cachedHeaders || (cachedHeaders.length > 0 && !cachedHeaders[0].slot.isConnected)) {
-        rebuildHeaderCache();
-      }
-      if ((cachedHeaders?.length ?? 0) > 24 && world.dataset.gpuGestureCulled !== 'true') {
-        world.dataset.gpuGestureCulled = 'true';
-      }
-      if (view.s === lastScale) return;
-      lastScale = view.s;
-      return;
-    }
-    if (view.s === lastScale) return;
-    lastScale = view.s;
-    scheduleHeaderSync(view);
-  });
-  canvas.onViewSettled(view => {
-    lastScale = view.s;
-    if (canvas.gesturing()) {
-      if (gpuBackend?.mode === 'webgpu') return;
-      scheduleHeaderSync(view);
-      return;
-    }
-    syncFrameHeaders(view);
-    if (world.dataset.gpuGestureCulled) delete world.dataset.gpuGestureCulled;
-  });
+  canvas.onViewChange(view => syncFrameHeaders(view));
+  canvas.onViewSettled(view => syncFrameHeaders(view));
+  gpuBackend.onModeChange(() => syncFrameHeaders(canvas.view));
+  window.addEventListener('resize', () => syncFrameHeaders(canvas.view));
 }
 
 function setSubnavCollapsed(collapsed: boolean, remember = !narrowViewport.matches): void {

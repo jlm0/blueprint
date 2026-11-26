@@ -884,11 +884,6 @@ body {
   pointer-events: none;
 }
 
-.bp-chrome-viewport[data-gpu-active="true"] #world[data-gpu-gesture-culled="true"] > .frame-slot,
-.bp-chrome-viewport[data-gpu-active="true"] #world[data-gpu-gesture-culled="true"] > .bp-chrome-world-label {
-  content-visibility: hidden;
-}
-
 .bp-chrome-viewport.pan-ready {
   cursor: grab;
 }
@@ -2448,12 +2443,18 @@ body {
 .frame-head {
   position: absolute;
   z-index: 5;
-  top: -48px;
+  bottom: 100%;
   left: 50%;
   display: flex;
   align-items: center;
   gap: 8px;
+  padding-bottom: 12px;
   translate: -50% 0;
+  pointer-events: none;
+}
+
+.frame-head > * {
+  pointer-events: auto;
 }
 
 .bp-chrome-frame-head {
@@ -2480,11 +2481,18 @@ body {
   display: none;
 }
 
-.bp-chrome-frame-head[data-head-density="compact"] > .bp-chrome-frame-chip {
-  max-width: 120px;
-  padding: 0 8px;
+.bp-chrome-frame-head[data-head-density="compact"] > .bp-chrome-frame-chip,
+.bp-chrome-frame-head[data-head-density="compact"] > .bp-chrome-frame-note {
+  max-width: 170px;
+  padding: 0 10px;
+}
+
+.bp-chrome-frame-chip > .frame-name,
+.bp-chrome-frame-note > .frame-name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .bp-chrome-frame-chip,
@@ -2779,17 +2787,6 @@ body {
 .bp-chrome-viewport[data-gpu-active="true"] .frame-slot[data-gpu-culled="true"] {
   content-visibility: hidden;
   contain: layout style paint;
-}
-
-.bp-chrome-viewport[data-gpu-active="true"] .frame-slot[data-gpu-compact-chrome="true"] .status-bar,
-.bp-chrome-viewport[data-gpu-active="true"] .frame-slot[data-gpu-compact-chrome="true"] .home-indicator,
-.bp-chrome-viewport[data-gpu-active="true"] .frame-slot[data-gpu-compact-chrome="true"] .dynamic-island,
-.bp-chrome-viewport[data-gpu-active="true"] .frame-slot[data-gpu-compact-chrome="true"] .browser-bar {
-  display: none;
-}
-
-.bp-chrome-viewport[data-gpu-active="true"] .frame-slot[data-gpu-compact-chrome="true"] .frame.frame-device[data-frame-type="desktop"] {
-  padding-top: 48px;
 }
 
 .frame.frame-device[data-gpu-backed="true"] > .frame-display,

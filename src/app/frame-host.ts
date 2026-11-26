@@ -289,7 +289,7 @@ function finishMountScreenFrame(frame: ScreenFrame, compiled: CompiledPrototypeS
       frameEl,
       surface,
       rect: { x: slotX + offsetX, y: slotY + offsetY, width: preset.width, height: preset.height },
-      cornerRadius: preset.type === 'mobile' ? 55 : 0
+      cornerRadius: preset.type === 'mobile' ? 55 : 10
     });
   }
 

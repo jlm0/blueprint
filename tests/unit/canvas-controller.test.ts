@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { before, describe, it, mock } from 'node:test';
 import { createCanvasController, GESTURE_IDLE_MS } from '../../src/app/canvas-controller';
+import { computeFrameHeadMetrics } from '../../src/app/chrome';
 
 const viewportWidth = 1200;
 const viewportHeight = 800;
@@ -253,5 +254,27 @@ describe('Blueprint canvas fit', () => {
     } finally {
       Object.assign(globalThis, { requestAnimationFrame: prevRaf, cancelAnimationFrame: prevCancelRaf });
     }
+  });
+
+  it('keeps screen label screen-space scale steady across zoom-out and zoom-in with smooth density transitions', () => {
+    for (const scale of [0.35, 0.55, 0.8, 1, 1.5, 2.5, 8, 16]) {
+      const { headScale } = computeFrameHeadMetrics(scale, 393);
+      assert.ok(
+        Math.abs(scale * headScale - 0.8) < 0.005,
+        `Expected constant 0.8 screen-space scale at zoom ${scale}, got ${scale * headScale}`
+      );
+    }
+    // Zooming out past 33% clamps at the 2.4x world cap, while deep zoom-in retains 4-decimal precision.
+    assert.equal(computeFrameHeadMetrics(0.15, 1440).headScale, 2.4);
+    assert.equal(computeFrameHeadMetrics(16, 393).headScale, 0.05);
+
+    // Density thresholds: compact below 190px projected width, hidden below 44px projected width.
+    assert.equal(computeFrameHeadMetrics(0.55, 393).density, 'full');
+    assert.equal(computeFrameHeadMetrics(0.33, 393).density, 'compact');
+    assert.equal(computeFrameHeadMetrics(0.12, 393).density, 'compact');
+    assert.equal(computeFrameHeadMetrics(0.10, 393).density, 'hidden');
+    assert.equal(computeFrameHeadMetrics(0.20, 1440).density, 'full');
+    assert.equal(computeFrameHeadMetrics(0.06, 1440).density, 'compact');
+    assert.equal(computeFrameHeadMetrics(0.02, 1440).density, 'hidden');
   });
 });

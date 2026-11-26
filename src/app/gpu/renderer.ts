@@ -149,7 +149,7 @@ export class CompositeRenderer {
     return offset;
   }
 
-  quad(rect: GpuRect, slot: AtlasSlot | null, cornerRadius = 0): void {
+  quad(rect: GpuRect, slot: AtlasSlot | null, cornerRadius = 0, clipRect: GpuRect = rect): void {
     const o = this.pushInstance();
     const data = this.instances;
     data[o] = rect.x;
@@ -174,6 +174,10 @@ export class CompositeRenderer {
     }
     data[o + 10] = 0;
     data[o + 11] = 0;
+    data[o + 12] = clipRect.x;
+    data[o + 13] = clipRect.y;
+    data[o + 14] = clipRect.width;
+    data[o + 15] = clipRect.height;
     data[o + 16] = 1;
     data[o + 17] = 0;
     data[o + 18] = cornerRadius;
@@ -186,7 +190,8 @@ export class CompositeRenderer {
     beforeSlot: AtlasSlot,
     mode: 'wipe' | 'crossfade',
     ratio: number,
-    cornerRadius = 0
+    cornerRadius = 0,
+    clipTopInset = 0
   ): void {
     const o = this.pushInstance();
     const data = this.instances;
@@ -202,7 +207,7 @@ export class CompositeRenderer {
     data[o + 7] = afterSlot.y + afterSlot.height;
     data[o + 8] = afterSlot.layer;
     data[o + 9] = QUAD_KIND_COMPARE;
-    data[o + 10] = 0;
+    data[o + 10] = clipTopInset;
     data[o + 11] = beforeSlot.layer;
     data[o + 12] = beforeSlot.x;
     data[o + 13] = beforeSlot.y;
