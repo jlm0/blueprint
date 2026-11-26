@@ -3,6 +3,8 @@
   gap: var(--app-space-1);
   color: var(--app-color-foreground);
   font: var(--app-type-body);
+  letter-spacing: var(--app-type-body-tracking);
+  text-transform: var(--app-type-body-case);
 }
 
 .select__field {
@@ -13,9 +15,11 @@
   gap: var(--app-space-2);
   box-sizing: border-box;
   padding: 0 var(--app-space-3);
-  border: 1px solid var(--app-color-border-strong);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border-strong);
   border-radius: var(--app-radius-md);
-  background: var(--app-color-surface);
+  background: color-mix(in srgb, var(--app-color-surface) var(--app-surface-opacity), transparent);
+  -webkit-backdrop-filter: var(--app-surface-blur);
+  backdrop-filter: var(--app-surface-blur);
   transition:
     border-color var(--app-motion-state),
     box-shadow var(--app-motion-state);
@@ -49,7 +53,7 @@
 
 [data-blueprint-primitive="select"][data-blueprint-state="open"] .select__field {
   border-color: var(--app-color-focus-ring);
-  box-shadow: 0 0 0 1px var(--app-color-focus-ring);
+  box-shadow: 0 0 0 var(--app-stroke-width-focus) var(--app-color-focus-ring);
 }
 
 [data-blueprint-primitive="select"][data-blueprint-state="open"] .select__chevron {
@@ -60,9 +64,11 @@
   display: none;
   gap: 1px;
   padding: var(--app-space-1);
-  border: 1px solid var(--app-color-border);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: var(--app-radius-md);
-  background: var(--app-color-surface-raised);
+  background: color-mix(in srgb, var(--app-color-surface-raised) var(--app-surface-raised-opacity), transparent);
+  -webkit-backdrop-filter: var(--app-surface-raised-blur);
+  backdrop-filter: var(--app-surface-raised-blur);
   box-shadow: var(--app-shadow-md);
 }
 
@@ -76,6 +82,8 @@
   border-radius: var(--app-radius-sm);
   color: var(--app-color-foreground);
   font: var(--app-type-body);
+  letter-spacing: var(--app-type-body-tracking);
+  text-transform: var(--app-type-body-case);
 }
 
 .select__option--active,
@@ -84,7 +92,7 @@
 }
 
 .select__option--active {
-  font-weight: 500;
+  font-weight: var(--app-type-label-weight);
 }
 
 [data-blueprint-primitive="select"][data-blueprint-state="disabled"] {
@@ -102,5 +110,5 @@
 [data-blueprint-primitive="select"]:where([data-blueprint-variant~="quiet"]) .select__field {
   min-height: var(--app-size-control-sm);
   border-color: transparent;
-  font-weight: 500;
+  font-weight: var(--app-type-label-weight);
 }

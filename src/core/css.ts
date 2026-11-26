@@ -112,7 +112,7 @@ export interface CssFontFace {
 }
 
 export interface FontValue {
-  form: 'shorthand' | 'family-list' | 'length' | 'other';
+  form: 'shorthand' | 'family-list' | 'length' | 'weight' | 'line-height' | 'casing' | 'normal' | 'other';
   /** Each family that the value names in text. A `var()` names no family, because the token that it reads does. */
   families: string[];
 }
@@ -266,6 +266,10 @@ const ANGLE_UNITS = new Set(['deg', 'grad', 'rad', 'turn']);
 const EASING_KEYWORDS = new Set(['ease', 'ease-in', 'ease-in-out', 'ease-out', 'linear', 'step-end', 'step-start']);
 const EASING_FUNCTIONS = new Set(['cubic-bezier', 'linear', 'steps']);
 const FONT_SHORTHAND_LEAD = new Set(['bold', 'bolder', 'condensed', 'expanded', 'italic', 'lighter', 'normal', 'oblique', 'small-caps']);
+const STROKE_STYLE_KEYWORDS = new Set(['none', 'hidden', 'dotted', 'dashed', 'solid', 'double', 'groove', 'ridge', 'inset', 'outset']);
+const FONT_CASING_KEYWORDS = new Set(['none', 'uppercase', 'lowercase', 'capitalize', 'full-width', 'full-size-kana']);
+const FONT_WEIGHT_KEYWORDS = new Set(['bold', 'bolder', 'lighter']);
+const SURFACE_FILTER_PERCENT_OR_NUMBER = new Set(['brightness', 'contrast', 'grayscale', 'invert', 'opacity', 'saturate', 'sepia']);
 
 const sheets = new Map<string, CssSheet>();
 
@@ -925,6 +929,63 @@ export function isCssMotionValue(value: string): boolean {
   return times <= 2 && easings <= 1;
 }
 
+/** A stroke width (length, 0, or math function) or a CSS line style keyword. */
+export function isCssStrokeValue(value: string): boolean {
+  const nodes = significantNodes(value);
+  if (nodes.length !== 1) return false;
+  const [node] = nodes;
+  return (node.type === 'word' && STROKE_STYLE_KEYWORDS.has(node.value.toLowerCase())) || isLengthNode(node);
+}
+
+/** A surface opacity percentage (0%-100%), `none`, or a backdrop filter function list. */
+export function isCssSurfaceValue(value: string): boolean {
+  const nodes = significantNodes(value);
+  if (nodes.length === 0) return false;
+  if (nodes.length === 1) {
+    const [only] = nodes;
+    if (isPercentage(only)) {
+      const parsed = valueParser.unit(only.value);
+      if (parsed === false) return false;
+      const numeric = Number(parsed.number);
+      return Number.isFinite(numeric) && numeric >= 0 && numeric <= 100;
+    }
+    if (only.type === 'word' && only.value.toLowerCase() === 'none') return true;
+  }
+  return nodes.every(isSurfaceFilterFunction);
+}
+
+function isSurfaceFilterFunction(node: valueParser.Node): boolean {
+  if (node.type !== 'function' || node.unclosed) return false;
+  const name = node.value.toLowerCase();
+  const args = node.nodes.filter(child => child.type !== 'space' && child.type !== 'comment');
+  if (args.length === 0) return false;
+  if (name === 'blur') {
+    if (args.length !== 1 || !isLengthNode(args[0])) return false;
+    const parsed = args[0].type === 'word' ? valueParser.unit(args[0].value) : false;
+    return parsed === false || Number(parsed.number) >= 0;
+  }
+  if (name === 'hue-rotate') {
+    return args.length === 1 && (isUnit(args[0], ANGLE_UNITS) || isZero(args[0]));
+  }
+  if (SURFACE_FILTER_PERCENT_OR_NUMBER.has(name)) {
+    if (args.length !== 1 || (!isPlainNumber(args[0]) && !isPercentage(args[0]))) return false;
+    const parsed = valueParser.unit((args[0] as valueParser.WordNode).value);
+    return parsed !== false && Number(parsed.number) >= 0;
+  }
+  if (name === 'drop-shadow') {
+    if (args.length < 2 || args.length > 4) return false;
+    let lengths = 0;
+    let colors = 0;
+    for (const arg of args) {
+      if (isLengthNode(arg)) lengths += 1;
+      else if (isColorNode(arg) || isVariable(arg)) colors += 1;
+      else return false;
+    }
+    return lengths >= 2 && lengths <= 3 && colors <= 1;
+  }
+  return false;
+}
+
 /** An `inset()` shape whose opposing offsets reach 100 % or more holds no area. A shape with a reference box, or any other form, answers false. */
 export function isEmptyInsetShape(value: string): boolean {
   const nodes = significantNodes(value);
@@ -948,26 +1009,78 @@ function insetOffsetPercent(node: valueParser.Node): number {
   return number === 0 && (parsed.unit === '' || LENGTH_UNITS.has(parsed.unit.toLowerCase())) ? 0 : Number.NaN;
 }
 
-/** Reads a typography token: a `font` shorthand, a family list, or a length such as letter spacing. */
+/** Reads a typography token: a `font` shorthand, a family list, a length, a weight, a line height, or a text case. */
 export function readFontValue(value: string): FontValue {
   const segments = commaSegments(value);
-  if (segments.length === 1 && segments[0].length === 1 && isLengthNode(segments[0][0])) {
-    return { form: 'length', families: [] };
+  if (segments.length === 1 && segments[0].length === 1) {
+    const [only] = segments[0];
+    if (isLengthNode(only) || isPercentage(only)) return { form: 'length', families: [] };
+    if (only.type === 'word') {
+      const lower = only.value.toLowerCase();
+      if (lower === 'normal') return { form: 'normal', families: [] };
+      if (FONT_CASING_KEYWORDS.has(lower)) return { form: 'casing', families: [] };
+      if (FONT_WEIGHT_KEYWORDS.has(lower)) return { form: 'weight', families: [] };
+      if (isPlainNumber(only)) {
+        const numeric = Number(only.value);
+        if (numeric >= 100 && numeric <= 1000) return { form: 'weight', families: [] };
+        if (numeric > 0 && numeric < 100) return { form: 'line-height', families: [] };
+        return { form: 'other', families: [] };
+      }
+    }
   }
   const first = segments[0];
+  const rest = segments.slice(1);
+  const slashIndex = first.findIndex(node => node.type === 'div' && node.value === '/');
+  if (slashIndex >= 0) return readFontSlashShorthand(first, slashIndex, rest);
   const lengthIndex = first.findIndex(node => isLengthNode(node) || isPercentage(node));
-  const sizeIndex = lengthIndex >= 0 ? lengthIndex : first.findIndex((node, index) => isVariable(node) && index < first.length - 1);
-  if (sizeIndex >= 0) return readFontShorthand(first, sizeIndex, segments.slice(1));
+  if (lengthIndex >= 0) return readFontPlainShorthand(first, lengthIndex, rest);
+  if (first.length >= 2 && first.some(isVariable)) {
+    for (let sizeIndex = first.length - 2; sizeIndex >= 0; sizeIndex -= 1) {
+      if (!isVariable(first[sizeIndex])) continue;
+      const result = readFontPlainShorthand(first, sizeIndex, rest);
+      if (result.form === 'shorthand') return result;
+    }
+  }
   const families = segments.map(familyName);
   return families.some(family => family === undefined) ? { form: 'other', families: [] } : { form: 'family-list', families: families.filter((family): family is string => family !== '') };
 }
 
 const FONT_FAMILY_WORD = /^-?[a-zA-Z_][\w-]*$/;
 
-function readFontShorthand(first: valueParser.Node[], sizeIndex: number, rest: valueParser.Node[][]): FontValue {
-  const leadIsValid = first.slice(0, sizeIndex).every(node => node.type === 'word' && (FONT_SHORTHAND_LEAD.has(node.value.toLowerCase()) || valueParser.unit(node.value) !== false));
-  let familyStart = sizeIndex + 1;
-  if (first[familyStart]?.type === 'div' && first[familyStart].value === '/') familyStart += 2;
+function isShorthandLead(node: valueParser.Node): boolean {
+  if (isVariable(node)) return true;
+  if (node.type !== 'word') return false;
+  const lower = node.value.toLowerCase();
+  if (FONT_SHORTHAND_LEAD.has(lower)) return true;
+  if (!isPlainNumber(node)) return false;
+  const numeric = Number(node.value);
+  return numeric >= 1 && numeric <= 1000;
+}
+
+function isLineHeightNode(node: valueParser.Node): boolean {
+  if (isVariable(node) || isLengthNode(node) || isPercentage(node)) return true;
+  if (node.type !== 'word') return false;
+  if (node.value.toLowerCase() === 'normal') return true;
+  return isPlainNumber(node) && Number(node.value) > 0;
+}
+
+function readFontSlashShorthand(first: valueParser.Node[], slashIndex: number, rest: valueParser.Node[][]): FontValue {
+  if (slashIndex < 1 || slashIndex + 2 >= first.length) return { form: 'other', families: [] };
+  const sizeNode = first[slashIndex - 1];
+  const lineHeightNode = first[slashIndex + 1];
+  if (!(isLengthNode(sizeNode) || isPercentage(sizeNode) || isVariable(sizeNode)) || !isLineHeightNode(lineHeightNode)) {
+    return { form: 'other', families: [] };
+  }
+  if (!first.slice(0, slashIndex - 1).every(isShorthandLead)) return { form: 'other', families: [] };
+  const families = [first.slice(slashIndex + 2), ...rest].map(familyName);
+  return families.some(family => family === undefined)
+    ? { form: 'other', families: [] }
+    : { form: 'shorthand', families: families.filter((family): family is string => family !== '') };
+}
+
+function readFontPlainShorthand(first: valueParser.Node[], sizeIndex: number, rest: valueParser.Node[][]): FontValue {
+  const familyStart = sizeIndex + 1;
+  const leadIsValid = first.slice(0, sizeIndex).every(isShorthandLead);
   const families = [first.slice(familyStart), ...rest].map(familyName);
   if (!leadIsValid || first.length <= familyStart || families.some(family => family === undefined)) return { form: 'other', families: [] };
   return { form: 'shorthand', families: families.filter((family): family is string => family !== '') };

@@ -7,13 +7,17 @@
   gap: var(--app-space-2);
   box-sizing: border-box;
   padding: var(--app-space-2) var(--app-space-4) var(--app-space-4);
-  border: 1px solid var(--app-color-border);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-bottom: 0;
   border-radius: var(--app-radius-xl) var(--app-radius-xl) 0 0;
   color: var(--app-color-foreground);
-  background: var(--app-color-surface-raised);
+  background: color-mix(in srgb, var(--app-color-surface-raised) var(--app-surface-raised-opacity), transparent);
+  -webkit-backdrop-filter: var(--app-surface-raised-blur);
+  backdrop-filter: var(--app-surface-raised-blur);
   box-shadow: var(--app-shadow-lg);
   font: var(--app-type-body);
+  letter-spacing: var(--app-type-body-tracking);
+  text-transform: var(--app-type-body-case);
 }
 
 .bottom-sheet__handle {
@@ -69,7 +73,7 @@
 
 .bottom-sheet__nav-action:focus-visible,
 .bottom-sheet__primary:focus-visible {
-  outline: 2px solid var(--app-color-focus-ring);
+  outline: var(--app-stroke-width-focus) var(--app-stroke-style) var(--app-color-focus-ring);
   outline-offset: 2px;
 }
 
@@ -84,12 +88,16 @@
   justify-self: end;
   padding: 0 var(--app-space-2);
   font: var(--app-type-body);
-  font-weight: 600;
+  font-weight: var(--app-type-heading-weight);
+  letter-spacing: var(--app-type-label-tracking);
+  text-transform: var(--app-type-label-case);
 }
 
 .bottom-sheet__title,
 .bottom-sheet__content-title {
   font: var(--app-type-heading);
+  letter-spacing: var(--app-type-heading-tracking);
+  text-transform: var(--app-type-heading-case);
   text-align: center;
 }
 
@@ -101,18 +109,22 @@
   margin: 0;
   color: var(--app-color-muted);
   font: var(--app-type-body);
+  letter-spacing: var(--app-type-body-tracking);
+  text-transform: var(--app-type-body-case);
 }
 
 .bottom-sheet__primary {
   min-height: var(--app-size-control-md);
   margin: 0;
   padding: 0 var(--app-space-control-x);
-  border: 0;
+  border: var(--app-stroke-width) var(--app-stroke-style) transparent;
   border-radius: var(--app-radius-md);
   color: var(--app-color-on-primary);
   background-color: var(--app-color-primary);
   font: var(--app-type-body);
-  font-weight: 500;
+  font-weight: var(--app-type-label-weight);
+  letter-spacing: var(--app-type-label-tracking);
+  text-transform: var(--app-type-label-case);
   cursor: pointer;
 }
 

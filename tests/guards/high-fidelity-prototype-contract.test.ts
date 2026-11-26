@@ -134,6 +134,8 @@ describe('Blueprint high-fidelity prototype red contract', () => {
             'mira-ai/token-group/shape',
             'mira-ai/token-group/size',
             'mira-ai/token-group/space',
+            'mira-ai/token-group/stroke',
+            'mira-ai/token-group/surface',
             'mira-ai/token-group/typography',
             'mira-ai/primitive/segmented-control',
             'mira-ai/primitive/button',

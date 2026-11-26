@@ -5,7 +5,7 @@
   min-height: 136px;
   box-sizing: border-box;
   padding: var(--app-space-4) var(--app-space-4) var(--app-space-5);
-  border: 1px solid var(--app-color-border);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: var(--app-radius-xl);
   color: var(--app-color-foreground);
   background: var(--app-color-surface);

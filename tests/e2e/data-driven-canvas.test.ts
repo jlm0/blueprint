@@ -4,6 +4,7 @@ import { chromium, type Browser, type Locator, type Page } from 'playwright';
 import { createServer, type ViteDevServer } from 'vite';
 import { boundaryId } from '../../src/core/address';
 import { canvasLocationParams } from '../../src/core/canvas-location';
+import { parseOpaqueColor } from '../../src/core/color';
 import { loadProjectFromFs } from '../../src/core/load';
 import { reusableSpecimens } from '../../src/core/reusable-contract';
 import { validateVisibleBoundaryRecords, type VisibleBoundaryRecord } from '../../src/core/review';
@@ -443,7 +444,14 @@ describe('Blueprint data-driven pages and screens canvas', () => {
       const surfaceFrames = page.locator(
         `${boundarySelector(boundaryId(projectId, 'primitive', 'surface'))} .canonical-primitive-surface`
       );
-      const ladder = ['rgb(255, 255, 255)', 'rgb(247, 247, 248)', 'rgb(240, 240, 242)', 'rgb(233, 233, 236)', 'rgb(226, 226, 230)', 'rgb(219, 219, 224)'];
+      const ladder = [
+        [255, 255, 255],
+        [247, 247, 248],
+        [240, 240, 242],
+        [233, 233, 236],
+        [226, 226, 230],
+        [219, 219, 224]
+      ];
       for (let level = 1; level <= 5; level += 1) {
         const evidence = await surfaceFrames.nth(level - 1).locator('[data-blueprint-primitive="surface"]').evaluate(element => {
           const tile = element.querySelector<HTMLElement>('.surface__nested');
@@ -459,7 +467,7 @@ describe('Blueprint data-driven pages and screens canvas', () => {
         });
         assert.equal(evidence.label, `Surface ${level}`, 'each surface specimen should name its own level');
         assert.deepEqual(
-          [evidence.surface, evidence.tile, evidence.nestedCard],
+          [parseOpaqueColor(evidence.surface), parseOpaqueColor(evidence.tile), parseOpaqueColor(evidence.nestedCard)],
           [ladder[level - 1], ladder[level], ladder[Math.min(level + 1, 5)]],
           `surface ${level} and its nested surfaces should each step one level deeper`
         );
@@ -473,7 +481,7 @@ describe('Blueprint data-driven pages and screens canvas', () => {
         const style = window.getComputedStyle(element);
         return { background: style.backgroundColor, borderRadius: style.borderTopLeftRadius };
       });
-      assert.equal(cardStyles.background, 'rgb(255, 255, 255)', 'a top-level card should sit on surface level 1');
+      assert.deepEqual(parseOpaqueColor(cardStyles.background), [255, 255, 255], 'a top-level card should sit on surface level 1');
       assert.equal(cardStyles.borderRadius, '8px', 'canonical card should use the default shape.radius-lg radius');
 
       await showItem(page, 'badge');
@@ -624,6 +632,77 @@ describe('Blueprint data-driven pages and screens canvas', () => {
         cssProperty: 'transition-duration',
         baseExpected: '0.16s, 0.16s, 0.16s, 0.16s',
         mutatedExpected: '0.24s, 0.24s, 0.24s, 0.24s'
+      },
+      {
+        primitiveId: 'card',
+        tokenRef: 'stroke.width',
+        groupId: 'stroke',
+        tokenId: 'width',
+        mutatedValue: '3px',
+        cssProperty: 'border-top-width',
+        baseExpected: '1px',
+        mutatedExpected: '3px'
+      },
+      {
+        primitiveId: 'card',
+        tokenRef: 'stroke.style',
+        groupId: 'stroke',
+        tokenId: 'style',
+        mutatedValue: 'dashed',
+        cssProperty: 'border-top-style',
+        baseExpected: 'solid',
+        mutatedExpected: 'dashed'
+      },
+      {
+        primitiveId: 'card',
+        tokenRef: 'surface.blur',
+        groupId: 'surface',
+        tokenId: 'blur',
+        mutatedValue: 'blur(12px)',
+        cssProperty: 'backdrop-filter',
+        baseExpected: 'none',
+        mutatedExpected: 'blur(12px)'
+      },
+      {
+        primitiveId: 'card',
+        tokenRef: 'surface.opacity',
+        groupId: 'surface',
+        tokenId: 'opacity',
+        mutatedValue: '70%',
+        cssProperty: 'background-color',
+        baseExpected: 'color(srgb 1 1 1)',
+        mutatedExpected: 'color(srgb 1 1 1 / 0.7)'
+      },
+      {
+        primitiveId: 'badge',
+        tokenRef: 'typography.label-case',
+        groupId: 'typography',
+        tokenId: 'label-case',
+        mutatedValue: 'uppercase',
+        cssProperty: 'text-transform',
+        baseExpected: 'none',
+        mutatedExpected: 'uppercase'
+      },
+      {
+        primitiveId: 'badge',
+        tokenRef: 'typography.label-tracking',
+        groupId: 'typography',
+        tokenId: 'label-tracking',
+        mutatedValue: '0.08em',
+        cssProperty: 'letter-spacing',
+        baseExpected: 'normal',
+        mutatedExpected: '0.96px'
+      },
+      {
+        primitiveId: 'text',
+        frameTitle: 'Text · default · display · default',
+        tokenRef: 'typography.display-weight',
+        groupId: 'typography',
+        tokenId: 'display-weight',
+        mutatedValue: '800',
+        cssProperty: 'font-weight',
+        baseExpected: '600',
+        mutatedExpected: '800'
       }
     ];
 

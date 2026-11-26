@@ -1,5 +1,6 @@
 import { parseOpaqueColor } from '../core/color';
 import { colorRolePairs, contrastRatio } from '../core/contrast-lint';
+import { isCssLengthValue, readFontValue } from '../core/css';
 import type { CanvasProjectBundle, DesignToken, TokenGroup } from '../core/types';
 import { createDocumentPage, createDocumentSection } from './document-page';
 import { el } from './dom';
@@ -49,6 +50,8 @@ const TOKEN_TYPE_LABELS: Record<DesignToken['type'], string> = {
   space: 'Space',
   size: 'Sizes',
   radius: 'Radii',
+  stroke: 'Strokes',
+  surface: 'Surfaces',
   shadow: 'Shadows',
   motion: 'Motion'
 };
@@ -61,33 +64,20 @@ function createTokenSpecimens(tokenIndex: TokenIndex, group: TokenGroup, type: D
     const specimen = el('div', 'token-specimen');
     setTokenHook(specimen, record, `${type}-token-specimen`);
     specimen.dataset.tokenType = token.type;
-    specimen.append(createTokenVisual(token, value), createTokenCaption(group, token));
+    specimen.append(createTokenVisual(tokenIndex, token, value), createTokenCaption(group, token, value));
     list.append(specimen);
   }
   return list;
 }
 
-function createTokenVisual(token: DesignToken, value: string): HTMLElement {
+function createTokenVisual(tokenIndex: TokenIndex, token: DesignToken, value: string): HTMLElement {
   const visual = el('div', 'token-visual');
   switch (token.type) {
     case 'color':
       visual.style.background = value;
       break;
     case 'typography':
-      if (isFontStack(value)) {
-        visual.classList.add('token-visual-family');
-        visual.style.fontFamily = value;
-        visual.append(el('span', 'token-visual-glyph', 'Aa'), el('span', 'token-visual-alphabet', 'ABCDEFGHIJKLM nopqrstuvwxyz 0123456789'));
-      } else if (/^-?[\d.]+em$/.test(value.trim())) {
-        visual.classList.add('token-visual-tracking');
-        visual.style.letterSpacing = value;
-        visual.textContent = 'Tracking';
-      } else {
-        visual.classList.add('token-visual-type');
-        visual.style.font = value;
-        if (!visual.style.font) visual.style.fontFamily = value;
-        visual.textContent = token.description || token.name;
-      }
+      renderTypographyVisual(tokenIndex, visual, token, value);
       break;
     case 'space':
     case 'size': {
@@ -108,6 +98,12 @@ function createTokenVisual(token: DesignToken, value: string): HTMLElement {
       visual.append(tile);
       break;
     }
+    case 'stroke':
+      renderStrokeVisual(tokenIndex, visual, value);
+      break;
+    case 'surface':
+      renderSurfaceVisual(visual, value);
+      break;
     case 'shadow': {
       const tile = el('span', 'token-visual-shadow');
       tile.style.boxShadow = value;
@@ -125,25 +121,109 @@ function createTokenVisual(token: DesignToken, value: string): HTMLElement {
   return visual;
 }
 
-function createTokenCaption(group: TokenGroup, token: DesignToken): HTMLElement {
+function renderTypographyVisual(tokenIndex: TokenIndex, visual: HTMLElement, token: DesignToken, value: string): void {
+  const parsed = readFontValue(value);
+  switch (parsed.form) {
+    case 'family-list':
+      visual.classList.add('token-visual-family');
+      visual.style.fontFamily = value;
+      visual.append(el('span', 'token-visual-glyph', 'Aa'), el('span', 'token-visual-alphabet', 'ABCDEFGHIJKLM nopqrstuvwxyz 0123456789'));
+      return;
+    case 'shorthand': {
+      visual.classList.add('token-visual-type');
+      visual.style.font = value;
+      const tracking = tokenIndex.byStyleRef.get(`${token.styleRef}-tracking`);
+      const casing = tokenIndex.byStyleRef.get(`${token.styleRef}-case`);
+      if (tracking) visual.style.letterSpacing = resolveTokenReferences(tokenIndex, tracking.token.value);
+      if (casing) visual.style.textTransform = resolveTokenReferences(tokenIndex, casing.token.value);
+      visual.textContent = token.description || token.name;
+      return;
+    }
+    case 'length': {
+      const trimmed = value.trim();
+      if (token.id.endsWith('tracking') || /^-?(?:\d*\.)?\d+em$/i.test(trimmed)) {
+        visual.classList.add('token-visual-tracking');
+        visual.style.letterSpacing = value;
+        visual.textContent = 'Tracking';
+      } else {
+        visual.classList.add('token-visual-size');
+        visual.style.fontSize = value;
+        visual.textContent = 'Aa';
+      }
+      return;
+    }
+    case 'weight':
+      visual.classList.add('token-visual-weight');
+      visual.style.fontWeight = value;
+      visual.textContent = 'The quick brown fox';
+      return;
+    case 'line-height':
+      visual.classList.add('token-visual-leading');
+      visual.style.lineHeight = value;
+      visual.append(document.createTextNode('Line height rhythm'), el('br', ''), document.createTextNode('across stacked rows'));
+      return;
+    case 'casing':
+      visual.classList.add('token-visual-casing');
+      visual.style.textTransform = value;
+      visual.textContent = 'Design system label';
+      return;
+    default:
+      visual.classList.add('token-visual-text');
+      visual.textContent = value;
+  }
+}
+
+function renderStrokeVisual(tokenIndex: TokenIndex, visual: HTMLElement, value: string): void {
+  const trimmed = value.trim().toLowerCase();
+  if (trimmed === 'none' || trimmed === 'hidden' || singleLength(value) === 0 || trimmed === '0') {
+    visual.classList.add('token-visual-text');
+    visual.textContent = value;
+    return;
+  }
+  visual.classList.add('token-visual-stroke');
+  const line = el('span', 'token-visual-stroke-line');
+  if (isCssLengthValue(value)) {
+    const strokeStyle = tokenIndex.byStyleRef.get('--app-stroke-style');
+    line.style.borderTopWidth = value;
+    line.style.borderTopStyle = strokeStyle ? resolveTokenReferences(tokenIndex, strokeStyle.token.value) : 'solid';
+  } else {
+    line.style.borderTopWidth = '2px';
+    line.style.borderTopStyle = value;
+  }
+  line.style.borderTopColor = 'var(--bp-sample-fg)';
+  visual.append(line);
+}
+
+function renderSurfaceVisual(visual: HTMLElement, value: string): void {
+  visual.classList.add('token-visual-surface');
+  const pane = el('span', 'token-visual-surface-pane');
+  const trimmed = value.trim();
+  if (trimmed.endsWith('%')) {
+    pane.style.backgroundColor = `color-mix(in srgb, var(--bp-sample-swatch-bg) ${trimmed}, transparent)`;
+  } else {
+    pane.style.backgroundColor = 'color-mix(in srgb, var(--bp-sample-swatch-bg) 72%, transparent)';
+    pane.style.backdropFilter = value;
+    pane.style.setProperty('-webkit-backdrop-filter', value);
+  }
+  visual.append(pane);
+}
+
+function createTokenCaption(group: TokenGroup, token: DesignToken, value: string): HTMLElement {
   const caption = el('div', 'token-caption');
   const name = el('div', 'token-caption-name');
   name.append(el('b', '', token.name), createCodeWords('', token.value));
   caption.append(name);
-  if (token.description && token.type !== 'typography') caption.append(el('p', 'token-caption-description', token.description));
+  const showDescription = token.description && (token.type !== 'typography' || readFontValue(value).form !== 'shorthand');
+  if (showDescription) caption.append(el('p', 'token-caption-description', token.description));
   caption.append(createCodeWords('token-caption-ref', `${group.id}.${token.id} · ${token.styleRef}`));
   return caption;
 }
 
 function createCodeWords(className: string, text: string): HTMLElement {
   const code = el('code', className);
-  // Keeps names like --app-font-sans whole: a line may only break between words, not after a hyphen.
+  // Keeps names like --app-font-body whole: a line may only break between words, not after a hyphen.
   for (const part of text.split(/(\s+)/)) code.append(/^\s*$/.test(part) ? part : el('span', 'token-code-word', part));
   return code;
-}
-
-function isFontStack(value: string): boolean {
-  return !/\d+(?:\.\d+)?px/.test(value) && /[,"']/.test(value);
 }
 
 const SURFACE_LADDER_ROLES = [

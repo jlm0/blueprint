@@ -5,14 +5,20 @@
 
 [data-blueprint-primitive="text"][data-blueprint-size="display"] {
   font: var(--app-type-display);
+  letter-spacing: var(--app-type-display-tracking);
+  text-transform: var(--app-type-display-case);
 }
 
 [data-blueprint-primitive="text"][data-blueprint-size="body"] {
   font: var(--app-type-body);
+  letter-spacing: var(--app-type-body-tracking);
+  text-transform: var(--app-type-body-case);
 }
 
 [data-blueprint-primitive="text"][data-blueprint-size="label"] {
   font: var(--app-type-label);
+  letter-spacing: var(--app-type-label-tracking);
+  text-transform: var(--app-type-label-case);
 }
 
 [data-blueprint-primitive="text"][data-blueprint-variant~="muted"] {

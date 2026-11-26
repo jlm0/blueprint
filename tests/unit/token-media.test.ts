@@ -117,9 +117,9 @@ describe('the rules that read token values, on media values', () => {
   });
 
   it('refuses a font family in a media value that brand.json does not declare, and names the query', async () => {
-    await withMedia({ 'font-sans': [{ query: WIDE, value: '"Comic Neue", sans-serif' }] }, async root => {
+    await withMedia({ 'font-body': [{ query: WIDE, value: '"Comic Neue", sans-serif' }] }, async root => {
       assert.deepEqual(validateProject(await loadProjectFromFs(root)).errors, [
-        `tokenGroup.typography.token.font-sans.media[0].value names the font family "Comic Neue" under the media query "${WIDE}", which brand.json does not declare. Fix: add { "family": "Comic Neue", "source": "system", "assets": [] } to fonts in brand.json, with source "asset" and its files when the project holds the font.`
+        `tokenGroup.typography.token.font-body.media[0].value names the font family "Comic Neue" under the media query "${WIDE}", which brand.json does not declare. Fix: add { "family": "Comic Neue", "source": "system", "assets": [] } to fonts in brand.json, with source "asset" and its files when the project holds the font.`
       ]);
     });
   });

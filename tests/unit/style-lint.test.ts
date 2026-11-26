@@ -157,10 +157,10 @@ describe('local style value lint', () => {
   it('holds canonical primitive CSS to the same token-only rule', async () => {
     const bundle = await loadProjectFromFs(starterRoot);
     assert.deepEqual(lintLocalStyleValues(bundle), []);
-    bundle.prototypeSourceContents['prototype/primitives/button.css'] += '\n.drift { color: #ffffff; gap: 8px; }';
+    bundle.prototypeSourceContents['prototype/primitives/button.css'] += '\n.drift { color: #ffffff; gap: 8px; border-width: 1px; }';
     assert.deepEqual(
       lintLocalStyleValues(bundle).map(issue => [issue.boundary, issue.property, issue.tokenStyleRef]),
-      [['primitive.button', 'color', undefined], ['primitive.button', 'gap', '--app-space-2']]
+      [['primitive.button', 'color', undefined], ['primitive.button', 'gap', '--app-space-2'], ['primitive.button', 'border-width', '--app-stroke-width']]
     );
   });
 

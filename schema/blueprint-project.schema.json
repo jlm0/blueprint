@@ -2071,6 +2071,8 @@
             "space",
             "size",
             "radius",
+            "stroke",
+            "surface",
             "typography",
             "shadow",
             "motion"

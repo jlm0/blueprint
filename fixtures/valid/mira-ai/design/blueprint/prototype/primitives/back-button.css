@@ -6,10 +6,12 @@
   justify-content: center;
   box-sizing: border-box;
   padding: 0;
-  border: 1px solid var(--app-color-border-strong);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border-strong);
   border-radius: var(--app-radius-lg);
   color: var(--app-color-foreground);
-  background: var(--app-color-surface);
+  background: color-mix(in srgb, var(--app-color-surface) var(--app-surface-opacity), transparent);
+  -webkit-backdrop-filter: var(--app-surface-blur);
+  backdrop-filter: var(--app-surface-blur);
   cursor: pointer;
 }
 
@@ -28,7 +30,7 @@
 }
 
 [data-blueprint-primitive="back-button"]:focus-visible {
-  outline: 2px solid var(--app-color-focus-ring);
+  outline: var(--app-stroke-width-focus) var(--app-stroke-style) var(--app-color-focus-ring);
   outline-offset: 2px;
 }
 

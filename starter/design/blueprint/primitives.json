@@ -138,8 +138,10 @@
       "tokenGroupIds": [
         "color",
         "space",
-        "size",
         "shape",
+        "stroke",
+        "surface",
+        "size",
         "typography",
         "motion"
       ],
@@ -156,7 +158,18 @@
         "motion.state": "state-transition",
         "size.control-sm": "small-height",
         "size.control-lg": "large-height",
-        "size.icon-sm": "icon-size"
+        "size.icon-sm": "icon-size",
+        "stroke.width": "stroke-width",
+        "stroke.style": "stroke-style",
+        "typography.label-weight": "label-weight",
+        "typography.label-tracking": "label-tracking",
+        "typography.label-case": "label-case",
+        "surface.opacity": "surface-opacity",
+        "surface.blur": "surface-blur",
+        "typography.body-tracking": "body-tracking",
+        "typography.body-case": "body-case",
+        "stroke.width-strong": "strong-stroke-width",
+        "stroke.width-focus": "focus-stroke-width"
       },
       "accessibility": "A native button that is reachable by keyboard. Its visible label is its accessible name, and the icon size keeps that label as visually hidden text.",
       "notes": [
@@ -288,8 +301,10 @@
       "tokenGroupIds": [
         "color",
         "space",
-        "size",
         "shape",
+        "stroke",
+        "surface",
+        "size",
         "typography",
         "motion"
       ],
@@ -305,7 +320,16 @@
         "shape.radius-md": "radius",
         "typography.body": "text",
         "typography.label": "label",
-        "motion.state": "state-transition"
+        "motion.state": "state-transition",
+        "typography.body-tracking": "body-tracking",
+        "typography.body-case": "body-case",
+        "typography.label-tracking": "label-tracking",
+        "typography.label-case": "label-case",
+        "stroke.width": "stroke-width",
+        "stroke.style": "stroke-style",
+        "surface.opacity": "surface-opacity",
+        "surface.blur": "surface-blur",
+        "stroke.width-focus": "focus-stroke-width"
       },
       "accessibility": "A native text input with a programmatically associated label and a visible focus ring.",
       "notes": [
@@ -403,8 +427,11 @@
       },
       "tokenGroupIds": [
         "color",
-        "size",
+        "space",
         "shape",
+        "stroke",
+        "surface",
+        "size",
         "typography",
         "motion"
       ],
@@ -416,7 +443,14 @@
         "size.icon-sm": "box-size",
         "shape.radius-sm": "radius",
         "typography.body": "label",
-        "motion.state": "state-transition"
+        "motion.state": "state-transition",
+        "typography.body-tracking": "body-tracking",
+        "typography.body-case": "body-case",
+        "stroke.width": "stroke-width",
+        "stroke.style": "stroke-style",
+        "surface.opacity": "surface-opacity",
+        "surface.blur": "surface-blur",
+        "stroke.width-focus": "focus-stroke-width"
       },
       "accessibility": "A checkbox that is reachable by keyboard. Assistive technology reads its checked and disabled states.",
       "notes": [],
@@ -513,8 +547,10 @@
       },
       "tokenGroupIds": [
         "color",
-        "size",
+        "space",
         "shape",
+        "stroke",
+        "size",
         "typography",
         "motion"
       ],
@@ -525,7 +561,11 @@
         "color.on-primary": "on-thumb",
         "shape.radius-full": "radius",
         "shape.shadow-sm": "thumb-elevation",
-        "motion.state": "state-transition"
+        "motion.state": "state-transition",
+        "typography.body-tracking": "body-tracking",
+        "typography.body-case": "body-case",
+        "stroke.width-focus": "focus-stroke-width",
+        "stroke.style": "stroke-style"
       },
       "accessibility": "A binary toggle exposing its on/off state with an associated visible label and an explicit disabled presentation.",
       "notes": [],
@@ -604,8 +644,10 @@
       "tokenGroupIds": [
         "color",
         "space",
-        "size",
         "shape",
+        "stroke",
+        "surface",
+        "size",
         "typography",
         "motion"
       ],
@@ -618,7 +660,14 @@
         "size.control-lg": "cell-height",
         "shape.radius-md": "cell-radius",
         "typography.title": "digit",
-        "motion.state": "state-transition"
+        "motion.state": "state-transition",
+        "stroke.width": "stroke-width",
+        "stroke.style": "stroke-style",
+        "surface.opacity": "surface-opacity",
+        "surface.blur": "surface-blur",
+        "typography.title-tracking": "title-tracking",
+        "typography.title-case": "title-case",
+        "stroke.width-focus": "focus-stroke-width"
       },
       "accessibility": "A fixed-length passcode input announced as one field with a visible focus cell and caret.",
       "notes": [],
@@ -700,8 +749,9 @@
       },
       "tokenGroupIds": [
         "color",
-        "size",
         "shape",
+        "stroke",
+        "size",
         "motion"
       ],
       "tokenRoles": {
@@ -712,7 +762,10 @@
         "color.surface": "thumb",
         "size.icon-sm": "thumb-size",
         "shape.radius-full": "radius",
-        "motion.state": "state-transition"
+        "motion.state": "state-transition",
+        "stroke.width-strong": "strong-stroke-width",
+        "stroke.style": "stroke-style",
+        "stroke.width-focus": "focus-stroke-width"
       },
       "accessibility": "A range control exposing its value, minimum, and maximum with a keyboard-operable thumb.",
       "notes": [],
@@ -809,8 +862,10 @@
       "tokenGroupIds": [
         "color",
         "space",
-        "size",
         "shape",
+        "stroke",
+        "surface",
+        "size",
         "typography"
       ],
       "tokenRoles": {
@@ -821,7 +876,13 @@
         "color.surface-5": "level-5",
         "color.surface-6": "level-6",
         "color.border": "outline",
-        "shape.radius-lg": "radius"
+        "shape.radius-lg": "radius",
+        "surface.opacity": "surface-opacity",
+        "surface.blur": "surface-blur",
+        "stroke.width": "stroke-width",
+        "stroke.style": "stroke-style",
+        "typography.label-tracking": "label-tracking",
+        "typography.label-case": "label-case"
       },
       "accessibility": "A container level with no interaction of its own. Nested content keeps its own semantics and keyboard reach.",
       "notes": [
@@ -916,8 +977,10 @@
       "tokenGroupIds": [
         "color",
         "space",
-        "size",
         "shape",
+        "stroke",
+        "surface",
+        "size",
         "typography"
       ],
       "tokenRoles": {
@@ -928,7 +991,20 @@
         "shape.radius-lg": "radius",
         "shape.shadow-md": "elevation",
         "typography.heading": "title",
-        "typography.caption": "meta"
+        "typography.caption": "meta",
+        "surface.opacity": "surface-opacity",
+        "surface.blur": "surface-blur",
+        "stroke.width": "stroke-width",
+        "stroke.style": "stroke-style",
+        "typography.caption-tracking": "caption-tracking",
+        "typography.caption-case": "caption-case",
+        "typography.heading-tracking": "heading-tracking",
+        "typography.heading-case": "heading-case",
+        "typography.body-tracking": "body-tracking",
+        "typography.body-case": "body-case",
+        "typography.label-tracking": "label-tracking",
+        "typography.label-case": "label-case",
+        "stroke.width-accent": "accent-stroke-width"
       },
       "accessibility": "A neutral content container. Each interactive child stays reachable on its own.",
       "notes": [],
@@ -1013,8 +1089,10 @@
       "tokenGroupIds": [
         "color",
         "space",
-        "size",
         "shape",
+        "stroke",
+        "surface",
+        "size",
         "typography"
       ],
       "tokenRoles": {
@@ -1025,7 +1103,17 @@
         "space.row": "slot-gap",
         "size.control-lg": "bar-height",
         "size.control-sm": "action-size",
-        "typography.heading": "title"
+        "typography.heading": "title",
+        "stroke.width": "stroke-width",
+        "stroke.style-divider": "divider-stroke-style",
+        "surface.opacity": "surface-opacity",
+        "surface.blur": "surface-blur",
+        "typography.body-tracking": "body-tracking",
+        "typography.body-case": "body-case",
+        "typography.heading-tracking": "heading-tracking",
+        "typography.heading-case": "heading-case",
+        "stroke.width-focus": "focus-stroke-width",
+        "stroke.style": "stroke-style"
       },
       "accessibility": "A navigation landmark with a centered title and accessibly named slot actions.",
       "notes": [],
@@ -1100,8 +1188,10 @@
       },
       "tokenGroupIds": [
         "color",
-        "size",
-        "shape"
+        "shape",
+        "stroke",
+        "surface",
+        "size"
       ],
       "tokenRoles": {
         "color.surface": "background",
@@ -1110,7 +1200,12 @@
         "color.hover": "hover-layer",
         "size.control-md": "size",
         "size.icon-md": "glyph-size",
-        "shape.radius-lg": "radius"
+        "shape.radius-lg": "radius",
+        "stroke.width": "stroke-width",
+        "stroke.style": "stroke-style",
+        "surface.opacity": "surface-opacity",
+        "surface.blur": "surface-blur",
+        "stroke.width-focus": "focus-stroke-width"
       },
       "accessibility": "An icon-only button whose accessible name comes from its aria label.",
       "notes": [],
@@ -1186,10 +1281,14 @@
         "localValueExceptions": []
       },
       "tokenGroupIds": [
-        "color"
+        "color",
+        "stroke"
       ],
       "tokenRoles": {
-        "color.border": "rule"
+        "color.border": "rule",
+        "stroke.width": "stroke-width",
+        "stroke.style-divider": "divider-stroke-style",
+        "stroke.width-strong": "strong-stroke-width"
       },
       "accessibility": "A thematic break exposed as a separator to assistive technology.",
       "notes": [],
@@ -1260,8 +1359,10 @@
       "tokenGroupIds": [
         "color",
         "space",
-        "size",
         "shape",
+        "stroke",
+        "surface",
+        "size",
         "typography"
       ],
       "tokenRoles": {
@@ -1273,7 +1374,19 @@
         "shape.radius-lg": "radius",
         "space.row": "slot-gap",
         "typography.body": "title",
-        "typography.caption": "subtitle"
+        "typography.caption": "subtitle",
+        "surface.opacity": "surface-opacity",
+        "surface.blur": "surface-blur",
+        "stroke.width": "stroke-width",
+        "stroke.style": "stroke-style",
+        "typography.body-tracking": "body-tracking",
+        "typography.body-case": "body-case",
+        "stroke.style-divider": "divider-stroke-style",
+        "typography.label-weight": "label-weight",
+        "typography.caption-tracking": "caption-tracking",
+        "typography.caption-case": "caption-case",
+        "typography.label-tracking": "label-tracking",
+        "typography.label-case": "label-case"
       },
       "accessibility": "A list of rows exposed with list and listitem semantics.",
       "notes": [],
@@ -1363,8 +1476,10 @@
       "tokenGroupIds": [
         "color",
         "space",
-        "size",
         "shape",
+        "stroke",
+        "surface",
+        "size",
         "typography"
       ],
       "tokenRoles": {
@@ -1377,7 +1492,17 @@
         "color.focus-ring": "focus-ring",
         "shape.radius-lg": "radius",
         "space.row": "slot-gap",
-        "typography.body": "title"
+        "typography.body": "title",
+        "surface.opacity": "surface-opacity",
+        "surface.blur": "surface-blur",
+        "stroke.width": "stroke-width",
+        "stroke.style": "stroke-style",
+        "typography.body-tracking": "body-tracking",
+        "typography.body-case": "body-case",
+        "typography.label-weight": "label-weight",
+        "typography.caption-tracking": "caption-tracking",
+        "typography.caption-case": "caption-case",
+        "stroke.width-focus": "focus-stroke-width"
       },
       "accessibility": "A single keyboard-reachable row-shaped button with a text-backed accessible name.",
       "notes": [],
@@ -1454,8 +1579,8 @@
       "tokenGroupIds": [
         "color",
         "space",
-        "size",
         "shape",
+        "size",
         "typography"
       ],
       "tokenRoles": {
@@ -1464,7 +1589,12 @@
         "color.surface-muted": "leading-well",
         "space.row": "slot-gap",
         "typography.body": "title",
-        "typography.caption": "subtitle"
+        "typography.caption": "subtitle",
+        "typography.body-tracking": "body-tracking",
+        "typography.body-case": "body-case",
+        "typography.label-weight": "label-weight",
+        "typography.caption-tracking": "caption-tracking",
+        "typography.caption-case": "caption-case"
       },
       "accessibility": "A row of leading, body, and trailing content with no role of its own. Only interactive slot content takes focus.",
       "notes": [],
@@ -1537,14 +1667,16 @@
       "tokenGroupIds": [
         "color",
         "space",
-        "size",
-        "shape"
+        "shape",
+        "stroke",
+        "size"
       ],
       "tokenRoles": {
         "color.primary": "mark",
         "color.border": "track",
         "color.on-primary": "on-fill-mark",
-        "size.icon-lg": "size"
+        "size.icon-lg": "size",
+        "stroke.width-strong": "strong-stroke-width"
       },
       "accessibility": "A polite status indicator that announces busy state without trapping focus.",
       "notes": [
@@ -1654,13 +1786,21 @@
         "color",
         "space",
         "shape",
+        "stroke",
+        "surface",
         "typography"
       ],
       "tokenRoles": {
         "color.primary": "background",
         "color.on-primary": "label",
         "shape.radius-full": "radius",
-        "typography.label": "label"
+        "typography.label": "label",
+        "stroke.width": "stroke-width",
+        "stroke.style": "stroke-style",
+        "typography.label-tracking": "label-tracking",
+        "typography.label-case": "label-case",
+        "surface.opacity": "surface-opacity",
+        "surface.blur": "surface-blur"
       },
       "accessibility": "A compact status label whose visible text carries the meaning. Its tone never relies on color alone.",
       "notes": [],
@@ -1918,8 +2058,10 @@
       "tokenGroupIds": [
         "color",
         "space",
-        "size",
         "shape",
+        "stroke",
+        "surface",
+        "size",
         "typography"
       ],
       "tokenRoles": {
@@ -1933,7 +2075,20 @@
         "shape.shadow-lg": "elevation",
         "space.space-5": "padding",
         "typography.heading": "title",
-        "typography.body": "message"
+        "typography.body": "message",
+        "stroke.width": "stroke-width",
+        "stroke.style": "stroke-style",
+        "surface.raised-opacity": "raised-surface-opacity",
+        "surface.raised-blur": "raised-surface-blur",
+        "typography.body-tracking": "body-tracking",
+        "typography.body-case": "body-case",
+        "typography.heading-tracking": "heading-tracking",
+        "typography.heading-case": "heading-case",
+        "surface.opacity": "surface-opacity",
+        "typography.label-weight": "label-weight",
+        "typography.label-tracking": "label-tracking",
+        "typography.label-case": "label-case",
+        "stroke.width-focus": "focus-stroke-width"
       },
       "accessibility": "A modal alert dialog named by its title, described by its message, and keeping destructive intent on the confirm action only.",
       "notes": [],
@@ -2011,8 +2166,10 @@
       "tokenGroupIds": [
         "color",
         "space",
-        "size",
         "shape",
+        "stroke",
+        "surface",
+        "size",
         "typography"
       ],
       "tokenRoles": {
@@ -2026,7 +2183,16 @@
         "shape.radius-sm": "item-radius",
         "shape.shadow-md": "elevation",
         "size.control-sm": "item-height",
-        "typography.body": "item"
+        "typography.body": "item",
+        "stroke.width": "stroke-width",
+        "stroke.style": "stroke-style",
+        "surface.raised-opacity": "raised-surface-opacity",
+        "surface.raised-blur": "raised-surface-blur",
+        "typography.body-tracking": "body-tracking",
+        "typography.body-case": "body-case",
+        "typography.caption-tracking": "caption-tracking",
+        "typography.caption-case": "caption-case",
+        "stroke.style-divider": "divider-stroke-style"
       },
       "accessibility": "A menu of keyboard-navigable items with separator, shortcut, checked, and destructive item roles.",
       "notes": [],
@@ -2111,8 +2277,10 @@
       "tokenGroupIds": [
         "color",
         "space",
-        "size",
         "shape",
+        "stroke",
+        "surface",
+        "size",
         "typography"
       ],
       "tokenRoles": {
@@ -2122,7 +2290,20 @@
         "shape.radius-xl": "top-radius",
         "shape.shadow-lg": "elevation",
         "space.row": "slot-gap",
-        "typography.heading": "title"
+        "typography.heading": "title",
+        "stroke.width": "stroke-width",
+        "stroke.style": "stroke-style",
+        "surface.raised-opacity": "raised-surface-opacity",
+        "surface.raised-blur": "raised-surface-blur",
+        "typography.body-tracking": "body-tracking",
+        "typography.body-case": "body-case",
+        "stroke.width-focus": "focus-stroke-width",
+        "typography.heading-weight": "heading-weight",
+        "typography.label-tracking": "label-tracking",
+        "typography.label-case": "label-case",
+        "typography.heading-tracking": "heading-tracking",
+        "typography.heading-case": "heading-case",
+        "typography.label-weight": "label-weight"
       },
       "accessibility": "A modal sheet region whose handle, navigation, content, and footer keep a logical source order.",
       "notes": [],
@@ -2226,7 +2407,13 @@
         "typography.label": "label-role",
         "color.foreground": "default-tone",
         "color.muted": "muted-tone",
-        "color.primary": "primary-tone"
+        "color.primary": "primary-tone",
+        "typography.display-tracking": "display-tracking",
+        "typography.display-case": "display-case",
+        "typography.body-tracking": "body-tracking",
+        "typography.body-case": "body-case",
+        "typography.label-tracking": "label-tracking",
+        "typography.label-case": "label-case"
       },
       "accessibility": "Readable text whose tone never relies on color alone for meaning.",
       "notes": [
@@ -2324,8 +2511,11 @@
       },
       "tokenGroupIds": [
         "color",
-        "size",
+        "space",
         "shape",
+        "stroke",
+        "surface",
+        "size",
         "typography",
         "motion"
       ],
@@ -2336,7 +2526,14 @@
         "size.icon-sm": "ring-size",
         "shape.radius-full": "radius",
         "typography.body": "label",
-        "motion.state": "state-transition"
+        "motion.state": "state-transition",
+        "typography.body-tracking": "body-tracking",
+        "typography.body-case": "body-case",
+        "stroke.width": "stroke-width",
+        "stroke.style": "stroke-style",
+        "surface.opacity": "surface-opacity",
+        "surface.blur": "surface-blur",
+        "stroke.width-focus": "focus-stroke-width"
       },
       "accessibility": "A single-choice control that is reachable by keyboard. Assistive technology reads its selected and disabled states.",
       "notes": [],
@@ -2437,8 +2634,10 @@
       "tokenGroupIds": [
         "color",
         "space",
-        "size",
         "shape",
+        "stroke",
+        "surface",
+        "size",
         "typography",
         "motion"
       ],
@@ -2454,7 +2653,17 @@
         "shape.radius-md": "radius",
         "shape.shadow-md": "listbox-elevation",
         "typography.body": "text",
-        "motion.state": "state-transition"
+        "motion.state": "state-transition",
+        "typography.body-tracking": "body-tracking",
+        "typography.body-case": "body-case",
+        "stroke.width": "stroke-width",
+        "stroke.style": "stroke-style",
+        "surface.opacity": "surface-opacity",
+        "surface.blur": "surface-blur",
+        "stroke.width-focus": "focus-stroke-width",
+        "surface.raised-opacity": "raised-surface-opacity",
+        "surface.raised-blur": "raised-surface-blur",
+        "typography.label-weight": "label-weight"
       },
       "accessibility": "A named listbox that is reachable by keyboard. Assistive technology reads its value and whether it is open.",
       "notes": [],
@@ -2542,6 +2751,7 @@
         "color",
         "space",
         "shape",
+        "stroke",
         "typography",
         "motion"
       ],
@@ -2552,7 +2762,17 @@
         "color.border": "track-rule",
         "space.space-3": "inline-padding",
         "typography.body": "label",
-        "motion.state": "state-transition"
+        "motion.state": "state-transition",
+        "stroke.width": "stroke-width",
+        "stroke.style-divider": "divider-stroke-style",
+        "typography.body-tracking": "body-tracking",
+        "typography.body-case": "body-case",
+        "typography.label-weight": "label-weight",
+        "typography.label-tracking": "label-tracking",
+        "typography.label-case": "label-case",
+        "stroke.width-strong": "strong-stroke-width",
+        "stroke.width-focus": "focus-stroke-width",
+        "stroke.style": "stroke-style"
       },
       "accessibility": "A tablist. Assistive technology reads which tab is selected and which tabs are disabled.",
       "notes": [],
@@ -2648,6 +2868,8 @@
         "color",
         "space",
         "shape",
+        "stroke",
+        "surface",
         "typography"
       ],
       "tokenRoles": {
@@ -2659,7 +2881,16 @@
         "color.destructive": "destructive-dot",
         "shape.radius-lg": "radius",
         "shape.shadow-md": "elevation",
-        "typography.body": "label"
+        "typography.body": "label",
+        "stroke.width": "stroke-width",
+        "stroke.style": "stroke-style",
+        "surface.raised-opacity": "raised-surface-opacity",
+        "surface.raised-blur": "raised-surface-blur",
+        "typography.body-tracking": "body-tracking",
+        "typography.body-case": "body-case",
+        "typography.label-weight": "label-weight",
+        "typography.label-tracking": "label-tracking",
+        "typography.label-case": "label-case"
       },
       "accessibility": "A status message announced through a live region whose tone is not conveyed by color alone.",
       "notes": [],
@@ -2773,6 +3004,8 @@
         "color",
         "space",
         "shape",
+        "stroke",
+        "surface",
         "typography",
         "motion"
       ],
@@ -2787,7 +3020,18 @@
         "typography.body": "text",
         "typography.label": "label",
         "typography.caption": "hint",
-        "motion.state": "state-transition"
+        "motion.state": "state-transition",
+        "typography.body-tracking": "body-tracking",
+        "typography.body-case": "body-case",
+        "typography.label-tracking": "label-tracking",
+        "typography.label-case": "label-case",
+        "stroke.width": "stroke-width",
+        "stroke.style": "stroke-style",
+        "surface.opacity": "surface-opacity",
+        "surface.blur": "surface-blur",
+        "stroke.width-focus": "focus-stroke-width",
+        "typography.caption-tracking": "caption-tracking",
+        "typography.caption-case": "caption-case"
       },
       "accessibility": "A labelled native textarea whose hint text describes the field.",
       "notes": [],
@@ -2883,8 +3127,9 @@
       },
       "tokenGroupIds": [
         "color",
-        "size",
         "shape",
+        "stroke",
+        "size",
         "typography"
       ],
       "tokenRoles": {
@@ -2893,7 +3138,13 @@
         "color.success": "presence",
         "shape.radius-full": "radius",
         "size.control-md": "diameter",
-        "typography.label": "initials"
+        "typography.label": "initials",
+        "stroke.width": "stroke-width",
+        "stroke.style": "stroke-style",
+        "typography.heading-weight": "heading-weight",
+        "typography.label-tracking": "label-tracking",
+        "typography.label-case": "label-case",
+        "stroke.width-strong": "strong-stroke-width"
       },
       "accessibility": "An image-role mark whose accessible name is the person or entity name.",
       "notes": [],
@@ -2991,7 +3242,9 @@
         "color.muted": "value",
         "shape.radius-full": "radius",
         "typography.label": "label",
-        "motion.state": "value-transition"
+        "motion.state": "value-transition",
+        "typography.label-tracking": "label-tracking",
+        "typography.label-case": "label-case"
       },
       "accessibility": "A progressbar with a visible label and current value.",
       "notes": [],
@@ -3073,6 +3326,8 @@
         "color",
         "space",
         "shape",
+        "stroke",
+        "surface",
         "typography"
       ],
       "tokenRoles": {
@@ -3080,7 +3335,13 @@
         "color.background": "label",
         "shape.radius-md": "radius",
         "shape.shadow-md": "elevation",
-        "typography.label": "label"
+        "typography.label": "label",
+        "stroke.width": "stroke-width",
+        "stroke.style": "stroke-style",
+        "surface.raised-opacity": "raised-surface-opacity",
+        "surface.raised-blur": "raised-surface-blur",
+        "typography.label-tracking": "label-tracking",
+        "typography.label-case": "label-case"
       },
       "accessibility": "A tooltip role describing its anchor control.",
       "notes": [],
@@ -3180,8 +3441,10 @@
       "tokenGroupIds": [
         "color",
         "space",
-        "size",
         "shape",
+        "stroke",
+        "surface",
+        "size",
         "typography"
       ],
       "tokenRoles": {
@@ -3191,7 +3454,15 @@
         "color.muted": "message",
         "shape.radius-lg": "radius",
         "size.icon-md": "icon-size",
-        "typography.body": "text"
+        "typography.body": "text",
+        "stroke.width": "stroke-width",
+        "stroke.style": "stroke-style",
+        "stroke.width-accent": "accent-stroke-width",
+        "surface.opacity": "surface-opacity",
+        "surface.blur": "surface-blur",
+        "typography.body-tracking": "body-tracking",
+        "typography.body-case": "body-case",
+        "typography.heading-weight": "heading-weight"
       },
       "accessibility": "A status message. Assistive technology reads its title and message together.",
       "notes": [],
@@ -3278,8 +3549,10 @@
       "tokenGroupIds": [
         "color",
         "space",
-        "size",
         "shape",
+        "stroke",
+        "surface",
+        "size",
         "typography",
         "motion"
       ],
@@ -3291,7 +3564,16 @@
         "shape.radius-md": "radius",
         "shape.shadow-sm": "selected-elevation",
         "typography.body": "label",
-        "motion.state": "state-transition"
+        "motion.state": "state-transition",
+        "stroke.width": "stroke-width",
+        "stroke.style": "stroke-style",
+        "surface.opacity": "surface-opacity",
+        "surface.blur": "surface-blur",
+        "typography.body-tracking": "body-tracking",
+        "typography.body-case": "body-case",
+        "typography.label-weight": "label-weight",
+        "typography.label-tracking": "label-tracking",
+        "typography.label-case": "label-case"
       },
       "accessibility": "A radiogroup whose options are radios named by their visible labels.",
       "notes": [],
@@ -3377,8 +3659,10 @@
       "tokenGroupIds": [
         "color",
         "space",
-        "size",
         "shape",
+        "stroke",
+        "surface",
+        "size",
         "typography"
       ],
       "tokenRoles": {
@@ -3387,7 +3671,17 @@
         "color.hover": "hover-layer",
         "color.surface-muted": "selected-background",
         "size.control-lg": "row-height",
-        "typography.body": "cell"
+        "typography.body": "cell",
+        "stroke.width": "stroke-width",
+        "stroke.style-divider": "divider-stroke-style",
+        "surface.opacity": "surface-opacity",
+        "surface.blur": "surface-blur",
+        "typography.body-tracking": "body-tracking",
+        "typography.body-case": "body-case",
+        "typography.label-weight": "label-weight",
+        "typography.label-tracking": "label-tracking",
+        "typography.label-case": "label-case",
+        "stroke.width-strong": "strong-stroke-width"
       },
       "accessibility": "A table row of cells inside a table or grid.",
       "notes": [],

@@ -56,11 +56,11 @@ function chromeThemeFromTokens(bundle: CanvasProjectBundle): { colors?: Record<s
   const radiusSmall = singleLength(tokenValue('--app-radius-sm') ?? '');
   if (radius !== undefined) shape['--bp-chrome-radius'] = `${Math.min(12, Math.max(0, radius))}px`;
   if (radiusSmall !== undefined) shape['--bp-chrome-radius-sm'] = `${Math.min(8, Math.max(0, radiusSmall))}px`;
-  const sans = tokenValue('--app-font-sans');
+  const body = tokenValue('--app-font-body') ?? tokenValue('--app-font-sans');
   const display = tokenValue('--app-font-display');
   const mono = tokenValue('--app-font-mono');
-  if (sans) shape['--bp-chrome-font'] = sans;
-  if (display ?? sans) shape['--bp-chrome-font-display'] = display ?? sans ?? '';
+  if (body) shape['--bp-chrome-font'] = body;
+  if (display ?? body) shape['--bp-chrome-font-display'] = display ?? body ?? '';
   if (mono) shape['--bp-chrome-font-mono'] = mono;
 
   const background = color('background');

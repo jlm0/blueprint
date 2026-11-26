@@ -19,7 +19,7 @@
   flex-direction: column;
   gap: var(--app-space-3);
   padding: var(--app-space-4) var(--app-space-3);
-  border-right: 1px solid var(--app-color-border);
+  border-right: var(--app-stroke-width) var(--app-stroke-style-divider) var(--app-color-border);
 }
 
 :where([data-blueprint-screen="workspace"]) .rail__brand {
@@ -127,7 +127,7 @@
   display: grid;
   gap: var(--app-space-4);
   padding: var(--app-space-4) var(--app-space-2) 0;
-  border-top: 1px solid var(--app-color-border);
+  border-top: var(--app-stroke-width) var(--app-stroke-style-divider) var(--app-color-border);
 }
 
 :where([data-blueprint-screen="workspace"]) .account {
@@ -166,7 +166,7 @@
   justify-content: space-between;
   height: 60px;
   padding: 0 var(--app-space-4) 0 var(--app-space-6);
-  border-bottom: 1px solid var(--app-color-border);
+  border-bottom: var(--app-stroke-width) var(--app-stroke-style-divider) var(--app-color-border);
 }
 
 :where([data-blueprint-screen="workspace"]) .crumbs {
@@ -234,7 +234,7 @@
   align-items: center;
   gap: 10px;
   padding: 10px 14px 10px var(--app-space-3);
-  border: 1px solid var(--app-color-border);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: var(--app-radius-xl);
 }
 
@@ -344,7 +344,7 @@
   display: grid;
   margin: 0;
   padding: 0;
-  border-top: 1px solid var(--app-color-border);
+  border-top: var(--app-stroke-width) var(--app-stroke-style-divider) var(--app-color-border);
   list-style: none;
 }
 
@@ -354,7 +354,7 @@
   align-items: baseline;
   gap: var(--app-space-4);
   padding: var(--app-space-4) 0;
-  border-bottom: 1px solid var(--app-color-border);
+  border-bottom: var(--app-stroke-width) var(--app-stroke-style-divider) var(--app-color-border);
 }
 
 :where([data-blueprint-screen="workspace"]) .findings__index {
@@ -436,7 +436,7 @@
   flex-direction: column;
   gap: var(--app-space-4);
   padding: var(--app-space-4) var(--app-space-3);
-  border-left: 1px solid var(--app-color-border);
+  border-left: var(--app-stroke-width) var(--app-stroke-style-divider) var(--app-color-border);
 }
 
 :where([data-blueprint-screen="workspace"]) .sources__head {
@@ -475,7 +475,7 @@
   gap: var(--app-space-3);
   margin-top: auto;
   padding: var(--app-space-4);
-  border: 1px solid var(--app-color-border);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: var(--app-radius-xl);
   background: var(--app-color-surface);
   box-shadow: var(--app-shadow-sm);
@@ -505,7 +505,7 @@
   display: grid;
   gap: 7px;
   padding: 18px var(--app-space-4);
-  border: 1px solid var(--app-color-border);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: var(--app-radius-md);
   background: var(--app-color-surface-2);
 }

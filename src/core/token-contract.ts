@@ -1,5 +1,5 @@
 import { checkClosedObject, checkEntries, checkId, checkName, checkProse, checkText, isRecord, isStringList, quoteList } from './contract-checks';
-import { isCssColorTokenValue, isCssLengthValue, isCssMediaQuery, isCssMotionValue, isCssShadowValue, isCssSizeValue, readFontValue } from './css';
+import { isCssColorTokenValue, isCssLengthValue, isCssMediaQuery, isCssMotionValue, isCssShadowValue, isCssSizeValue, isCssStrokeValue, isCssSurfaceValue, readFontValue } from './css';
 import type { ProseField } from './screen-contract';
 import type { DesignToken, TokenFile, TokenGroup } from './types';
 
@@ -8,7 +8,7 @@ export const TOKEN_GROUP_FIELDS = ['id', 'name', 'description', 'styleRefs', 'no
 export const TOKEN_FIELDS = ['id', 'name', 'type', 'value', 'description', 'styleRef'] as const satisfies ReadonlyArray<keyof DesignToken>;
 export const TOKEN_OPTIONAL_FIELDS = ['media'] as const satisfies ReadonlyArray<keyof DesignToken>;
 export const TOKEN_MEDIA_FIELDS = ['query', 'value'] as const;
-export const TOKEN_TYPES = ['color', 'space', 'size', 'radius', 'typography', 'shadow', 'motion'] as const;
+export const TOKEN_TYPES = ['color', 'space', 'size', 'radius', 'stroke', 'surface', 'typography', 'shadow', 'motion'] as const;
 
 export const TOKEN_LIMITS = {
   groupName: 24,
@@ -60,10 +60,12 @@ const TOKEN_VALUE_FORMS: Record<DesignToken['type'], { parses: (value: string) =
   space: { parses: isCssLengthValue, form: 'a length, a percentage, 0, or a math function', example: '"8px"' },
   size: { parses: isCssSizeValue, form: 'a length, a percentage, a number, or a grid track list', example: '"44px"' },
   radius: { parses: isCssLengthValue, form: 'a length, a percentage, 0, or a math function', example: '"8px"' },
+  stroke: { parses: isCssStrokeValue, form: 'a length, 0, a math function, or a line style', example: '"1px" or "solid"' },
+  surface: { parses: isCssSurfaceValue, form: 'an opacity percentage from 0% to 100%, none, or a backdrop filter', example: '"100%" or "blur(12px)"' },
   typography: {
     parses: value => readFontValue(value).form !== 'other',
-    form: 'a font shorthand, a font family list, or a length',
-    example: '"400 14px/1.5 var(--app-font-sans)"'
+    form: 'a font shorthand, a family list, a length, a weight, a line height, or a text case',
+    example: '"400 14px/1.5 var(--app-font-body)"'
   },
   shadow: { parses: isCssShadowValue, form: 'a shadow', example: '"0 1px 2px rgba(0, 0, 0, 0.2)"' },
   motion: { parses: isCssMotionValue, form: 'a duration or an easing', example: '"160ms ease"' }

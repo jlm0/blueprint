@@ -1,35 +1,39 @@
 :where([data-blueprint-surface]) {
-  background-color: var(--app-color-surface);
+  background-color: color-mix(in srgb, var(--app-color-surface) var(--app-surface-opacity), transparent);
+  -webkit-backdrop-filter: var(--app-surface-blur);
+  backdrop-filter: var(--app-surface-blur);
 }
 
 :where([data-blueprint-surface] [data-blueprint-surface]) {
-  background-color: var(--app-color-surface-2);
+  background-color: color-mix(in srgb, var(--app-color-surface-2) var(--app-surface-opacity), transparent);
 }
 
 :where([data-blueprint-surface] [data-blueprint-surface] [data-blueprint-surface]) {
-  background-color: var(--app-color-surface-3);
+  background-color: color-mix(in srgb, var(--app-color-surface-3) var(--app-surface-opacity), transparent);
 }
 
 :where([data-blueprint-surface] [data-blueprint-surface] [data-blueprint-surface] [data-blueprint-surface]) {
-  background-color: var(--app-color-surface-4);
+  background-color: color-mix(in srgb, var(--app-color-surface-4) var(--app-surface-opacity), transparent);
 }
 
 :where([data-blueprint-surface] [data-blueprint-surface] [data-blueprint-surface] [data-blueprint-surface] [data-blueprint-surface]) {
-  background-color: var(--app-color-surface-5);
+  background-color: color-mix(in srgb, var(--app-color-surface-5) var(--app-surface-opacity), transparent);
 }
 
 :where([data-blueprint-surface] [data-blueprint-surface] [data-blueprint-surface] [data-blueprint-surface] [data-blueprint-surface] [data-blueprint-surface]) {
-  background-color: var(--app-color-surface-6);
+  background-color: color-mix(in srgb, var(--app-color-surface-6) var(--app-surface-opacity), transparent);
 }
 
 [data-blueprint-primitive="list"] {
   display: grid;
   box-sizing: border-box;
   overflow: hidden;
-  border: 1px solid var(--app-color-border);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: var(--app-radius-lg);
   color: var(--app-color-foreground);
   font: var(--app-type-body);
+  letter-spacing: var(--app-type-body-tracking);
+  text-transform: var(--app-type-body-case);
 }
 
 .list__row {
@@ -40,7 +44,7 @@
 }
 
 .list__row + .list__row {
-  border-top: 1px solid var(--app-color-border);
+  border-top: var(--app-stroke-width) var(--app-stroke-style-divider) var(--app-color-border);
 }
 
 .list__icon {
@@ -72,7 +76,9 @@
 .list__title {
   overflow: hidden;
   font: var(--app-type-body);
-  font-weight: 500;
+  font-weight: var(--app-type-label-weight);
+  letter-spacing: var(--app-type-body-tracking);
+  text-transform: var(--app-type-body-case);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -81,6 +87,8 @@
   overflow: hidden;
   color: var(--app-color-muted);
   font: var(--app-type-caption);
+  letter-spacing: var(--app-type-caption-tracking);
+  text-transform: var(--app-type-caption-case);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -89,6 +97,8 @@
   margin-left: auto;
   color: var(--app-color-muted);
   font: var(--app-type-caption);
+  letter-spacing: var(--app-type-caption-tracking);
+  text-transform: var(--app-type-caption-case);
   font-variant-numeric: tabular-nums;
 }
 
@@ -106,12 +116,16 @@
   color: var(--app-color-on-secondary);
   background: var(--app-color-secondary);
   font: var(--app-type-label);
+  letter-spacing: var(--app-type-label-tracking);
+  text-transform: var(--app-type-label-case);
 }
 
 [data-blueprint-primitive="list"][data-blueprint-variant~="plain"][data-blueprint-surface] {
   border-color: transparent;
   border-radius: 0;
   background-color: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 [data-blueprint-primitive="list"][data-blueprint-variant~="plain"] .list__row {

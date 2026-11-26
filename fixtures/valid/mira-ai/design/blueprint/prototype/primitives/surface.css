@@ -1,105 +1,107 @@
 :where([data-blueprint-surface]) {
-  background-color: var(--app-color-surface);
+  background-color: color-mix(in srgb, var(--app-color-surface) var(--app-surface-opacity), transparent);
+  -webkit-backdrop-filter: var(--app-surface-blur);
+  backdrop-filter: var(--app-surface-blur);
 }
 
 :where([data-blueprint-surface] [data-blueprint-surface]) {
-  background-color: var(--app-color-surface-2);
+  background-color: color-mix(in srgb, var(--app-color-surface-2) var(--app-surface-opacity), transparent);
 }
 
 :where([data-blueprint-surface] [data-blueprint-surface] [data-blueprint-surface]) {
-  background-color: var(--app-color-surface-3);
+  background-color: color-mix(in srgb, var(--app-color-surface-3) var(--app-surface-opacity), transparent);
 }
 
 :where([data-blueprint-surface] [data-blueprint-surface] [data-blueprint-surface] [data-blueprint-surface]) {
-  background-color: var(--app-color-surface-4);
+  background-color: color-mix(in srgb, var(--app-color-surface-4) var(--app-surface-opacity), transparent);
 }
 
 :where([data-blueprint-surface] [data-blueprint-surface] [data-blueprint-surface] [data-blueprint-surface] [data-blueprint-surface]) {
-  background-color: var(--app-color-surface-5);
+  background-color: color-mix(in srgb, var(--app-color-surface-5) var(--app-surface-opacity), transparent);
 }
 
 :where([data-blueprint-surface] [data-blueprint-surface] [data-blueprint-surface] [data-blueprint-surface] [data-blueprint-surface] [data-blueprint-surface]) {
-  background-color: var(--app-color-surface-6);
+  background-color: color-mix(in srgb, var(--app-color-surface-6) var(--app-surface-opacity), transparent);
 }
 
 [data-blueprint-primitive="surface"][data-blueprint-variant~="1"] {
-  background-color: var(--app-color-surface);
+  background-color: color-mix(in srgb, var(--app-color-surface) var(--app-surface-opacity), transparent);
 }
 
 [data-blueprint-primitive="surface"][data-blueprint-variant~="1"] [data-blueprint-surface] {
-  background-color: var(--app-color-surface-2);
+  background-color: color-mix(in srgb, var(--app-color-surface-2) var(--app-surface-opacity), transparent);
 }
 
 [data-blueprint-primitive="surface"][data-blueprint-variant~="1"] [data-blueprint-surface] [data-blueprint-surface] {
-  background-color: var(--app-color-surface-3);
+  background-color: color-mix(in srgb, var(--app-color-surface-3) var(--app-surface-opacity), transparent);
 }
 
 [data-blueprint-primitive="surface"][data-blueprint-variant~="1"] [data-blueprint-surface] [data-blueprint-surface] [data-blueprint-surface] {
-  background-color: var(--app-color-surface-4);
+  background-color: color-mix(in srgb, var(--app-color-surface-4) var(--app-surface-opacity), transparent);
 }
 
 [data-blueprint-primitive="surface"][data-blueprint-variant~="1"] [data-blueprint-surface] [data-blueprint-surface] [data-blueprint-surface] [data-blueprint-surface] {
-  background-color: var(--app-color-surface-5);
+  background-color: color-mix(in srgb, var(--app-color-surface-5) var(--app-surface-opacity), transparent);
 }
 
 [data-blueprint-primitive="surface"][data-blueprint-variant~="1"] [data-blueprint-surface] [data-blueprint-surface] [data-blueprint-surface] [data-blueprint-surface] [data-blueprint-surface] {
-  background-color: var(--app-color-surface-6);
+  background-color: color-mix(in srgb, var(--app-color-surface-6) var(--app-surface-opacity), transparent);
 }
 
 [data-blueprint-primitive="surface"][data-blueprint-variant~="2"] {
-  background-color: var(--app-color-surface-2);
+  background-color: color-mix(in srgb, var(--app-color-surface-2) var(--app-surface-opacity), transparent);
 }
 
 [data-blueprint-primitive="surface"][data-blueprint-variant~="2"] [data-blueprint-surface] {
-  background-color: var(--app-color-surface-3);
+  background-color: color-mix(in srgb, var(--app-color-surface-3) var(--app-surface-opacity), transparent);
 }
 
 [data-blueprint-primitive="surface"][data-blueprint-variant~="2"] [data-blueprint-surface] [data-blueprint-surface] {
-  background-color: var(--app-color-surface-4);
+  background-color: color-mix(in srgb, var(--app-color-surface-4) var(--app-surface-opacity), transparent);
 }
 
 [data-blueprint-primitive="surface"][data-blueprint-variant~="2"] [data-blueprint-surface] [data-blueprint-surface] [data-blueprint-surface] {
-  background-color: var(--app-color-surface-5);
+  background-color: color-mix(in srgb, var(--app-color-surface-5) var(--app-surface-opacity), transparent);
 }
 
 [data-blueprint-primitive="surface"][data-blueprint-variant~="2"] [data-blueprint-surface] [data-blueprint-surface] [data-blueprint-surface] [data-blueprint-surface] {
-  background-color: var(--app-color-surface-6);
+  background-color: color-mix(in srgb, var(--app-color-surface-6) var(--app-surface-opacity), transparent);
 }
 
 [data-blueprint-primitive="surface"][data-blueprint-variant~="3"] {
-  background-color: var(--app-color-surface-3);
+  background-color: color-mix(in srgb, var(--app-color-surface-3) var(--app-surface-opacity), transparent);
 }
 
 [data-blueprint-primitive="surface"][data-blueprint-variant~="3"] [data-blueprint-surface] {
-  background-color: var(--app-color-surface-4);
+  background-color: color-mix(in srgb, var(--app-color-surface-4) var(--app-surface-opacity), transparent);
 }
 
 [data-blueprint-primitive="surface"][data-blueprint-variant~="3"] [data-blueprint-surface] [data-blueprint-surface] {
-  background-color: var(--app-color-surface-5);
+  background-color: color-mix(in srgb, var(--app-color-surface-5) var(--app-surface-opacity), transparent);
 }
 
 [data-blueprint-primitive="surface"][data-blueprint-variant~="3"] [data-blueprint-surface] [data-blueprint-surface] [data-blueprint-surface] {
-  background-color: var(--app-color-surface-6);
+  background-color: color-mix(in srgb, var(--app-color-surface-6) var(--app-surface-opacity), transparent);
 }
 
 [data-blueprint-primitive="surface"][data-blueprint-variant~="4"] {
-  background-color: var(--app-color-surface-4);
+  background-color: color-mix(in srgb, var(--app-color-surface-4) var(--app-surface-opacity), transparent);
 }
 
 [data-blueprint-primitive="surface"][data-blueprint-variant~="4"] [data-blueprint-surface] {
-  background-color: var(--app-color-surface-5);
+  background-color: color-mix(in srgb, var(--app-color-surface-5) var(--app-surface-opacity), transparent);
 }
 
 [data-blueprint-primitive="surface"][data-blueprint-variant~="4"] [data-blueprint-surface] [data-blueprint-surface] {
-  background-color: var(--app-color-surface-6);
+  background-color: color-mix(in srgb, var(--app-color-surface-6) var(--app-surface-opacity), transparent);
 }
 
 [data-blueprint-primitive="surface"][data-blueprint-variant~="5"] {
-  background-color: var(--app-color-surface-5);
+  background-color: color-mix(in srgb, var(--app-color-surface-5) var(--app-surface-opacity), transparent);
 }
 
 [data-blueprint-primitive="surface"][data-blueprint-variant~="5"] [data-blueprint-surface] {
-  background-color: var(--app-color-surface-6);
+  background-color: color-mix(in srgb, var(--app-color-surface-6) var(--app-surface-opacity), transparent);
 }
 
 [data-blueprint-primitive="surface"] {
@@ -109,7 +111,7 @@
   box-sizing: border-box;
   width: 100%;
   padding: var(--app-space-3);
-  border: 1px solid var(--app-color-border);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: var(--app-radius-lg);
   color: var(--app-color-foreground);
 }
@@ -118,6 +120,8 @@
 .surface__tile-hint {
   color: var(--app-color-muted);
   font: var(--app-type-label);
+  letter-spacing: var(--app-type-label-tracking);
+  text-transform: var(--app-type-label-case);
 }
 
 .surface__nested {
@@ -125,7 +129,7 @@
   min-height: var(--app-size-control-lg);
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--app-color-border);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: var(--app-radius-md);
 }
 

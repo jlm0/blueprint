@@ -239,7 +239,7 @@ const RULE_CASES: readonly RuleCase[] = [
     rule: 'raw-font-family',
     mustFail: project => project.css(`${ROOT} { font-family: Arial, sans-serif; }`),
     error: 'screen.home prototype/screens/home.css font-family: "Arial, sans-serif" names a font family directly. Fix: replace "Arial, sans-serif" with var() of a typography token, or with inherit, in prototype/screens/home.css. Add the token to tokens.json when none has this family.',
-    control: project => project.css(`${ROOT} { font-family: var(--app-font-sans); } ${ROOT} p { font-family: inherit; }`)
+    control: project => project.css(`${ROOT} { font-family: var(--app-font-body); } ${ROOT} p { font-family: inherit; }`)
   },
   {
     rule: 'raw-font-size',
@@ -587,11 +587,11 @@ const RULE_CASES: readonly RuleCase[] = [
   },
   {
     rule: 'font-family-declared',
-    mustFail: project => project.token('font-sans', token => {
+    mustFail: project => project.token('font-body', token => {
       token.value = '"Comic Neue", sans-serif';
     }),
-    error: 'tokenGroup.typography.token.font-sans.value names the font family "Comic Neue", which brand.json does not declare. Fix: add { "family": "Comic Neue", "source": "system", "assets": [] } to fonts in brand.json, with source "asset" and its files when the project holds the font.',
-    control: project => project.token('font-sans', token => {
+    error: 'tokenGroup.typography.token.font-body.value names the font family "Comic Neue", which brand.json does not declare. Fix: add { "family": "Comic Neue", "source": "system", "assets": [] } to fonts in brand.json, with source "asset" and its files when the project holds the font.',
+    control: project => project.token('font-body', token => {
       token.value = 'ui-sans-serif, sans-serif';
     })
   },
@@ -747,7 +747,7 @@ const EXTRA_CASES: readonly ExtraCase[] = [
   { name: 'a role with no control primitive stays legal', edit: project => project.home('<p role="note">Go</p>') },
   { name: 'a named color in a shorthand fails', edit: project => project.css(`${ROOT} { border: 1px solid tomato; }`), error: 'uses the named color "tomato"' },
   { name: 'a color() value in a sheet fails', edit: project => project.css(`${ROOT} { color: oklch(50% 0.1 200); }`), error: 'uses a literal color' },
-  { name: 'a font shorthand with a raw size fails', edit: project => project.css(`${ROOT} { font: 600 17px/1.3 var(--app-font-sans); }`), error: 'sets a raw font size' },
+  { name: 'a font shorthand with a raw size fails', edit: project => project.css(`${ROOT} { font: 600 17px/1.3 var(--app-font-body); }`), error: 'sets a raw font size' },
   { name: 'a font shorthand with a raw family fails', edit: project => project.css(`${ROOT} { font: var(--app-type-body); font-family: "Georgia"; }`), error: 'names a font family directly' },
   { name: 'a raw font size stays an error with an exception', edit: async project => {
     await project.css(`${ROOT} { font-size: 17px; }`);
@@ -1047,7 +1047,9 @@ const TOKEN_VALUE_CASES: ReadonlyArray<{ id: string; type: string; bad: string; 
   { id: 'space-1', type: 'space', bad: 'red', good: ['4px', '0', '0.25rem', '50%', 'calc(2px + 2px)'] },
   { id: 'control-sm', type: 'size', bad: 'auto', good: ['32px', '2rem', 'calc(1rem * 2)'] },
   { id: 'radius-sm', type: 'radius', bad: 'round', good: ['4px', '50%', '0'] },
-  { id: 'body', type: 'typography', bad: '#123456', good: ['400 14px/1.5 var(--app-font-sans)', '400 clamp(64px, 10.5vw, 152px)/0.9 var(--app-font-sans)', '14px', '0.5em', 'ui-sans-serif, sans-serif'] },
+  { id: 'width', type: 'stroke', bad: '1.5', good: ['1px', '0', 'calc(1px * 2)', 'solid', 'dashed', 'double', 'none'] },
+  { id: 'opacity', type: 'surface', bad: '150%', good: ['100%', '72%', 'none', 'blur(12px)', 'blur(16px) saturate(180%)'] },
+  { id: 'body', type: 'typography', bad: '#123456', good: ['400 14px/1.5 var(--app-font-body)', '400 clamp(64px, 10.5vw, 152px)/0.9 var(--app-font-body)', 'var(--app-type-body-weight) var(--app-type-body-size)/var(--app-type-body-line-height) var(--app-font-body)', '14px', '0.5em', '600', '1.4', 'uppercase', 'normal', 'ui-sans-serif, sans-serif'] },
   { id: 'press', type: 'motion', bad: '12px', good: ['120ms ease-out', '160ms', 'ease', 'cubic-bezier(0.2, 0, 0, 1)'] }
 ];
 
@@ -1126,7 +1128,7 @@ describe('migrate normalizers for the rules', () => {
   });
 
   it('fills fonts in brand.json from the media values of the font tokens, once', async () => {
-    const { output, secondRunIsUpToDate } = await migrateAfter(project => project.token('font-sans', token => {
+    const { output, secondRunIsUpToDate } = await migrateAfter(project => project.token('font-body', token => {
       token.media = [{ query: '(min-width: 600px)', value: '"Comic Neue", sans-serif' }];
     }));
     assert.deepEqual(JSON.parse(output.writes.get('brand.json') as string).fonts.at(-1), { family: 'Comic Neue', source: 'system', assets: [] });

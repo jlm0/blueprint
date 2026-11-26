@@ -2045,7 +2045,11 @@ function specimenCanvasCss(bundle: CanvasProjectBundle, boundary: SourceBoundary
   // Specimens render outside any screen, so they take the text color and face a screen body would give them.
   const inherited = [
     styleRefs.has('--app-color-foreground') ? 'color:var(--app-color-foreground);' : '',
-    styleRefs.has('--app-font-sans') ? 'font-family:var(--app-font-sans);' : ''
+    styleRefs.has('--app-font-body')
+      ? 'font-family:var(--app-font-body);'
+      : styleRefs.has('--app-font-sans')
+        ? 'font-family:var(--app-font-sans);'
+        : ''
   ].join('');
   // Padding keeps overflowing decorations (slider thumbs, focus halos, glows)
   // from clipping against the measured cell edge.

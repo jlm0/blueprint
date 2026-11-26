@@ -5,11 +5,15 @@
   gap: var(--app-space-2);
   color: var(--app-color-foreground);
   font: var(--app-type-body);
+  letter-spacing: var(--app-type-body-tracking);
+  text-transform: var(--app-type-body-case);
 }
 
 .input__label {
   overflow: hidden;
   font: var(--app-type-label);
+  letter-spacing: var(--app-type-label-tracking);
+  text-transform: var(--app-type-label-case);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -20,9 +24,11 @@
   min-height: var(--app-size-control-md);
   align-items: center;
   box-sizing: border-box;
-  border: 1px solid var(--app-color-border-strong);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border-strong);
   border-radius: var(--app-radius-md);
-  background: var(--app-color-surface);
+  background: color-mix(in srgb, var(--app-color-surface) var(--app-surface-opacity), transparent);
+  -webkit-backdrop-filter: var(--app-surface-blur);
+  backdrop-filter: var(--app-surface-blur);
   transition:
     border-color var(--app-motion-state),
     background-color var(--app-motion-state),
@@ -41,6 +47,8 @@
   caret-color: transparent;
   background: transparent;
   font: var(--app-type-body);
+  letter-spacing: var(--app-type-body-tracking);
+  text-transform: var(--app-type-body-case);
 }
 
 .input__placeholder,
@@ -62,7 +70,7 @@
 
 .input__caret {
   display: inline-block;
-  width: 1px;
+  width: var(--app-stroke-width-focus);
   height: 1.1em;
   margin-left: 1px;
   background: var(--app-color-foreground);
@@ -72,23 +80,30 @@
 
 [data-blueprint-primitive="input"]:is([data-blueprint-variant~="filled"], [data-blueprint-variant~="filled-hidden-label"]) .input__control {
   border-color: transparent;
-  background: var(--app-color-surface-muted);
+  background: color-mix(in srgb, var(--app-color-surface-muted) var(--app-surface-opacity), transparent);
 }
 
 [data-blueprint-primitive="input"][data-blueprint-variant~="ghost"] .input__control {
   border-color: transparent;
   background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 [data-blueprint-primitive="input"][data-blueprint-variant~="outline"] .input__control {
   background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 [data-blueprint-primitive="input"][data-blueprint-variant~="underline"] .input__control {
+  border-width: 0 0 var(--app-stroke-width) 0;
   border-color: transparent;
   border-bottom-color: var(--app-color-border-strong);
   border-radius: 0;
   background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 [data-blueprint-primitive="input"][data-blueprint-variant~="underline"] .input__field {
@@ -116,14 +131,14 @@
 [data-blueprint-primitive="input"][data-blueprint-state="focused"] .input__control,
 [data-blueprint-primitive="input"] .input__control:focus-within {
   border-color: var(--app-color-focus-ring);
-  box-shadow: 0 0 0 1px var(--app-color-focus-ring);
+  box-shadow: 0 0 0 var(--app-stroke-width-focus) var(--app-color-focus-ring);
 }
 
 [data-blueprint-primitive="input"][data-blueprint-variant~="underline"][data-blueprint-state="focused"] .input__control,
 [data-blueprint-primitive="input"][data-blueprint-variant~="underline"] .input__control:focus-within {
   border-color: transparent;
   border-bottom-color: var(--app-color-focus-ring);
-  box-shadow: 0 1px 0 0 var(--app-color-focus-ring);
+  box-shadow: 0 var(--app-stroke-width-focus) 0 0 var(--app-color-focus-ring);
 }
 
 [data-blueprint-primitive="input"][data-blueprint-state="focused"] .input__caret,
@@ -134,13 +149,13 @@
 
 [data-blueprint-primitive="input"][data-blueprint-state="invalid"] .input__control {
   border-color: var(--app-color-destructive);
-  box-shadow: 0 0 0 1px var(--app-color-destructive);
+  box-shadow: 0 0 0 var(--app-stroke-width-focus) var(--app-color-destructive);
 }
 
 [data-blueprint-primitive="input"][data-blueprint-variant~="underline"][data-blueprint-state="invalid"] .input__control {
   border-color: transparent;
   border-bottom-color: var(--app-color-destructive);
-  box-shadow: 0 1px 0 0 var(--app-color-destructive);
+  box-shadow: 0 var(--app-stroke-width-focus) 0 0 var(--app-color-destructive);
 }
 
 [data-blueprint-primitive="input"][data-blueprint-state="invalid"] .input__label {

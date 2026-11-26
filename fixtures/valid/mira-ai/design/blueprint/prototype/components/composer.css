@@ -2,7 +2,7 @@
   display: grid;
   gap: var(--app-space-3);
   padding: var(--app-space-4) var(--app-space-4) var(--app-space-3);
-  border: 1px solid var(--app-color-border);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: 20px;
   background: var(--app-color-surface);
   box-shadow: var(--app-shadow-md);

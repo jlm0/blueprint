@@ -3,7 +3,7 @@
   gap: var(--app-space-5);
   margin: 0;
   padding: var(--app-space-5);
-  border: 1px solid var(--app-color-border);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: var(--app-radius-xl);
   background: var(--app-color-surface);
 }

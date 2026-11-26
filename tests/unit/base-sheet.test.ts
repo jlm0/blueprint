@@ -83,7 +83,7 @@ describe('screen base sheet', () => {
     assert.deepEqual(await errorsWith([
       ':root { color-scheme: light; }',
       'html { background: var(--app-color-background); }',
-      'body, p::first-line { color: var(--app-color-foreground); font-family: var(--app-font-sans); }',
+      'body, p::first-line { color: var(--app-color-foreground); font-family: var(--app-font-body); }',
       '*, *::before, *::after { box-sizing: border-box; }',
       ':where(h1, h2) p { margin: 0; }',
       'ul > li + li { margin-block-start: 0; }',

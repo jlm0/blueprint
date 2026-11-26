@@ -4,6 +4,8 @@
   gap: var(--app-space-2);
   color: var(--app-color-foreground);
   font: var(--app-type-body);
+  letter-spacing: var(--app-type-body-tracking);
+  text-transform: var(--app-type-body-case);
 }
 
 .radio__box {
@@ -14,9 +16,11 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  border: 1px solid var(--app-color-border-strong);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border-strong);
   border-radius: var(--app-radius-full);
-  background: var(--app-color-surface);
+  background: color-mix(in srgb, var(--app-color-surface) var(--app-surface-opacity), transparent);
+  -webkit-backdrop-filter: var(--app-surface-blur);
+  backdrop-filter: var(--app-surface-blur);
   transition: border-color var(--app-motion-state);
 }
 
@@ -41,7 +45,7 @@
 
 [data-blueprint-primitive="radio"][data-blueprint-state="focus"] .radio__box,
 [data-blueprint-primitive="radio"]:focus-visible .radio__box {
-  outline: 2px solid var(--app-color-focus-ring);
+  outline: var(--app-stroke-width-focus) var(--app-stroke-style) var(--app-color-focus-ring);
   outline-offset: 2px;
 }
 

@@ -3,6 +3,8 @@
   gap: var(--app-space-2);
   color: var(--app-color-foreground);
   font: var(--app-type-label);
+  letter-spacing: var(--app-type-label-tracking);
+  text-transform: var(--app-type-label-case);
 }
 
 .progress__head {

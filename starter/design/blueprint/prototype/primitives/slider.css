@@ -28,7 +28,7 @@
   width: var(--app-size-icon-sm);
   height: var(--app-size-icon-sm);
   box-sizing: border-box;
-  border: 2px solid var(--app-color-primary);
+  border: var(--app-stroke-width-strong) var(--app-stroke-style) var(--app-color-primary);
   border-radius: var(--app-radius-full);
   background: var(--app-color-surface);
   box-shadow: var(--app-shadow-sm);
@@ -37,7 +37,7 @@
 }
 
 [data-blueprint-primitive="slider"]:focus-visible .slider__thumb {
-  outline: 2px solid var(--app-color-focus-ring);
+  outline: var(--app-stroke-width-focus) var(--app-stroke-style) var(--app-color-focus-ring);
   outline-offset: 2px;
 }
 

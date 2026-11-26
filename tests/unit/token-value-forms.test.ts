@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { isCssColorTokenValue, isCssLengthValue, isCssSizeValue, readFontValue } from '../../src/core/css';
+import { isCssColorTokenValue, isCssLengthValue, isCssSizeValue, isCssStrokeValue, isCssSurfaceValue, readFontValue } from '../../src/core/css';
 
 const LEGAL_SIZES = [
   '44px',
@@ -58,5 +58,55 @@ describe('token value forms', () => {
 
   it('a font shorthand with a math size still names its families for the brand font rule', () => {
     assert.deepEqual(readFontValue('400 clamp(1rem, 2vw, 2rem)/1.2 "Comic Neue", serif').families, ['Comic Neue', 'serif']);
+  });
+
+  it('a typography token parses font weights, line heights, tracking, text casing, normal, and var() shorthands with no false families', () => {
+    for (const [value, form] of [
+      ['400', 'weight'],
+      ['700', 'weight'],
+      ['bold', 'weight'],
+      ['lighter', 'weight'],
+      ['1.5', 'line-height'],
+      ['1.05', 'line-height'],
+      ['0em', 'length'],
+      ['-0.02em', 'length'],
+      ['14px', 'length'],
+      ['uppercase', 'casing'],
+      ['lowercase', 'casing'],
+      ['capitalize', 'casing'],
+      ['none', 'casing'],
+      ['normal', 'normal'],
+      ['var(--app-type-body-weight) var(--app-type-body-size)/var(--app-type-body-line-height) var(--app-font-body)', 'shorthand'],
+      ['var(--app-type-display-weight) var(--app-type-display-size)/1.1 "Inter", sans-serif', 'shorthand']
+    ] as const) {
+      const parsed = readFontValue(value);
+      assert.equal(parsed.form, form, value);
+      if (value.includes('"Inter"')) {
+        assert.deepEqual(parsed.families, ['Inter', 'sans-serif']);
+      } else {
+        assert.deepEqual(parsed.families, [], value);
+      }
+    }
+    for (const bad of ['-100', '1200', '-1.2', '400 14px/-1 var(--app-font-body)']) {
+      assert.equal(readFontValue(bad).form, 'other', bad);
+    }
+  });
+
+  it('a stroke token parses widths and CSS line styles and refuses invalid values', () => {
+    for (const value of ['0', '1px', '2.5px', '0.125rem', 'calc(1px * 2)', 'none', 'solid', 'dashed', 'dotted', 'double', 'ridge']) {
+      assert.equal(isCssStrokeValue(value), true, value);
+    }
+    for (const value of ['1px solid', '50%', '#18181b', '1.5', 'wavy', 'auto']) {
+      assert.equal(isCssStrokeValue(value), false, value);
+    }
+  });
+
+  it('a surface token parses opacity percentages, none, and backdrop filters and refuses invalid values', () => {
+    for (const value of ['100%', '72%', '0%', 'none', 'blur(12px)', 'blur(0px)', 'blur(16px) saturate(180%)', 'blur(8px) brightness(95%) hue-rotate(15deg)']) {
+      assert.equal(isCssSurfaceValue(value), true, value);
+    }
+    for (const value of ['-10%', '120%', 'blur(-4px)', 'url(filter.svg)', '#ffffff', '16px', 'solid']) {
+      assert.equal(isCssSurfaceValue(value), false, value);
+    }
   });
 });

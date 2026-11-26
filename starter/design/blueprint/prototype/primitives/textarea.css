@@ -5,18 +5,24 @@
   gap: var(--app-space-2);
   color: var(--app-color-foreground);
   font: var(--app-type-body);
+  letter-spacing: var(--app-type-body-tracking);
+  text-transform: var(--app-type-body-case);
 }
 
 .textarea__label {
   font: var(--app-type-label);
+  letter-spacing: var(--app-type-label-tracking);
+  text-transform: var(--app-type-label-case);
 }
 
 .textarea__control {
   display: grid;
   box-sizing: border-box;
-  border: 1px solid var(--app-color-border-strong);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border-strong);
   border-radius: var(--app-radius-md);
-  background: var(--app-color-surface);
+  background: color-mix(in srgb, var(--app-color-surface) var(--app-surface-opacity), transparent);
+  -webkit-backdrop-filter: var(--app-surface-blur);
+  backdrop-filter: var(--app-surface-blur);
   transition:
     border-color var(--app-motion-state),
     box-shadow var(--app-motion-state);
@@ -43,6 +49,8 @@
   caret-color: transparent;
   background: transparent;
   font: var(--app-type-body);
+  letter-spacing: var(--app-type-body-tracking);
+  text-transform: var(--app-type-body-case);
   resize: vertical;
 }
 
@@ -60,7 +68,7 @@
 
 .textarea__caret {
   display: inline-block;
-  width: 1px;
+  width: var(--app-stroke-width-focus);
   height: 1.1em;
   margin-left: 1px;
   background: var(--app-color-foreground);
@@ -71,6 +79,8 @@
 .textarea__hint {
   color: var(--app-color-muted);
   font: var(--app-type-caption);
+  letter-spacing: var(--app-type-caption-tracking);
+  text-transform: var(--app-type-caption-case);
 }
 
 [data-blueprint-primitive="textarea"][data-blueprint-state="value"] .textarea__placeholder,
@@ -88,7 +98,7 @@
 [data-blueprint-primitive="textarea"][data-blueprint-state="focused"] .textarea__control,
 [data-blueprint-primitive="textarea"] .textarea__control:focus-within {
   border-color: var(--app-color-focus-ring);
-  box-shadow: 0 0 0 1px var(--app-color-focus-ring);
+  box-shadow: 0 0 0 var(--app-stroke-width-focus) var(--app-color-focus-ring);
 }
 
 [data-blueprint-primitive="textarea"][data-blueprint-state="focused"] .textarea__caret {
@@ -98,7 +108,7 @@
 
 [data-blueprint-primitive="textarea"][data-blueprint-state="invalid"] .textarea__control {
   border-color: var(--app-color-destructive);
-  box-shadow: 0 0 0 1px var(--app-color-destructive);
+  box-shadow: 0 0 0 var(--app-stroke-width-focus) var(--app-color-destructive);
 }
 
 [data-blueprint-primitive="textarea"][data-blueprint-state="invalid"] .textarea__label,

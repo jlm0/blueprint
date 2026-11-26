@@ -6,10 +6,14 @@
   gap: var(--app-space-row);
   box-sizing: border-box;
   padding: var(--app-space-1) var(--app-space-2);
-  border-bottom: 1px solid var(--app-color-border);
+  border-bottom: var(--app-stroke-width) var(--app-stroke-style-divider) var(--app-color-border);
   color: var(--app-color-foreground);
-  background: var(--app-color-surface);
+  background: color-mix(in srgb, var(--app-color-surface) var(--app-surface-opacity), transparent);
+  -webkit-backdrop-filter: var(--app-surface-blur);
+  backdrop-filter: var(--app-surface-blur);
   font: var(--app-type-body);
+  letter-spacing: var(--app-type-body-tracking);
+  text-transform: var(--app-type-body-case);
 }
 
 .nav-bar__side {
@@ -32,6 +36,8 @@
   display: block;
   overflow: hidden;
   font: var(--app-type-heading);
+  letter-spacing: var(--app-type-heading-tracking);
+  text-transform: var(--app-type-heading-case);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -61,7 +67,7 @@
 }
 
 .nav-bar__action:focus-visible {
-  outline: 2px solid var(--app-color-focus-ring);
+  outline: var(--app-stroke-width-focus) var(--app-stroke-style) var(--app-color-focus-ring);
   outline-offset: 2px;
 }
 

@@ -3,12 +3,16 @@
   gap: 1px;
   box-sizing: border-box;
   padding: var(--app-space-1);
-  border: 1px solid var(--app-color-border);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: var(--app-radius-lg);
   color: var(--app-color-foreground);
-  background: var(--app-color-surface-raised);
+  background: color-mix(in srgb, var(--app-color-surface-raised) var(--app-surface-raised-opacity), transparent);
+  -webkit-backdrop-filter: var(--app-surface-raised-blur);
+  backdrop-filter: var(--app-surface-raised-blur);
   box-shadow: var(--app-shadow-md);
   font: var(--app-type-body);
+  letter-spacing: var(--app-type-body-tracking);
+  text-transform: var(--app-type-body-case);
 }
 
 .context-menu__item {
@@ -39,6 +43,8 @@
   margin-left: auto;
   color: var(--app-color-muted);
   font: var(--app-type-caption);
+  letter-spacing: var(--app-type-caption-tracking);
+  text-transform: var(--app-type-caption-case);
 }
 
 .context-menu__item--destructive,
@@ -50,7 +56,7 @@
   height: 0;
   margin: var(--app-space-1) calc(var(--app-space-1) * -1);
   border: 0;
-  border-top: 1px solid var(--app-color-border);
+  border-top: var(--app-stroke-width) var(--app-stroke-style-divider) var(--app-color-border);
 }
 
 [data-blueprint-primitive="context-menu"][data-blueprint-state="default"] .context-menu__item--default,

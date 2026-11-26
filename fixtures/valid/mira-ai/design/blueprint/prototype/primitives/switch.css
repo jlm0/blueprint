@@ -4,6 +4,8 @@
   gap: var(--app-space-2);
   color: var(--app-color-foreground);
   font: var(--app-type-body);
+  letter-spacing: var(--app-type-body-tracking);
+  text-transform: var(--app-type-body-case);
 }
 
 .switch__track {
@@ -44,7 +46,7 @@
 
 [data-blueprint-primitive="switch"][data-blueprint-state="focus"] .switch__track,
 [data-blueprint-primitive="switch"]:focus-visible .switch__track {
-  outline: 2px solid var(--app-color-focus-ring);
+  outline: var(--app-stroke-width-focus) var(--app-stroke-style) var(--app-color-focus-ring);
   outline-offset: 2px;
 }
 

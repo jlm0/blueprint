@@ -4,12 +4,16 @@
   gap: var(--app-space-3);
   box-sizing: border-box;
   padding: var(--app-space-3) var(--app-space-4);
-  border: 1px solid var(--app-color-border);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: var(--app-radius-lg);
   color: var(--app-color-foreground);
-  background: var(--app-color-surface-raised);
+  background: color-mix(in srgb, var(--app-color-surface-raised) var(--app-surface-raised-opacity), transparent);
+  -webkit-backdrop-filter: var(--app-surface-raised-blur);
+  backdrop-filter: var(--app-surface-raised-blur);
   box-shadow: var(--app-shadow-md);
   font: var(--app-type-body);
+  letter-spacing: var(--app-type-body-tracking);
+  text-transform: var(--app-type-body-case);
 }
 
 .toast__dot {
@@ -34,7 +38,9 @@
 
 .toast__action {
   color: var(--app-color-foreground);
-  font-weight: 500;
+  font-weight: var(--app-type-label-weight);
+  letter-spacing: var(--app-type-label-tracking);
+  text-transform: var(--app-type-label-case);
   text-decoration: underline;
   text-underline-offset: 4px;
   white-space: nowrap;

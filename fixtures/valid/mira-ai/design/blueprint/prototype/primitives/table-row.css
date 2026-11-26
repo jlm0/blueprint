@@ -4,10 +4,14 @@
   align-items: center;
   box-sizing: border-box;
   min-height: var(--app-size-control-lg);
-  border-bottom: 1px solid var(--app-color-border);
+  border-bottom: var(--app-stroke-width) var(--app-stroke-style-divider) var(--app-color-border);
   color: var(--app-color-foreground);
-  background-color: var(--app-color-surface);
+  background-color: color-mix(in srgb, var(--app-color-surface) var(--app-surface-opacity), transparent);
+  -webkit-backdrop-filter: var(--app-surface-blur);
+  backdrop-filter: var(--app-surface-blur);
   font: var(--app-type-body);
+  letter-spacing: var(--app-type-body-tracking);
+  text-transform: var(--app-type-body-case);
 }
 
 .table-row__cell {
@@ -18,7 +22,7 @@
 }
 
 .table-row__cell--primary {
-  font-weight: 500;
+  font-weight: var(--app-type-label-weight);
 }
 
 .table-row__cell--numeric {
@@ -32,6 +36,8 @@
   color: var(--app-color-on-secondary);
   background: var(--app-color-secondary);
   font: var(--app-type-label);
+  letter-spacing: var(--app-type-label-tracking);
+  text-transform: var(--app-type-label-case);
 }
 
 [data-blueprint-primitive="table-row"][data-blueprint-state="hover"],
@@ -40,6 +46,6 @@
 }
 
 [data-blueprint-primitive="table-row"][data-blueprint-state="selected"] {
-  background-color: var(--app-color-surface-muted);
-  box-shadow: inset 2px 0 0 var(--app-color-primary);
+  background-color: color-mix(in srgb, var(--app-color-surface-muted) var(--app-surface-opacity), transparent);
+  box-shadow: inset var(--app-stroke-width-strong) 0 0 var(--app-color-primary);
 }

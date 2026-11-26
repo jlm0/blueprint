@@ -11,7 +11,7 @@ export interface LocalStyleValueIssue {
   styleRef: string;
   property: string;
   value: string;
-  category: 'color' | 'spacing' | 'radius' | 'typography' | 'shadow';
+  category: 'color' | 'spacing' | 'radius' | 'stroke' | 'typography' | 'shadow';
   tokenStyleRef?: string;
   /** The named color that `named-color` found. */
   namedColor?: string;
@@ -35,12 +35,29 @@ const radiusProperties = new Set([
   'border-radius',
   ...['top', 'bottom', 'start', 'end'].flatMap(block => ['left', 'right', 'start', 'end'].map(inline => `border-${block}-${inline}-radius`))
 ]);
+const strokeProperties = new Set([
+  'border',
+  'border-width',
+  'outline',
+  'outline-width',
+  'stroke-width',
+  'text-decoration-thickness',
+  ...spacingEdges.flatMap(edge => [
+    `border-${edge}`,
+    `border-${edge}-width`,
+    `border-${edge}-start`,
+    `border-${edge}-start-width`,
+    `border-${edge}-end`,
+    `border-${edge}-end-width`
+  ])
+]);
 const typographyLengthProperties = new Set(['font-size', 'letter-spacing']);
 const shadowProperties = new Set(['box-shadow', 'text-shadow']);
 export const maskProperties: ReadonlySet<string> = new Set(['mask', 'mask-image', '-webkit-mask', '-webkit-mask-image']);
 export const tokenLengthCategory: Partial<Record<DesignToken['type'], LocalStyleValueIssue['category']>> = {
   space: 'spacing',
   radius: 'radius',
+  stroke: 'stroke',
   typography: 'typography',
   shadow: 'shadow'
 };
@@ -145,6 +162,7 @@ function isInheritOrOneVariable(declaration: CssDeclaration): boolean {
 export function lengthCategory(property: string): LocalStyleValueIssue['category'] | undefined {
   if (spacingProperties.has(property)) return 'spacing';
   if (radiusProperties.has(property)) return 'radius';
+  if (strokeProperties.has(property)) return 'stroke';
   if (typographyLengthProperties.has(property)) return 'typography';
   if (shadowProperties.has(property)) return 'shadow';
   return undefined;

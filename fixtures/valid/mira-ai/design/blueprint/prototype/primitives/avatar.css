@@ -7,12 +7,14 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  border: 1px solid var(--app-color-border);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: var(--app-radius-full);
   color: var(--app-color-on-secondary);
   background: var(--app-color-secondary);
   font: var(--app-type-label);
-  font-weight: 600;
+  font-weight: var(--app-type-heading-weight);
+  letter-spacing: var(--app-type-label-tracking);
+  text-transform: var(--app-type-label-case);
 }
 
 .avatar__fallback {
@@ -28,7 +30,7 @@
   display: none;
   width: 25%;
   height: 25%;
-  border: 2px solid var(--app-color-surface);
+  border: var(--app-stroke-width-strong) var(--app-stroke-style) var(--app-color-surface);
   border-radius: var(--app-radius-full);
   background: var(--app-color-success);
 }
@@ -61,7 +63,9 @@
   width: var(--app-size-control-lg);
   height: var(--app-size-control-lg);
   font: var(--app-type-body);
-  font-weight: 600;
+  font-weight: var(--app-type-heading-weight);
+  letter-spacing: var(--app-type-label-tracking);
+  text-transform: var(--app-type-label-case);
 }
 
 [data-blueprint-primitive="avatar"][data-blueprint-size="lg"] .avatar__fallback {

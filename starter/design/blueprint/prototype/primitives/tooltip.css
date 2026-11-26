@@ -5,11 +5,16 @@
   box-sizing: border-box;
   margin: var(--app-space-2) 0;
   padding: var(--app-space-1) var(--app-space-2);
+  border: var(--app-stroke-width) var(--app-stroke-style) transparent;
   border-radius: var(--app-radius-md);
   color: var(--app-color-background);
-  background: var(--app-color-foreground);
+  background: color-mix(in srgb, var(--app-color-foreground) var(--app-surface-raised-opacity), transparent);
+  -webkit-backdrop-filter: var(--app-surface-raised-blur);
+  backdrop-filter: var(--app-surface-raised-blur);
   box-shadow: var(--app-shadow-md);
   font: var(--app-type-label);
+  letter-spacing: var(--app-type-label-tracking);
+  text-transform: var(--app-type-label-case);
   white-space: nowrap;
 }
 
@@ -17,16 +22,18 @@
   content: "";
   position: absolute;
   left: 50%;
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 5px;
   background: inherit;
-  transform: translateX(-50%) rotate(45deg);
+  transform: translateX(-50%);
 }
 
 [data-blueprint-primitive="tooltip"][data-blueprint-variant~="top"]::after {
-  bottom: -4px;
+  top: 100%;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 
 [data-blueprint-primitive="tooltip"][data-blueprint-variant~="bottom"]::after {
-  top: -4px;
+  bottom: 100%;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }

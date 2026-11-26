@@ -4,11 +4,13 @@
   gap: var(--app-space-1);
   box-sizing: border-box;
   padding: 2px var(--app-space-2);
-  border: 1px solid transparent;
+  border: var(--app-stroke-width) var(--app-stroke-style) transparent;
   border-radius: var(--app-radius-full);
   color: var(--app-color-on-primary);
   background: var(--app-color-primary);
   font: var(--app-type-label);
+  letter-spacing: var(--app-type-label-tracking);
+  text-transform: var(--app-type-label-case);
   white-space: nowrap;
 }
 
@@ -29,13 +31,15 @@
 [data-blueprint-primitive="badge"]:is([data-blueprint-variant~="accent"], [data-blueprint-variant~="accent-roomy"]),
 [data-blueprint-primitive="badge"][data-blueprint-variant~="success"] {
   color: var(--app-color-foreground);
-  background: var(--app-color-surface-muted);
+  background: color-mix(in srgb, var(--app-color-surface-muted) var(--app-surface-opacity), transparent);
+  -webkit-backdrop-filter: var(--app-surface-blur);
+  backdrop-filter: var(--app-surface-blur);
 }
 
 [data-blueprint-primitive="badge"]:is([data-blueprint-variant~="accent"], [data-blueprint-variant~="accent-roomy"]),
 [data-blueprint-primitive="badge"][data-blueprint-variant~="success"] {
   border-color: var(--app-color-border);
-  background: var(--app-color-surface);
+  background: color-mix(in srgb, var(--app-color-surface) var(--app-surface-opacity), transparent);
 }
 
 [data-blueprint-primitive="badge"][data-blueprint-variant~="tonal"] .badge__dot,

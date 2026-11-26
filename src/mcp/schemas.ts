@@ -1,5 +1,6 @@
 import * as z from 'zod/v4';
 import { toolArgumentFix } from '../core/schemas/issues';
+import { TOKEN_TYPES } from '../core/token-contract';
 
 const nonEmptyString = z.string().min(1);
 const projectPathSchema = nonEmptyString.describe('Path to one app-owned design/blueprint project. Relative paths resolve from the MCP server process working directory.');
@@ -488,7 +489,7 @@ const resolvedTokenSchema = z
     groupId: z.string(),
     tokenId: z.string(),
     name: z.string(),
-    type: z.enum(['color', 'space', 'size', 'radius', 'typography', 'shadow', 'motion']),
+    type: z.enum(TOKEN_TYPES),
     value: z.string(),
     description: z.string(),
     styleRef: z.string()

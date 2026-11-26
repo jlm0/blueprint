@@ -5,6 +5,8 @@
   box-sizing: border-box;
   color: var(--app-color-foreground);
   font: var(--app-type-body);
+  letter-spacing: var(--app-type-body-tracking);
+  text-transform: var(--app-type-body-case);
 }
 
 .row-layout__leading {
@@ -32,7 +34,9 @@
 .row-layout__title {
   overflow: hidden;
   font: var(--app-type-body);
-  font-weight: 500;
+  font-weight: var(--app-type-label-weight);
+  letter-spacing: var(--app-type-body-tracking);
+  text-transform: var(--app-type-body-case);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -41,6 +45,8 @@
   overflow: hidden;
   color: var(--app-color-muted);
   font: var(--app-type-caption);
+  letter-spacing: var(--app-type-caption-tracking);
+  text-transform: var(--app-type-caption-case);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -50,5 +56,7 @@
   margin-left: auto;
   color: var(--app-color-muted);
   font: var(--app-type-caption);
+  letter-spacing: var(--app-type-caption-tracking);
+  text-transform: var(--app-type-caption-case);
   font-variant-numeric: tabular-nums;
 }

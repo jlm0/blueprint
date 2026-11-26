@@ -7,12 +7,14 @@
   gap: var(--app-space-2);
   box-sizing: border-box;
   padding: 0 var(--app-space-control-x);
-  border: 1px solid transparent;
+  border: var(--app-stroke-width) var(--app-stroke-style) transparent;
   border-radius: var(--app-radius-md);
   color: var(--app-color-on-primary);
   background-color: var(--app-color-primary);
   font: var(--app-type-body);
-  font-weight: 500;
+  font-weight: var(--app-type-label-weight);
+  letter-spacing: var(--app-type-label-tracking);
+  text-transform: var(--app-type-label-case);
   white-space: nowrap;
   cursor: pointer;
   transition:
@@ -30,7 +32,9 @@
 [data-blueprint-primitive="button"][data-blueprint-variant~="outline"] {
   border-color: var(--app-color-border-strong);
   color: var(--app-color-foreground);
-  background-color: var(--app-color-surface);
+  background-color: color-mix(in srgb, var(--app-color-surface) var(--app-surface-opacity), transparent);
+  -webkit-backdrop-filter: var(--app-surface-blur);
+  backdrop-filter: var(--app-surface-blur);
 }
 
 [data-blueprint-primitive="button"][data-blueprint-variant~="ghost"] {
@@ -46,8 +50,11 @@
 [data-blueprint-primitive="button"][data-blueprint-variant~="link"] {
   min-height: 0;
   padding: 0;
+  border-width: 0;
   color: var(--app-color-accent);
   background-color: transparent;
+  letter-spacing: var(--app-type-body-tracking);
+  text-transform: var(--app-type-body-case);
   text-decoration: underline;
   text-underline-offset: 4px;
 }
@@ -81,6 +88,8 @@
   min-height: var(--app-size-control-sm);
   padding: 0 var(--app-space-3);
   font: var(--app-type-label);
+  letter-spacing: var(--app-type-label-tracking);
+  text-transform: var(--app-type-label-case);
 }
 
 [data-blueprint-primitive="button"][data-blueprint-size="lg"] {
@@ -113,7 +122,7 @@
   height: var(--app-size-icon-sm);
   margin: auto;
   box-sizing: border-box;
-  border: 2px solid currentColor;
+  border: var(--app-stroke-width-strong) var(--app-stroke-style) currentColor;
   border-right-color: transparent;
   border-radius: var(--app-radius-full);
   opacity: 0;
@@ -132,12 +141,12 @@
 [data-blueprint-primitive="button"][data-blueprint-variant~="link"][data-blueprint-state="hover"],
 [data-blueprint-primitive="button"][data-blueprint-variant~="link"][data-blueprint-state="pressed"],
 [data-blueprint-primitive="button"][data-blueprint-variant~="link"]:not([data-blueprint-state="disabled"]):hover {
-  text-decoration-thickness: 2px;
+  text-decoration-thickness: var(--app-stroke-width-strong);
 }
 
 [data-blueprint-primitive="button"][data-blueprint-state="focus"],
 [data-blueprint-primitive="button"]:focus-visible {
-  outline: 2px solid var(--app-color-focus-ring);
+  outline: var(--app-stroke-width-focus) var(--app-stroke-style) var(--app-color-focus-ring);
   outline-offset: 2px;
 }
 
