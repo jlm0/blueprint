@@ -2,6 +2,10 @@
 import { QuoteType, Tokenizer } from 'htmlparser2';
 
 const VOID_ELEMENTS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
+
+export function isVoidHtmlTag(name: string): boolean {
+  return VOID_ELEMENTS.has(name);
+}
 const FOREIGN_ROOTS = new Set(['svg', 'math']);
 const HTML_INTEGRATION_POINTS = new Set(['foreignobject', 'desc', 'title', 'annotation-xml', 'mi', 'mo', 'mn', 'ms', 'mtext']);
 const USE_ELEMENT_NAME = /blueprint-use/i;
@@ -600,7 +604,10 @@ export function collectInvocationSlots(children: string): Map<string, string> {
     }
     const closeIndex = elementCloseIndex(tokens, index);
     const end = closeIndex === -1 ? token.end : tokens[closeIndex].end;
-    appendSlot(slots, name, stripSlotAttribute(children.slice(token.start, end)));
+    const slotContent = token.name === 'template'
+      ? (closeIndex === -1 ? '' : children.slice(token.end, tokens[closeIndex].start))
+      : stripSlotAttribute(children.slice(token.start, end));
+    appendSlot(slots, name, slotContent);
     remaining += children.slice(cursor, token.start);
     cursor = end;
     if (closeIndex !== -1) {

@@ -56,6 +56,7 @@ export const VALIDATION_RULES = {
   important: { category: 'style', description: 'Rejects !important declarations in governed stylesheets.' },
   'token-value-type': { category: 'token', description: 'Requires each token value to parse cleanly as its declared token type.' },
   'brand-font-list': { category: 'brand', description: 'Validates brand.fonts entries, sources, and asset paths.' },
+  'brand-font-unused': { category: 'brand', description: 'Requires every asset font file declared in brand.fonts to be loaded by an @font-face rule.' },
   'font-family-declared': { category: 'brand', description: 'Requires non-generic font families in typography tokens to appear in brand.fonts.' },
   'font-face-asset': { category: 'brand', description: 'Requires @font-face rules to load files declared in brand.fonts assets.' },
   'id-length': { category: 'naming', description: 'Enforces the maximum character length on identifiers.' },
@@ -136,10 +137,24 @@ export const VALIDATION_RULES = {
 
   // Brand & inspo
   'brand-required': { category: 'brand', description: 'Requires brand.json and at least one mark in strict mode.' },
+  'brand-starter-placeholder': { category: 'brand', description: 'Rejects starter placeholder brand copy, mark descriptions, and mark SVGs in strict mode.' },
+  'tokens-starter-defaults': { category: 'token', description: 'Rejects un-themed neutral starter color and system-font tokens in strict mode.' },
   'brand-inspo-unapproved': { category: 'inspo', description: 'Requires an approved inspo direction before brand.json exists alongside inspo.json.' },
   'brand-mark-source': { category: 'brand', description: 'Validates brand mark SVG files for safety, viewBox, and valid coordinates.' },
   'brand-mark-handoff': { category: 'brand', description: 'Enforces currentColor and outlined-path rules on brand marks in strict mode.' },
   'brand-mark-contrast': { category: 'brand', description: 'Requires brand mark variants to meet 3:1 contrast in strict mode.' },
+
+  // Rendered audit rules
+  'rendered-contrast': { category: 'style', description: 'Rejects visible rendered text that fails WCAG contrast minimums against its painted backdrop.' },
+  'rendered-overflow': { category: 'prototype', description: 'Rejects visible foreground content overflowing the viewport horizontally.' },
+  'rendered-clipping': { category: 'prototype', description: 'Rejects clipped text lines inside non-ellipsis overflow containers.' },
+  'rendered-overlap': { category: 'prototype', description: 'Rejects same-flow visible text or interactive elements colliding with each other.' },
+  'rendered-safe-area': { category: 'prototype', description: 'Rejects visible text or interactive targets intruding into mobile safe-area insets.' },
+  'rendered-touch-target': { category: 'prototype', description: 'Rejects undersized mobile interactive targets that fail WCAG 2.5.8 spacing.' },
+  'rendered-font-load': { category: 'brand', description: 'Rejects declared brand asset fonts that fail to load or decode in Chromium.' },
+  'rendered-font-fallback': { category: 'brand', description: 'Rejects visible text falling back to system fonts instead of its declared asset font.' },
+  'rendered-untyped-text': { category: 'brand', description: 'Rejects visible text rendering in browser-default Times without a declared serif brand font.' },
+  'rendered-brand-min-size': { category: 'brand', description: 'Rejects rendered brand marks shrunk below minimumSize or distorted in aspect ratio.' },
 
   // Prototype host, files, source graph
   'prototype-host-policy': { category: 'prototype', description: 'Requires manifest.prototypeHost to deny network access and scripts.' },

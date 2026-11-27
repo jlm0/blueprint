@@ -262,6 +262,7 @@ const LENGTH_UNITS = new Set([
   'lvb', 'lvh', 'lvi', 'lvmax', 'lvmin', 'lvw', 'mm', 'pc', 'pt', 'px', 'q', 'rem', 'rlh', 'svb', 'svh', 'svi', 'svmax', 'svmin', 'svw', 'vb',
   'vh', 'vi', 'vmax', 'vmin', 'vw'
 ]);
+const CONTAINER_QUERY_LENGTH_UNITS: ReadonlySet<string> = new Set(['cqi', 'cqw', 'cqb', 'cqh', 'cqmin', 'cqmax']);
 const TIME_UNITS = new Set(['ms', 's']);
 const ANGLE_UNITS = new Set(['deg', 'grad', 'rad', 'turn']);
 const EASING_KEYWORDS = new Set(['ease', 'ease-in', 'ease-in-out', 'ease-out', 'linear', 'step-end', 'step-start']);
@@ -517,7 +518,7 @@ function isTokenMathNode(node: valueParser.Node, options: { allowPercent: boolea
       if (child.type === 'word') {
         const lower = child.value.toLowerCase();
         if (lower === '+' || lower === '-' || lower === '*' || lower === '/' || MATH_KEYWORDS.has(lower)) continue;
-        if (isZeroLengthOrNumber(child) || isPlainNumber(child)) continue;
+        if (isZeroLengthOrNumber(child) || isPlainNumber(child) || isUnit(child, CONTAINER_QUERY_LENGTH_UNITS)) continue;
         if (options.allowPercent && isPercentage(child)) continue;
         return false;
       }
@@ -1974,7 +1975,7 @@ function stripLeadingDot(selector: string): string {
   return selector.startsWith('.') ? selector.slice(1) : selector;
 }
 
-function transformShadowContainer(container: Root | AtRule, context: ShadowTransformContext): void {
+function transformShadowContainer(container: Root | AtRule | Rule, context: ShadowTransformContext): void {
   const children = container.nodes ? [...container.nodes] : [];
   for (const child of children) {
     if (child.type === 'decl') {
@@ -1987,11 +1988,7 @@ function transformShadowContainer(container: Root | AtRule, context: ShadowTrans
       if (!context.inKeyframes) {
         child.selector = rewriteShadowRuleSelector(child.selector, context.hostSelector, context.rootClass, context.bodyClass);
       }
-      if (context.rewriteViewportUnits) {
-        child.walkDecls(decl => {
-          decl.value = rewriteViewportUnitsInValue(decl.value, context.viewportWidth, context.viewportHeight);
-        });
-      }
+      transformShadowContainer(child, context);
       continue;
     }
     if (child.type !== 'atrule') continue;

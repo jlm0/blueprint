@@ -7,6 +7,7 @@ import valueParser from 'postcss-value-parser';
 import {
   collapseCssWhitespace,
   cssHasImport,
+  findUntokenizedStyleValue,
   isCssColorTokenValue,
   isCssColorValue,
   isCssLengthLiteral,
@@ -19,6 +20,7 @@ import {
   isCssStrokeValue,
   isCssSurfaceValue,
   isEmptyInsetShape,
+  isTokenizedFontSizeValue,
   listCssAtRules,
   listCssDeclarations,
   listCssFontFaces,
@@ -312,5 +314,26 @@ describe('css properties', () => {
       isCssColorValue(nestedColorMix(depth));
     });
     assert.ok(calls <= depth * depth, `isCssColorValue made ${calls} value reads for a color-mix() nested ${depth} deep.`);
+  });
+
+  checkProperty({
+    name: 'container-query length units are allowed inside token-bounded math and rejected raw',
+    arbitrary: fc.record({
+      n: fc.double({ min: 0.1, max: 99, noNaN: true, noDefaultInfinity: true }).map(v => Number(v.toFixed(2))),
+      unit: fc.constantFrom('cqi', 'cqw', 'cqb', 'cqh', 'cqmin', 'cqmax')
+    }),
+    holds: (readers: { find: typeof findUntokenizedStyleValue; font: typeof isTokenizedFontSizeValue }) => ({ n, unit }) => {
+      const cq = `${n}${unit}`;
+      assert.equal(readers.find('padding', `clamp(var(--app-space-2), ${cq}, var(--app-space-4))`, { strictSpacing: true }), undefined);
+      assert.equal(readers.font(`clamp(var(--app-type-body-size), ${cq}, var(--app-type-heading-size))`), true);
+      assert.notEqual(readers.find('padding', cq, { strictSpacing: true }), undefined);
+      assert.equal(readers.font(cq), false);
+    },
+    real: { find: findUntokenizedStyleValue, font: isTokenizedFontSizeValue },
+    defect: {
+      find: (prop, val, opts) => (val.includes('cqi') ? undefined : findUntokenizedStyleValue(prop, val, opts)),
+      font: isTokenizedFontSizeValue
+    },
+    defectName: 'a style check that permits raw cqi units'
   });
 });

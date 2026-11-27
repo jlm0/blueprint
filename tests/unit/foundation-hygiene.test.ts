@@ -178,4 +178,27 @@ describe('foundation hygiene checks', () => {
     assert.ok(Array.isArray(parsed.hygiene));
     assert.ok(parsed.hygiene.length > 0);
   });
+
+  it('includes repeated-screen-markup advisories in collectFoundationHygiene', async () => {
+    const bundle = await loadProjectFromFs(starterRoot);
+    const block = '<section class="dup"><header><h2>Title</h2><span>Sub</span></header><div><p>Body</p><span>Meta</span></div></section>';
+    bundle.screens.pages.push({ id: 'extra', name: 'Extra', description: 'Extra page.' });
+    bundle.screens.screens.push({
+      ...structuredClone(bundle.screens.screens[0]!),
+      id: 'extra-screen',
+      name: 'Extra frame',
+      page: 'extra',
+      prototype: {
+        ...structuredClone(bundle.screens.screens[0]!.prototype),
+        source: 'prototype/screens/extra-screen.html',
+        styles: ['prototype/screens/home.css']
+      }
+    });
+    bundle.prototypeSourceContents['prototype/screens/home.html'] = `<main data-blueprint-screen="home">${block}</main>`;
+    bundle.prototypeSourceContents['prototype/screens/web-home.html'] = `<main data-blueprint-screen="web-home">${block}</main>`;
+    bundle.prototypeSourceContents['prototype/screens/extra-screen.html'] = `<main data-blueprint-screen="extra-screen">${block}</main>`;
+
+    const advisories = collectFoundationHygiene(bundle);
+    assert.ok(advisories.some(item => item.rule === 'repeated-screen-markup' && item.count === 3));
+  });
 });

@@ -859,6 +859,7 @@ const EXTRA_CASES: readonly ExtraCase[] = [
     await project.css('[data-blueprint-primitive="button"] .cluster-label { margin: 0; }', 'prototype/primitives/button.css');
   } },
   { name: 'display: none on another root stays legal', edit: project => project.css(`${ROOT} [data-blueprint-component="x"] { display: none; }`) },
+  { name: 'container query properties on a placed root stay legal', edit: project => project.css(`${ROOT} [data-blueprint-primitive="card"] { container-type: inline-size; container-name: card; container: card / inline-size; }`) },
   { name: 'positioning on another root stays legal', edit: project => project.css(`${ROOT} { position: relative; } ${ROOT} [data-blueprint-primitive="button"] { position: absolute; inset: auto 0 0 auto; top: 0; inset-inline-start: 0; z-index: 1; translate: 0 -50%; }`) },
   { name: 'a placeholder TODO in a ref fails', edit: project => project.homeScreen(screen => {
     screen.styleRefs = ['TODO'];
