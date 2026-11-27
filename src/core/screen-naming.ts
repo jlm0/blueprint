@@ -5,8 +5,8 @@ export function screenRoutePath(screen: SavedScreen): string {
   const declared = screen.productionRelationship?.routePath?.trim();
   const route = declared && declared.length > 0 ? declared : `/${screen.id}`;
   const withLeadingSlash = route.startsWith('/') ? route : `/${route}`;
-  const normalized = withLeadingSlash.replace(/\/{2,}/g, '/');
-  return normalized.length > 1 ? normalized.replace(/\/$/, '') : normalized;
+  const normalized = withLeadingSlash.replace(/\/{2,}/g, '/').replace(/[/\s]+$/, '');
+  return normalized.length > 0 ? normalized : '/';
 }
 
 /** Formats the human-facing Route · Frame name · optional Vn canvas label. */

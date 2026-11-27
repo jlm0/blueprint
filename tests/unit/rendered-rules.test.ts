@@ -115,6 +115,9 @@ describe('rendered-rules helpers', () => {
     const thin = sampleTextLinePoints([{ left: -2, top: 10, right: 5, bottom: 12 }], 20, 20);
     assert.deepEqual(thin, [[0, 11], [2, 11], [4, 11]]);
 
+    const clampedThin = sampleTextLinePoints([{ left: 0, top: 19.5, right: 2, bottom: 20.5 }], 20, 20);
+    assert.deepEqual(clampedThin, [[0, 19]]);
+
     const exactH2 = sampleTextLinePoints([{ left: 0, top: 0.2, right: 4, bottom: 2.2 }], 10, 10);
     assert.deepEqual(exactH2, [[0, 1], [2, 1]]);
 

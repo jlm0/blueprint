@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { parse as parseColor } from 'culori';
 import fc from 'fast-check';
 import parse from 'postcss/lib/parse';
 import valueParser from 'postcss-value-parser';
@@ -104,25 +103,8 @@ function padder(plan: PadPlan): (slot: PadSlot) => string {
   };
 }
 
-function padsSelectorListOrMediaParams(plan: PadPlan): boolean {
-  return plan.list || plan.params;
-}
-
 function itemTexts(items: ReturnType<typeof listCssOutputItems>): string[] | null {
   return items === null ? null : items.map(item => item.text);
-}
-
-function colorParserThrowsOnAPart(value: string): boolean {
-  const throws = (nodes: valueParser.Node[]): boolean => nodes.some(node => {
-    if (node.type !== 'word' && node.type !== 'function') return false;
-    try {
-      parseColor(valueParser.stringify(node));
-    } catch {
-      return true;
-    }
-    return node.type === 'function' && throws(node.nodes);
-  });
-  return throws(valueParser(value).nodes);
 }
 
 function nestedColorMix(depth: number): string {
@@ -156,8 +138,8 @@ describe('css properties', () => {
   });
 
   checkProperty({
-    name: 'no reader of a value throws on any text with at most 4 nested functions, except where the color parser throws',
-    arbitrary: cssValue.filter(value => !colorParserThrowsOnAPart(value)),
+    name: 'no reader of a value throws on any text with at most 4 nested functions',
+    arbitrary: cssValue,
     holds: (readers: typeof VALUE_READERS) => value => callEach(readers, value),
     real: VALUE_READERS,
     defect: { ...VALUE_READERS, isCssLengthValue: value => valueParser(value).nodes[0].type === 'word' },
@@ -259,11 +241,11 @@ describe('css properties', () => {
   });
 
   checkProperty({
-    name: 'output items hold no white space and no comment of the sheet, outside selector lists and media params',
+    name: 'output items hold no white space and no comment of the sheet',
     arbitrary: fc.record({
       nodes: sheetNodes,
       plan: fc.record({ pads: fc.array(PAD, { minLength: 1, maxLength: 8 }), list: fc.boolean(), params: fc.boolean() })
-    }).filter(({ plan }) => !padsSelectorListOrMediaParams(plan)),
+    }),
     holds: (items: typeof listCssOutputItems) => ({ nodes, plan }) => {
       const tight = renderSheet(nodes, () => '');
       const padded = renderSheet(nodes, padder(plan));
@@ -285,7 +267,7 @@ describe('css properties', () => {
     ['a selector list with white space around its comma', '.a,.b{color:red}', '.a , .b{color:red}']
   ];
   for (const [name, tight, padded] of OUTPUT_ITEM_EXAMPLES) {
-    it(`gives the same output items for ${name} as for the sheet with no white space (known defect)`, { todo: 'listCssOutputItems keeps the white space and comments of selector lists and at-rule params, which its doc comment rules out.' }, () => {
+    it(`gives the same output items for ${name} as for the sheet with no white space`, () => {
       assert.deepEqual(itemTexts(listCssOutputItems(padded)), itemTexts(listCssOutputItems(tight)));
     });
   }
@@ -296,19 +278,19 @@ describe('css properties', () => {
     ['isCssShadowValue', isCssShadowValue, '0 1px 2px rgb(1px)']
   ];
   for (const [name, read, value] of COLOR_PARSER_EXAMPLES) {
-    it(`${name} answers false, and does not throw, on ${JSON.stringify(value)} (known defect)`, { todo: 'isColorNode calls the culori parser with no catch, and culori throws a TypeError on a function with a length argument.' }, () => {
+    it(`${name} answers false, and does not throw, on ${JSON.stringify(value)}`, () => {
       assert.equal(read(value), false);
     });
   }
 
   const DEEP_NESTING = 50000;
   for (const [name, read] of [['isCssSizeValue', isCssSizeValue], ['isCssColorValue', isCssColorValue], ['isCssShadowValue', isCssShadowValue]] as const) {
-    it(`${name} answers false, and does not throw, on ${DEEP_NESTING} nested repeat( (known defect)`, { todo: `${name} recurses once for each nested function and throws a RangeError on deep nesting.` }, () => {
+    it(`${name} answers false, and does not throw, on ${DEEP_NESTING} nested repeat(`, () => {
       assert.equal(read('repeat('.repeat(DEEP_NESTING)), false);
     });
   }
 
-  it('reads a color-mix() nested 16 deep with a number of value reads that grows at most with the square of the depth (known defect)', { todo: 'isColorMix reads each nested color twice, so the work doubles with each level of nesting.' }, () => {
+  it('reads a color-mix() nested 16 deep with a number of value reads that grows at most with the square of the depth', () => {
     const depth = 16;
     const calls = countStringifyCalls(() => {
       isCssColorValue(nestedColorMix(depth));

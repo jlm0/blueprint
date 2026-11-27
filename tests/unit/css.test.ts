@@ -3,10 +3,15 @@ import { describe, it } from 'node:test';
 import {
   cssHasImport,
   findUntokenizedStyleValue,
+  isCssColorTokenValue,
+  isCssColorValue,
   isCssLengthLiteral,
+  isCssShadowValue,
+  isCssSizeValue,
   isEmptyInsetShape,
   isTokenizedFontSizeValue,
   listCssDeclarations,
+  listCssOutputItems,
   rewriteCssUrls,
   scopeCssForShadowRoot
 } from '../../src/core/css';
@@ -165,5 +170,71 @@ describe('container query math and shadow container nesting', () => {
     assert.doesNotMatch(scoped.css, /\.card__desktop/);
     assert.match(scoped.css, /@container \(min-width: 240px\)\s*\{\s*\.card__cq\s*\{\s*height:\s*422px;/);
     assert.match(scoped.css, /\.bp-shadow-root &\s*\{\s*padding-top:\s*84\.4px;/);
+  });
+});
+
+let uniqueCssSeq = 0;
+const nextCssTag = (): string => `u${++uniqueCssSeq}`;
+
+describe('css output canonicalization, color-mix, depth guard, and parser safety', () => {
+  it('canonicalizes at-rule params and selector lists across comments and whitespace', () => {
+    const tag1 = nextCssTag();
+    const tight = listCssOutputItems(`@media (min-width:600px){.${tag1},.b{color:red}}`)?.map(item => item.text);
+    const padded = listCssOutputItems(`@media ( /* x */ min-width /**/: /*{}*/ 600px ) { .${tag1} /* x */ , /* y */ .b { color: red; } }`)?.map(item => item.text);
+    assert.deepEqual(padded, ['@media (min-width: 600px){', `.${tag1},.b{color:red;}`, '}']);
+    assert.deepEqual(padded, tight);
+
+    const tag2 = nextCssTag();
+    assert.deepEqual(
+      listCssOutputItems(`@media screen and (min-width: 600px){ .${tag2} /* x */ .b { color: red } }`)?.map(item => item.text),
+      ['@media screen and (min-width: 600px){', `.${tag2} .b{color:red;}`, '}']
+    );
+    const tag3 = nextCssTag();
+    assert.deepEqual(
+      listCssOutputItems(`@media screen and ( /* c */ (min-width : 600px) ) { .${tag3}[data-x="1"] { color: red } }`)?.map(item => item.text),
+      ['@media screen and ((min-width: 600px)){', `.${tag3}[data-x="1"]{color:red;}`, '}']
+    );
+    const tag4 = nextCssTag();
+    assert.deepEqual(
+      listCssOutputItems(`@media screen and ( (min-width:600px) /* c */ ) { .${tag4}:is(:hover), .b { color: red } }`)?.map(item => item.text),
+      ['@media screen and ((min-width: 600px)){', `.${tag4}:is(:hover),.b{color:red;}`, '}']
+    );
+    const tag5 = nextCssTag();
+    assert.deepEqual(
+      listCssOutputItems(`@foo ((${tag5})) b:c; @foo (${tag5} ,(b)){.${tag5}{color:red}} @layer a , b; @layer x,y; .${tag5}/*{}*/.b { color: red }`)?.map(item => item.text),
+      [`@foo ((${tag5})) b:c;`, `@foo (${tag5},(b)){`, `.${tag5}{color:red;}`, '}', '@layer a, b;', '@layer x,y;', `.${tag5}.b{color:red;}`]
+    );
+  });
+
+  it('validates color-mix segments safely and rejects invalid color functions without throwing', () => {
+    assert.equal(isCssColorValue('color-mix(in srgb, red 40%, var(--accent))'), true);
+    assert.equal(isCssColorValue('color-mix(in srgb, 40%, 60%)'), false);
+    assert.equal(isCssColorValue('color-mix(in srgb, red 40% 20%, blue)'), false);
+    assert.equal(isCssColorValue('color-mix(in srgb, , blue)'), false);
+    assert.equal(isCssColorValue('color-mix(in srgb, red 10px, blue)'), false);
+    assert.equal(isCssColorValue('color-mix(srgb, red, blue)'), false);
+
+    assert.equal(isCssColorValue('rgb(1px)'), false);
+    assert.equal(isCssColorTokenValue('calc(1px)'), false);
+    assert.equal(isCssColorTokenValue('linear-gradient'), false);
+    assert.equal(isCssShadowValue('0 1px 2px rgb(1px)'), false);
+    assert.equal(isCssShadowValue('0 1px 2px var(--shadow), 0 0 4px #000'), true);
+  });
+
+  it('guards function nesting depth at 64 and rejects unclosed grid functions', () => {
+    const mixAtDepth = (depth: number): string => (depth <= 0 ? 'red' : `color-mix(in srgb, ${mixAtDepth(depth - 1)}, blue)`);
+    assert.equal(isCssColorValue(mixAtDepth(64)), true);
+    assert.equal(isCssColorValue(mixAtDepth(65)), false);
+
+    const repeatAtDepth = (depth: number): string => (depth <= 0 ? '10px' : `repeat(2, ${repeatAtDepth(depth - 1)})`);
+    assert.equal(isCssSizeValue(repeatAtDepth(64)), true);
+    assert.equal(isCssSizeValue(repeatAtDepth(65)), false);
+    const calcAtDepth = (depth: number): string => (depth <= 0 ? '10px' : `calc(${calcAtDepth(depth - 1)})`);
+    assert.equal(isCssSizeValue(`minmax(${calcAtDepth(63)}, 1fr)`), true);
+    assert.equal(isCssSizeValue(`minmax(${calcAtDepth(64)}, 1fr)`), false);
+    assert.equal(isCssSizeValue('minmax(10px, 1fr'), false);
+    assert.equal(isCssShadowValue(`0 1px 2px ${mixAtDepth(64)}`), true);
+    assert.equal(isCssShadowValue(`0 1px 2px ${mixAtDepth(65)}`), false);
+    assert.equal(isCssColorTokenValue(`${'linear-gradient('.repeat(65)}red, blue)`), false);
   });
 });

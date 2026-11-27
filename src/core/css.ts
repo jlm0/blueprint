@@ -943,6 +943,47 @@ export function listCssOutputItems(css: string): readonly CssOutputItem[] | null
   return sheet.outputItems;
 }
 
+function canonicalizeCssTokens(text: string, parenDepth: number, isParams: boolean): string {
+  const tokens = tokenize({ css: text } as Input);
+  let result = '';
+  let depth = parenDepth;
+  let pendingSpace = false;
+  const emit = (chunk: string, spaceBefore: boolean): void => {
+    if (spaceBefore) result += ' ';
+    result += chunk;
+    pendingSpace = false;
+  };
+  while (!tokens.endOfFile()) {
+    const [type, raw] = tokens.nextToken();
+    if (type === 'comment') continue;
+    if (type === 'space') {
+      if (result.length > 0) pendingSpace = true;
+      continue;
+    }
+    if (type === 'brackets') {
+      emit(`(${canonicalizeCssTokens(raw.slice(1, -1), depth + 1, isParams)})`, pendingSpace);
+      continue;
+    }
+    if (raw === '(') {
+      emit('(', pendingSpace && !result.endsWith('('));
+      depth += 1;
+      continue;
+    }
+    if (raw === ')') {
+      emit(')', false);
+      depth -= 1;
+      continue;
+    }
+    if (isParams && (raw === ':' || raw === ',')) {
+      emit(raw, false);
+      if (raw === ':' && depth > 0) pendingSpace = true;
+      continue;
+    }
+    emit(raw, pendingSpace && !result.endsWith('('));
+  }
+  return result;
+}
+
 function appendOutputItems(container: Root | AtRule | Rule, droppable: boolean, items: CssOutputItem[]): boolean {
   for (const node of container.nodes ?? []) {
     if (node.type === 'decl') {
@@ -950,7 +991,7 @@ function appendOutputItems(container: Root | AtRule | Rule, droppable: boolean, 
       if (!item) return false;
       items.push(item);
     } else if (node.type === 'atrule') {
-      const params = collapseCssWhitespace(node.params);
+      const params = canonicalizeCssTokens(node.params, 0, true);
       const lowerParams = params.toLowerCase();
       if (lowerParams.includes('style(') || lowerParams.includes('var(')) return false;
       if (!node.nodes) {
@@ -961,7 +1002,7 @@ function appendOutputItems(container: Root | AtRule | Rule, droppable: boolean, 
       if (!appendOutputItems(node, droppable && !node.name.toLowerCase().endsWith('keyframes'), items)) return false;
       items.push({ text: '}', variables: [] });
     } else if (node.type === 'rule') {
-      const selector = collapseCssWhitespace(node.selector);
+      const selector = node.selectors.map(part => canonicalizeCssTokens(part, 0, false)).join(',');
       if (droppable && node.nodes.every(child => child.type === 'decl' || child.type === 'comment')) {
         const declarations = node.nodes.flatMap(child => child.type === 'decl' ? [declarationOutput(child)] : []);
         if (declarations.some(declaration => !declaration)) return false;
@@ -1138,14 +1179,37 @@ function significantNodes(value: string): valueParser.Node[] {
   return valueParser(value).nodes.filter(node => node.type !== 'space' && node.type !== 'comment');
 }
 
-/** Splits a value at each comma that is not in a function. */
-function commaSegments(value: string): valueParser.Node[][] {
+/** Splits already-parsed nodes at each top-level comma while ignoring spaces and comments. */
+function splitCommaNodes(nodes: readonly valueParser.Node[]): valueParser.Node[][] {
   const segments: valueParser.Node[][] = [[]];
-  for (const node of valueParser(value).nodes) {
+  for (const node of nodes) {
     if (node.type === 'div' && node.value === ',') segments.push([]);
     else if (node.type !== 'space' && node.type !== 'comment') segments[segments.length - 1].push(node);
   }
   return segments;
+}
+
+/** Checks function nesting depth iteratively so deeply unclosed or nested functions never overflow the call stack. */
+function nodeExceedsDepth(nodes: readonly valueParser.Node[], maxDepth = 64): boolean {
+  const stack: Array<{ node: valueParser.Node; depth: number }> = [];
+  for (let index = nodes.length - 1; index >= 0; index -= 1) {
+    stack.push({ node: nodes[index], depth: 1 });
+  }
+  while (stack.length > 0) {
+    const current = stack.pop()!;
+    if (current.node.type !== 'function') continue;
+    if (current.depth > maxDepth) return true;
+    const children = current.node.nodes;
+    for (let index = children.length - 1; index >= 0; index -= 1) {
+      stack.push({ node: children[index], depth: current.depth + 1 });
+    }
+  }
+  return false;
+}
+
+/** Splits a value at each comma that is not in a function. */
+function commaSegments(value: string): valueParser.Node[][] {
+  return splitCommaNodes(valueParser(value).nodes);
 }
 
 /** A presentation attribute holds a CSS value, so it reads as the property `fill`. A `url()` names a paint server and holds no color. */
@@ -1155,6 +1219,7 @@ export function readPaintValue(value: string): Pick<CssDeclaration, 'hasColorLit
 
 export function isCssColorValue(value: string): boolean {
   const nodes = significantNodes(value);
+  if (nodeExceedsDepth(nodes)) return false;
   return nodes.length === 1 && isColorNode(nodes[0]);
 }
 
@@ -1163,7 +1228,11 @@ function isColorNode(node: valueParser.Node): boolean {
   if (node.type === 'function' && isRelativeColorFunction(node)) return true;
   if (node.type !== 'word' && node.type !== 'function') return false;
   if (node.type === 'word' && COLOR_KEYWORDS.has(node.value.toLowerCase())) return true;
-  return parseColor(valueParser.stringify(node)) !== undefined;
+  try {
+    return parseColor(valueParser.stringify(node)) !== undefined;
+  } catch {
+    return false;
+  }
 }
 
 function isRelativeColorFunction(node: valueParser.FunctionNode): boolean {
@@ -1179,25 +1248,25 @@ function isRelativeColorFunction(node: valueParser.FunctionNode): boolean {
 }
 
 function isColorMix(node: valueParser.FunctionNode): boolean {
-  const segments = commaSegments(valueParser.stringify(node.nodes));
+  const segments = splitCommaNodes(node.nodes);
   if (segments.length !== 3 || segments[0][0]?.value.toLowerCase() !== 'in') return false;
-  return segments
-    .slice(1)
-    .every(
-      segment =>
-        segment.length <= 2 &&
-        segment.length >= 1 &&
-        segment.some(part => isColorNode(part) || isVariable(part)) &&
-        segment.every(part => isColorNode(part) || isVariable(part) || isPercentage(part))
-    );
+  return segments.slice(1).every(segment => {
+    if (segment.length > 2) return false;
+    let hasColor = false;
+    for (const part of segment) {
+      if (isColorNode(part) || isVariable(part)) hasColor = true;
+      else if (!isPercentage(part)) return false;
+    }
+    return hasColor;
+  });
 }
 
 /** A color, or a gradient that `background-image: var()` paints. */
 export function isCssColorTokenValue(value: string): boolean {
   if (isCssColorValue(value)) return true;
   const nodes = significantNodes(value);
-  if (nodes.length !== 1 || nodes[0].type !== 'function' || !GRADIENT_FUNCTION.test(nodes[0].value.toLowerCase())) return false;
-  return commaSegments(valueParser.stringify(nodes[0].nodes)).length >= 2;
+  if (nodes.length !== 1 || nodes[0].type !== 'function' || nodeExceedsDepth(nodes) || !GRADIENT_FUNCTION.test(nodes[0].value.toLowerCase())) return false;
+  return splitCommaNodes(nodes[0].nodes).length >= 2;
 }
 
 /** A length, a percentage, `0`, or a math function. */
@@ -1223,6 +1292,7 @@ export function isCssSizeValue(value: string): boolean {
   const nodes = significantNodes(value);
   if (nodes.length === 1 && nodes[0].type === 'word' && isPlainNumber(nodes[0])) return true;
   const tracks = significantNodes(value.replace(GRID_LINE_NAMES, ' '));
+  if (nodeExceedsDepth(tracks)) return false;
   if (tracks.length === 1 && tracks[0].type === 'word' && TRACK_KEYWORDS.has(tracks[0].value.toLowerCase())) return false;
   return tracks.length > 0 && tracks.every(isGridTrack);
 }
@@ -1240,7 +1310,8 @@ function isTrackBreadth(node: valueParser.Node): boolean {
 
 function isGridTrack(node: valueParser.Node): boolean {
   if (node.type !== 'function') return isTrackBreadth(node);
-  const segments = commaSegments(valueParser.stringify(node.nodes));
+  if (node.unclosed) return false;
+  const segments = splitCommaNodes(node.nodes);
   const name = node.value.toLowerCase();
   if (name === 'minmax') return segments.length === 2 && segments.every(segment => segment.length === 1 && isTrackBreadth(segment[0]));
   if (name === 'fit-content') return segments.length === 1 && segments[0].length === 1 && (isLengthNode(segments[0][0]) || isPercentage(segments[0][0]));
@@ -1255,8 +1326,9 @@ function isRepeatCount(segment: readonly valueParser.Node[]): boolean {
 
 export function isCssShadowValue(value: string): boolean {
   const nodes = significantNodes(value);
+  if (nodeExceedsDepth(nodes)) return false;
   if (nodes.length === 1 && nodes[0].type === 'word' && nodes[0].value.toLowerCase() === 'none') return true;
-  return commaSegments(value).every(segment => {
+  return splitCommaNodes(nodes).every(segment => {
     let lengths = 0;
     let colors = 0;
     for (const node of segment) {

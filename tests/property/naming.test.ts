@@ -38,10 +38,6 @@ function asciiCaseVariant(text: string, mask: readonly boolean[]): string {
   return text.replace(/[a-z]/gi, (letter: string, index: number) => (mask[index % mask.length] ? letter.toUpperCase() : letter.toLowerCase()));
 }
 
-function endsInWhiteSpaceBeforeSlash(routePath: string): boolean {
-  return /\s\/+$/.test(routePath.trim());
-}
-
 describe('naming properties', () => {
   checkProperty({
     name: 'each kebab fix suggestion passes the kebab pattern',
@@ -107,7 +103,7 @@ describe('naming properties', () => {
     arbitrary: fc.record({
       id: KEBAB_ID,
       routePath: fc.option(fc.string({ unit: ROUTE_CHARACTER, maxLength: 12 }), { nil: undefined })
-    }).filter(({ routePath }) => routePath === undefined || !endsInWhiteSpaceBeforeSlash(routePath)),
+    }),
     holds: (routeOf: typeof screenRoutePath) => ({ id, routePath }) => {
       const once = routeOf(screen(id, 'Home', routePath));
       assert.equal(routeOf(screen(id, 'Home', once)), once);
@@ -122,7 +118,7 @@ describe('naming properties', () => {
   });
 
   for (const routePath of ['/a /', '/a\t/b/ /']) {
-    it(`gives the same route path for ${JSON.stringify(routePath)} on a second read (known defect)`, { todo: 'screenRoutePath trims before it drops the trailing slash, so white space before that slash stays.' }, () => {
+    it(`gives the same route path for ${JSON.stringify(routePath)} on a second read`, () => {
       const once = screenRoutePath(screen('home', 'Home', routePath));
       assert.equal(screenRoutePath(screen('home', 'Home', once)), once);
     });
