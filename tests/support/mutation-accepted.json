@@ -1,1 +1,13 @@
-{ "accepted": [] }
+{
+  "accepted": [
+    {
+      "file": "src/core/rendered-rules.ts",
+      "mutator": "EqualityOperator",
+      "original": "srgbByteToOklchChroma(passA.rgba[idx], passA.rgba[idx + 1], passA.rgba[idx + 2]) >= ACCENT_CHROMA_MIN",
+      "replacement": "srgbByteToOklchChroma(passA.rgba[idx], passA.rgba[idx + 1], passA.rgba[idx + 2]) > ACCENT_CHROMA_MIN",
+      "line": "if (srgbByteToOklchChroma(passA.rgba[idx], passA.rgba[idx + 1], passA.rgba[idx + 2]) >= ACCENT_CHROMA_MIN) {",
+      "occurrence": 0,
+      "reason": "Eight-bit sRGB PNG pixel triples go through OKLCH cube-root matrices and never hit 0.08 exactly in IEEE-754."
+    }
+  ]
+}
