@@ -1032,13 +1032,24 @@ export function rewriteCssValues(css: string, rewrite: (property: string, value:
   return edits.length === 0 ? css : applyCssEdits(css, edits.sort((left, right) => left.start - right.start));
 }
 
-/** Replaces each color literal and each length word of a value through `replace`. Text in url(), in var(), and in a string stays. */
-export function replaceValueLiterals(value: string, replace: (literal: string, kind: 'color' | 'length') => string | undefined): string {
+/** True when `value` is a CSS visible line-style keyword (such as `solid` or `dashed`). */
+export function isVisibleStrokeStyleKeyword(value: string): boolean {
+  return VISIBLE_LINE_STYLE_KEYWORDS.has(value.trim().toLowerCase());
+}
+
+/** Replaces each color literal, length word, and visible line-style keyword of a value through `replace`. Text in url(), in var(), and in a string stays. */
+export function replaceValueLiterals(value: string, replace: (literal: string, kind: 'color' | 'length' | 'keyword') => string | undefined): string {
   const parsed = valueParser(value);
   const visit = (nodes: valueParser.Node[]): void => {
     for (const [index, node] of nodes.entries()) {
       if (node.type === 'word') {
-        const kind = WHOLE_HEX_COLOR.test(node.value) ? 'color' : LENGTH_VALUE.test(node.value) ? 'length' : undefined;
+        const kind = WHOLE_HEX_COLOR.test(node.value)
+          ? 'color'
+          : LENGTH_VALUE.test(node.value)
+            ? 'length'
+            : VISIBLE_LINE_STYLE_KEYWORDS.has(node.value.toLowerCase())
+              ? 'keyword'
+              : undefined;
         const next = kind && replace(node.value, kind);
         if (next) node.value = next;
       } else if (node.type === 'function') {

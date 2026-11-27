@@ -62,7 +62,7 @@ describe('the value repairs of migrate keep the compiled look', () => {
       const css = await readFile(path.join(project, SHEET), 'utf8');
       await writeFile(path.join(project, SHEET), `${css}
 [data-blueprint-screen="home"] .home__probe-color { color: ${ink.value}; }
-[data-blueprint-screen="home"] .home__probe-border { border: 1px solid ${line.value}; }
+[data-blueprint-screen="home"] .home__probe-border { border: 1px solid ${line.value}; outline: 2px solid ${ink.value}; }
 [data-blueprint-screen="home"] .home__probe-gradient { background-image: linear-gradient(90deg, ${ink.value} 0%, ${line.value} 100%); }
 [data-blueprint-screen="home"] .home__probe-shadow { box-shadow: 0 0 1px ${ink.value}; }
 [data-blueprint-screen="home"] .home__probe-size { font-size: ${size.value}; padding: ${space.value} 7px; border-radius: ${radius.value}; }
@@ -74,7 +74,7 @@ describe('the value repairs of migrate keep the compiled look', () => {
 
       const probes = {
         '.home__probe-color': ['color'],
-        '.home__probe-border': ['border-top-color', 'border-left-width', 'border-top-style'],
+        '.home__probe-border': ['border-top-color', 'border-left-width', 'border-top-style', 'outline-width', 'outline-style', 'outline-color'],
         '.home__probe-gradient': ['background-image'],
         '.home__probe-shadow': ['box-shadow'],
         '.home__probe-size': ['font-size', 'padding-top', 'padding-right', 'border-top-left-radius'],
@@ -90,13 +90,15 @@ describe('the value repairs of migrate keep the compiled look', () => {
         'Rewrote N SVG paint attributes in N source',
         'Rewrote N literal colors in N stylesheet',
         'Rewrote N raw font size in N stylesheet',
-        'Rewrote N restated lengths in N stylesheet'
+        'Rewrote N restated lengths in N stylesheet',
+        'Rewrote N stroke style keywords in N stylesheet'
       ]);
       for (const [file, text] of writes) await writeFile(path.join(project, file), text);
       const repairedCss = writes.get(SHEET)!;
       assert.ok(repairedCss.includes(`linear-gradient(90deg, var(${ink.styleRef}) 0%, var(${line.styleRef}) 100%)`), 'the gradient reads the tokens');
       const stroke = sole('stroke', /^[1-9]\d*px$/)[0];
-      assert.ok(repairedCss.includes(`border: ${stroke ? `var(${stroke.styleRef})` : '1px'} solid var(${line.styleRef})`), 'the shorthand reads the token');
+      assert.ok(repairedCss.includes(`border: ${stroke ? `var(${stroke.styleRef})` : '1px'} var(--app-stroke-style) var(${line.styleRef})`), 'the shorthand reads the stroke width, stroke style, and color tokens');
+      assert.ok(repairedCss.includes(`outline: var(--app-stroke-width-focus) var(--app-stroke-style) var(${ink.styleRef})`), 'outline reads the focus stroke width and stroke style tokens');
       assert.ok(repairedCss.includes(`padding: var(${space.styleRef}) 7px`), 'the length reads the token');
       assert.ok(writes.get(SOURCE)!.includes(`stop-color="var(${line.styleRef})"`), 'the svg paint reads the token');
 

@@ -1,0 +1,77 @@
+[data-blueprint-component="transaction-row"] {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--app-space-3);
+  min-height: 56px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--app-color-border);
+  color: var(--app-color-foreground);
+  text-decoration: none;
+}
+
+:where([data-blueprint-component="transaction-row"]) .txn__mark-glyph {
+  font-style: normal;
+  font-weight: 600;
+}
+
+:where([data-blueprint-component="transaction-row"]) .txn__body,
+:where([data-blueprint-component="transaction-row"]) .txn__figures {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+}
+
+:where([data-blueprint-component="transaction-row"]) .txn__name,
+:where([data-blueprint-component="transaction-row"]) .txn__meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:where([data-blueprint-component="transaction-row"]) .txn__name {
+  font: var(--app-type-body);
+  font-weight: 550;
+}
+
+:where([data-blueprint-component="transaction-row"]) .txn__meta,
+:where([data-blueprint-component="transaction-row"]) .txn__date {
+  color: var(--app-color-muted);
+  font: var(--app-type-caption);
+}
+
+:where([data-blueprint-component="transaction-row"]) .txn__figures {
+  justify-items: end;
+  text-align: right;
+}
+
+:where([data-blueprint-component="transaction-row"]) .txn__amount {
+  font: var(--app-type-body);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+:where([data-blueprint-component="transaction-row"]) .txn__amount .is-in {
+  color: var(--app-color-success);
+}
+
+:where([data-blueprint-component="transaction-row"]) .txn__date {
+  font-variant-numeric: tabular-nums;
+}
+
+[data-blueprint-component="transaction-row"]:not([data-blueprint-state="pending"]) .txn__pending {
+  display: none;
+}
+
+[data-blueprint-component="transaction-row"][data-blueprint-state="pending"] .txn__date {
+  display: none;
+}
+
+[data-blueprint-component="transaction-row"][data-blueprint-state="pending"] .txn__amount {
+  color: var(--app-color-muted);
+}
+
+[data-blueprint-component="transaction-row"][data-blueprint-variant="borderless"] {
+  border-bottom: 0;
+}

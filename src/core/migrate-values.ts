@@ -1,8 +1,8 @@
-import { collapseCssWhitespace, isCssLengthLiteral, listCssDeclarations, replaceValueLiterals, rewriteCssValues } from './css';
+import { collapseCssWhitespace, isCssLengthLiteral, isVisibleStrokeStyleKeyword, listCssDeclarations, replaceValueLiterals, rewriteCssValues } from './css';
 import { applyMarkupEdits, listSvgTags } from './markup';
 import { currentJson, listActiveCandidates, listBoundaries } from './migrate-style';
 import { asArray, asObject } from './raw-json';
-import { isExcepted, lengthCategory, maskProperties, tokenLengthCategory } from './style-lint';
+import { isExcepted, isStrokeStyleProperty, lengthCategory, maskProperties, tokenLengthCategory } from './style-lint';
 import { SVG_PAINT_ATTRIBUTES } from './style-rules';
 import type { DesignToken, LocalValueException } from './types';
 
@@ -10,6 +10,8 @@ interface TokenIndex {
   colors: Map<string, string[]>;
   typography: Map<string, string[]>;
   lengths: Map<string, string[]>;
+  strokeStyles: Map<string, string[]>;
+  shadows: Map<string, string[]>;
 }
 
 interface RepairCounts {
@@ -19,9 +21,20 @@ interface RepairCounts {
   sizeSheets: number;
   lengths: number;
   lengthSheets: number;
+  strokeStyles: number;
+  strokeStyleSheets: number;
+  typographyValues: number;
+  typographySheets: number;
+  shadows: number;
+  shadowSheets: number;
   paints: number;
   paintSources: number;
 }
+
+const CSS_WIDE_KEYWORDS: ReadonlySet<string> = new Set(['inherit', 'initial', 'unset', 'revert', 'revert-layer']);
+const STANDALONE_TYPOGRAPHY_PROPERTIES: ReadonlySet<string> = new Set(['font-weight', 'line-height', 'letter-spacing', 'text-transform']);
+const SHADOW_PROPERTIES: ReadonlySet<string> = new Set(['box-shadow', 'text-shadow']);
+const FOCUS_STROKE_PROPERTIES: ReadonlySet<string> = new Set(['outline', 'outline-width', 'outline-offset']);
 
 function normalized(value: string): string {
   return collapseCssWhitespace(value.trim()).toLowerCase();
@@ -43,7 +56,13 @@ function redeclaredVariables(sheets: Iterable<string>): Set<string> {
 }
 
 function readTokenIndex(tokensFile: unknown, redeclared: ReadonlySet<string>): TokenIndex {
-  const index: TokenIndex = { colors: new Map(), typography: new Map(), lengths: new Map() };
+  const index: TokenIndex = {
+    colors: new Map(),
+    typography: new Map(),
+    lengths: new Map(),
+    strokeStyles: new Map(),
+    shadows: new Map()
+  };
   const tokens = asArray(asObject(tokensFile).tokenGroups).flatMap(group => asArray(asObject(group).tokens)).map(asObject);
   for (const token of tokens) {
     const { type, value, styleRef } = token;
@@ -51,6 +70,8 @@ function readTokenIndex(tokensFile: unknown, redeclared: ReadonlySet<string>): T
     const key = normalized(value);
     if (type === 'color') add(index.colors, key, styleRef);
     if (type === 'typography') add(index.typography, key, styleRef);
+    if (type === 'shadow' && key !== 'none') add(index.shadows, key, styleRef);
+    if (type === 'stroke' && isVisibleStrokeStyleKeyword(key)) add(index.strokeStyles, key, styleRef);
     const category = tokenLengthCategory[type as DesignToken['type']];
     if (category && isCssLengthLiteral(key) && Number.parseFloat(key) !== 0) add(index.lengths, `${category}:${key}`, styleRef);
   }
@@ -63,10 +84,47 @@ function soleToken(index: ReadonlyMap<string, string[]>, key: string): string | 
   return styleRefs?.length === 1 ? `var(${styleRefs[0]})` : undefined;
 }
 
+function resolveStrokeLengthToken(property: string, styleRefs: readonly string[] | undefined): string | undefined {
+  if (!styleRefs || styleRefs.length === 0) return undefined;
+  if (styleRefs.length === 1) return `var(${styleRefs[0]})`;
+  if (FOCUS_STROKE_PROPERTIES.has(property) && styleRefs.includes('--app-stroke-width-focus')) {
+    return 'var(--app-stroke-width-focus)';
+  }
+  if (
+    (property === 'border' || property.startsWith('border-')) &&
+    styleRefs.includes('--app-stroke-width-strong') &&
+    styleRefs.every(ref => ref === '--app-stroke-width-strong' || ref === '--app-stroke-width-focus')
+  ) {
+    return 'var(--app-stroke-width-strong)';
+  }
+  return undefined;
+}
+
+function resolveStrokeStyleToken(styleRefs: readonly string[] | undefined): string | undefined {
+  if (!styleRefs || styleRefs.length === 0) return undefined;
+  if (styleRefs.length === 1) return `var(${styleRefs[0]})`;
+  if (styleRefs.includes('--app-stroke-style')) return 'var(--app-stroke-style)';
+  return undefined;
+}
+
+function isZeroLiteral(key: string): boolean {
+  return key === '0' || (isCssLengthLiteral(key) && Number.parseFloat(key) === 0);
+}
+
+function isSkippableTypographyValue(property: string, key: string): boolean {
+  if (!key || key.startsWith('var(') || CSS_WIDE_KEYWORDS.has(key)) return true;
+  if ((property === 'line-height' || property === 'letter-spacing') && (key === 'normal' || isZeroLiteral(key))) return true;
+  if (property === 'text-transform' && key === 'none') return true;
+  return false;
+}
+
 function repairStylesheet(css: string, tokens: TokenIndex, exceptions: readonly LocalValueException[][], counts: RepairCounts): string {
   let colors = 0;
   let sizes = 0;
   let lengths = 0;
+  let strokeStyles = 0;
+  let typographyValues = 0;
+  let shadows = 0;
   const repaired = rewriteCssValues(css, (property, value) => {
     if (property.startsWith('--') || exceptions.some(list => isExcepted(list, property, collapseCssWhitespace(value)))) return undefined;
     if (property === 'font-size' || property === 'font') {
@@ -74,7 +132,25 @@ function repairStylesheet(css: string, tokens: TokenIndex, exceptions: readonly 
       if (token) sizes += 1;
       return token;
     }
+    if (STANDALONE_TYPOGRAPHY_PROPERTIES.has(property)) {
+      const key = normalized(value);
+      if (isSkippableTypographyValue(property, key)) return undefined;
+      const token = soleToken(tokens.typography, key);
+      if (token) typographyValues += 1;
+      return token;
+    }
+    if (SHADOW_PROPERTIES.has(property)) {
+      const key = normalized(value);
+      if (key !== 'none' && !key.startsWith('var(') && !CSS_WIDE_KEYWORDS.has(key)) {
+        const wholeShadow = soleToken(tokens.shadows, key);
+        if (wholeShadow) {
+          shadows += 1;
+          return wholeShadow;
+        }
+      }
+    }
     const category = lengthCategory(property);
+    const strokeStyleProp = isStrokeStyleProperty(property);
     return replaceValueLiterals(value, (literal, kind) => {
       if (kind === 'color') {
         if (maskProperties.has(property)) return undefined;
@@ -82,7 +158,17 @@ function repairStylesheet(css: string, tokens: TokenIndex, exceptions: readonly 
         if (token) colors += 1;
         return token;
       }
-      const token = category && soleToken(tokens.lengths, `${category}:${normalized(literal)}`);
+      if (kind === 'keyword') {
+        if (!strokeStyleProp) return undefined;
+        const token = resolveStrokeStyleToken(tokens.strokeStyles.get(normalized(literal)));
+        if (token) strokeStyles += 1;
+        return token;
+      }
+      if (!category) return undefined;
+      const key = `${category}:${normalized(literal)}`;
+      const token = category === 'stroke'
+        ? resolveStrokeLengthToken(property, tokens.lengths.get(key))
+        : soleToken(tokens.lengths, key);
       if (token) lengths += 1;
       return token;
     });
@@ -93,6 +179,12 @@ function repairStylesheet(css: string, tokens: TokenIndex, exceptions: readonly 
   counts.sizeSheets += sizes > 0 ? 1 : 0;
   counts.lengths += lengths;
   counts.lengthSheets += lengths > 0 ? 1 : 0;
+  counts.strokeStyles += strokeStyles;
+  counts.strokeStyleSheets += strokeStyles > 0 ? 1 : 0;
+  counts.typographyValues += typographyValues;
+  counts.typographySheets += typographyValues > 0 ? 1 : 0;
+  counts.shadows += shadows;
+  counts.shadowSheets += shadows > 0 ? 1 : 0;
   return repaired;
 }
 
@@ -124,8 +216,8 @@ function plural(count: number, word: string): string {
 }
 
 /**
- * Rewrites a literal to `var()` of a token only when exactly one token of the matching type holds that value. A token sits on
- * `:root` with that value, so the computed value stays. A token with media values changes under a query, so no literal names it.
+ * Rewrites a literal to `var()` of a token only when a matching token (or canonical stroke role) preserves the computed value.
+ * A token with media values changes under a query, so no literal names it.
  * Each other literal stays for the rule to report, with its `Fix:`.
  */
 export function normalizeLiteralValues(files: ReadonlyMap<string, string>, writes: Map<string, string>, changes: string[]): void {
@@ -134,7 +226,22 @@ export function normalizeLiteralValues(files: ReadonlyMap<string, string>, write
   const { sheets, sources } = readRepairTargets(current);
   const texts = [...current].filter(([file]) => file.startsWith('prototype/') && file.endsWith('.css')).map(([, css]) => css);
   const tokens = readTokenIndex(currentJson(files, writes, 'tokens.json'), redeclaredVariables(texts));
-  const counts: RepairCounts = { colors: 0, colorSheets: 0, sizes: 0, sizeSheets: 0, lengths: 0, lengthSheets: 0, paints: 0, paintSources: 0 };
+  const counts: RepairCounts = {
+    colors: 0,
+    colorSheets: 0,
+    sizes: 0,
+    sizeSheets: 0,
+    lengths: 0,
+    lengthSheets: 0,
+    strokeStyles: 0,
+    strokeStyleSheets: 0,
+    typographyValues: 0,
+    typographySheets: 0,
+    shadows: 0,
+    shadowSheets: 0,
+    paints: 0,
+    paintSources: 0
+  };
   for (const [styleRef, exceptions] of [...sheets].sort(([left], [right]) => (left < right ? -1 : 1))) {
     const css = current.get(styleRef);
     if (css === undefined) continue;
@@ -151,4 +258,7 @@ export function normalizeLiteralValues(files: ReadonlyMap<string, string>, write
   if (counts.colors > 0) changes.push(`Rewrote ${plural(counts.colors, 'literal color')} in ${plural(counts.colorSheets, 'stylesheet')} to var() of the one color token that holds each value.`);
   if (counts.sizes > 0) changes.push(`Rewrote ${plural(counts.sizes, 'raw font size')} in ${plural(counts.sizeSheets, 'stylesheet')} to var() of the one typography token that holds each value.`);
   if (counts.lengths > 0) changes.push(`Rewrote ${plural(counts.lengths, 'restated length')} in ${plural(counts.lengthSheets, 'stylesheet')} to var() of the one token of that type that holds each value.`);
+  if (counts.strokeStyles > 0) changes.push(`Rewrote ${plural(counts.strokeStyles, 'stroke style keyword')} in ${plural(counts.strokeStyleSheets, 'stylesheet')} to var() of the matching stroke style token.`);
+  if (counts.typographyValues > 0) changes.push(`Rewrote ${plural(counts.typographyValues, 'typography sub-property value')} in ${plural(counts.typographySheets, 'stylesheet')} to var() of the one typography token that holds each value.`);
+  if (counts.shadows > 0) changes.push(`Rewrote ${plural(counts.shadows, 'shadow value')} in ${plural(counts.shadowSheets, 'stylesheet')} to var() of the one shadow token that holds each value.`);
 }

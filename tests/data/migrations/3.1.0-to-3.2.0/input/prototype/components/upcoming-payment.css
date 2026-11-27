@@ -1,0 +1,77 @@
+[data-blueprint-component="upcoming-payment"] {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--app-color-border);
+  color: var(--app-color-foreground);
+  text-decoration: none;
+}
+
+:where([data-blueprint-component="upcoming-payment"]) .upcoming__date {
+  display: grid;
+  width: 44px;
+  height: 46px;
+  place-content: center;
+  justify-items: center;
+  border: 1px solid var(--app-color-border-strong);
+  border-radius: var(--app-radius-md);
+  background: var(--app-color-surface);
+}
+
+:where([data-blueprint-component="upcoming-payment"]) .upcoming__date b {
+  font: var(--app-type-display);
+  font-size: var(--app-text-22);
+  line-height: 1;
+}
+
+:where([data-blueprint-component="upcoming-payment"]) .upcoming__date span {
+  color: var(--app-color-muted);
+  font: var(--app-type-code);
+  font-size: var(--app-text-9-5);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+:where([data-blueprint-component="upcoming-payment"]) .upcoming__body,
+:where([data-blueprint-component="upcoming-payment"]) .upcoming__figures {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+:where([data-blueprint-component="upcoming-payment"]) .upcoming__name,
+:where([data-blueprint-component="upcoming-payment"]) .upcoming__meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:where([data-blueprint-component="upcoming-payment"]) .upcoming__name {
+  font: var(--app-type-body);
+  font-weight: 550;
+}
+
+:where([data-blueprint-component="upcoming-payment"]) .upcoming__meta {
+  color: var(--app-color-muted);
+  font: var(--app-type-caption);
+}
+
+:where([data-blueprint-component="upcoming-payment"]) .upcoming__figures {
+  justify-items: end;
+}
+
+:where([data-blueprint-component="upcoming-payment"]) .upcoming__amount {
+  font: var(--app-type-body);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-blueprint-component="upcoming-payment"]:not([data-blueprint-state="approval"]) .upcoming__approval {
+  display: none;
+}
+
+[data-blueprint-component="upcoming-payment"][data-blueprint-state="approval"] .upcoming__date {
+  border-color: color-mix(in srgb, var(--app-color-warning) 45%, transparent);
+}

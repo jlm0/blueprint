@@ -129,7 +129,7 @@ export function createBlueprintMcpServer(): McpServer {
     {
       title: 'Migrate Blueprint',
       description:
-        'Upgrade one Blueprint project to the current schema in place. Applies every mechanical change itself, writes all files in one transaction, and returns the changes plus validation of the result. Each remaining validation error is a decision left to the agent, with its exact fix. dryRun reports the same without writing. A project on the current schema gets only the repairs of that schema. These repairs include the starter copy of AGENTS.md and the Blueprint text of its primitives. When out is provided, writes the full JSON to that path and returns only a summary with counts.',
+        'Upgrade one Blueprint project to the current schema in place. Applies mechanical changes itself, writes files in one transaction, and returns changes, validation, and nextSteps. Each step in nextSteps instructs the agent directly on finishing any remaining errors. dryRun reports the same without writing. A project on the current schema gets only the repairs of that schema. These repairs include the starter copy of AGENTS.md and the Blueprint text of its primitives. When out is provided, writes the full JSON to that path and returns only a summary with counts and nextSteps.',
       inputSchema: withArgumentFixes('migrate', migrateInputSchema),
       outputSchema: migrateToolOutputSchema
     },

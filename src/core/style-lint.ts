@@ -215,6 +215,17 @@ function isInheritOrOneVariable(declaration: CssDeclaration): boolean {
   return value === 'inherit' || (declaration.variables.length === 1 && value === `var(${declaration.variables[0].toLowerCase()})`);
 }
 
+export function isStrokeStyleProperty(property: string): boolean {
+  return strokeStyleProperties.has(property) || strokeShorthandProperties.has(property);
+}
+
+const strokeShorthandProperties = new Set([
+  'border',
+  'outline',
+  'column-rule',
+  ...spacingEdges.flatMap(edge => [`border-${edge}`, `border-${edge}-start`, `border-${edge}-end`])
+]);
+
 export function lengthCategory(property: string): LocalStyleValueIssue['category'] | undefined {
   if (spacingProperties.has(property)) return 'spacing';
   if (radiusProperties.has(property)) return 'radius';

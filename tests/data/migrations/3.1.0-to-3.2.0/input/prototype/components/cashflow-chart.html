@@ -1,0 +1,32 @@
+<figure class="cashflow" data-blueprint-component="cashflow-chart" data-blueprint-surface>
+  <figcaption class="cashflow__head">
+    <span class="cashflow__titles">
+      <span class="cashflow__eyebrow" data-blueprint-slot="title">Cash flow</span>
+      <b class="cashflow__figure" data-blueprint-slot="figure">+$258,114</b>
+      <span class="cashflow__caption" data-blueprint-slot="caption">Net in September · $1.24M in, $982K out</span>
+    </span>
+    <blueprint-use kind="primitive" ref="segmented-control" state="first-selected" variant="mono" class="cashflow__range">
+      <span class="segmented-control__option" role="radio" aria-checked="true">12M</span>
+      <span class="segmented-control__option" role="radio" aria-checked="false">6M</span>
+      <span class="segmented-control__option" role="radio" aria-checked="false">YTD</span>
+    </blueprint-use>
+  </figcaption>
+  <div class="cashflow__plot" role="img" aria-label="Monthly money in and out for the last twelve months. Money in grew from $880K in October to $1.24M in September while money out stayed near $1M.">
+    <span class="cashflow__scale" aria-hidden="true"><i>+1.5M</i><i>0</i><i>−1.5M</i></span>
+    <ol class="cashflow__months" aria-hidden="true">
+      <li><span class="cashflow__in"></span><span class="cashflow__out"></span><em>Oct</em></li>
+      <li><span class="cashflow__in"></span><span class="cashflow__out"></span><em>Nov</em></li>
+      <li><span class="cashflow__in"></span><span class="cashflow__out"></span><em>Dec</em></li>
+      <li><span class="cashflow__in"></span><span class="cashflow__out"></span><em>Jan</em></li>
+      <li><span class="cashflow__in"></span><span class="cashflow__out"></span><em>Feb</em></li>
+      <li><span class="cashflow__in"></span><span class="cashflow__out"></span><em>Mar</em></li>
+      <li><span class="cashflow__in"></span><span class="cashflow__out"></span><em>Apr</em></li>
+      <li><span class="cashflow__in"></span><span class="cashflow__out"></span><em>May</em></li>
+      <li><span class="cashflow__in"></span><span class="cashflow__out"></span><em>Jun</em></li>
+      <li><span class="cashflow__in"></span><span class="cashflow__out"></span><em>Jul</em></li>
+      <li><span class="cashflow__in"></span><span class="cashflow__out"></span><em>Aug</em></li>
+      <li class="is-current"><span class="cashflow__in"><b>$1.24M</b></span><span class="cashflow__out"><b>$982K</b></span><em>Sep</em></li>
+    </ol>
+  </div>
+  <p class="cashflow__legend"><span><i class="cashflow__key cashflow__key--in"></i>Money in</span><span><i class="cashflow__key cashflow__key--out"></i>Money out</span></p>
+</figure>

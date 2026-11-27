@@ -423,7 +423,8 @@ export const artifactSummarySchema = z
     bytes: z.number().int().nonnegative(),
     ok: z.boolean().optional(),
     tier: readinessReportSchema.shape.tier.optional(),
-    counts: z.record(z.string(), z.number().int().nonnegative())
+    counts: z.record(z.string(), z.number().int().nonnegative()),
+    nextSteps: z.array(z.string()).optional().describe('Direct instructions for the agent to finish any remaining work in the written artifact.')
   })
   .strict();
 
@@ -444,7 +445,8 @@ export const migrateOutputSchema = z
     files: z.array(z.string()).describe('Project files written, or that a real run would write.'),
     validation: validationResultSchema.describe(
       'Validation of the migrated project. Each error is a decision left to the agent and ends with "Fix:" and the exact change to make.'
-    )
+    ),
+    nextSteps: z.array(z.string()).describe('Direct instructions for the agent to finish any remaining non-mechanical migration work.')
   })
   .strict();
 

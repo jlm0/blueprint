@@ -1,0 +1,420 @@
+*:where([data-blueprint-screen="transactions"], [data-blueprint-screen="transactions"] *) {
+  box-sizing: border-box;
+}
+
+[data-blueprint-screen="transactions"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 396px;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100vh;
+  overflow: hidden;
+  color: var(--app-color-foreground);
+  background: var(--app-color-background);
+  font: var(--app-type-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+:where([data-blueprint-screen="transactions"]) .ledger-page__header {
+  grid-column: 1 / -1;
+}
+
+:where([data-blueprint-screen="transactions"]) .ledger-page__main {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: var(--app-space-5);
+  overflow: hidden;
+  padding: 28px var(--app-space-8) var(--app-space-6);
+}
+
+:where([data-blueprint-screen="transactions"]) .ledger-page__title {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--app-space-8);
+}
+
+:where([data-blueprint-screen="transactions"]) .ledger-page__title h1 {
+  margin: 0;
+  font: var(--app-type-display);
+  font-size: var(--app-text-48);
+  letter-spacing: -0.02em;
+}
+
+:where([data-blueprint-screen="transactions"]) .ledger-page__title p {
+  margin: 6px 0 0;
+  color: var(--app-color-muted);
+}
+
+:where([data-blueprint-screen="transactions"]) .ledger-page__totals {
+  display: flex;
+  gap: var(--app-space-8);
+  margin: 0;
+}
+
+:where([data-blueprint-screen="transactions"]) .ledger-page__totals div {
+  padding-left: var(--app-space-4);
+  border-left: 1px solid var(--app-color-border-strong);
+}
+
+:where([data-blueprint-screen="transactions"]) .ledger-page__totals dt {
+  color: var(--app-color-muted);
+  font: var(--app-type-caption);
+}
+
+:where([data-blueprint-screen="transactions"]) .ledger-page__totals dd {
+  margin: 2px 0 0;
+  font-size: var(--app-text-18);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+:where([data-blueprint-screen="transactions"]) .ledger-page__totals .is-in {
+  color: var(--app-color-success);
+}
+
+:where([data-blueprint-screen="transactions"]) .filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+[data-blueprint-screen="transactions"] .filters__direction {
+  flex: none;
+}
+
+[data-blueprint-screen="transactions"] .filters__search {
+  width: 280px;
+}
+
+[data-blueprint-screen="transactions"] .filters__account {
+  width: 168px;
+}
+
+[data-blueprint-screen="transactions"] .filters__export {
+  margin-left: auto;
+}
+
+:where([data-blueprint-screen="transactions"]) .ledger {
+  display: grid;
+  align-content: start;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--app-color-border);
+  border-radius: var(--app-radius-lg);
+  background: var(--app-color-surface);
+}
+
+:where([data-blueprint-screen="transactions"]) .ledger__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 0 var(--app-space-3);
+  color: var(--app-color-muted);
+  background: var(--app-color-surface-2);
+  font: var(--app-type-caption);
+}
+
+:where([data-blueprint-screen="transactions"]) .ledger__foot a {
+  color: var(--app-color-accent);
+  font: var(--app-type-label);
+  text-decoration: none;
+}
+
+:where([data-blueprint-screen="transactions"]) .ledger__head {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.8fr) 150px;
+  align-items: center;
+  min-height: 38px;
+  border-bottom: 1px solid var(--app-color-border-strong);
+  color: var(--app-color-muted);
+  background: var(--app-color-surface-2);
+  font: var(--app-type-label);
+}
+
+:where([data-blueprint-screen="transactions"]) .ledger__head span {
+  padding: 0 var(--app-space-3);
+}
+
+:where([data-blueprint-screen="transactions"]) .ledger__head span:last-child {
+  text-align: right;
+}
+
+:where([data-blueprint-screen="transactions"]) .ledger__group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 150px;
+  align-items: center;
+  min-height: 34px;
+  padding-left: var(--app-space-3);
+  border-bottom: 1px solid var(--app-color-border);
+  color: var(--app-color-muted);
+  background: var(--app-color-surface-2);
+  font: var(--app-type-code);
+  font-size: var(--app-text-11);
+  letter-spacing: 0.02em;
+}
+
+:where([data-blueprint-screen="transactions"]) .ledger__group span:last-child {
+  padding-right: var(--app-space-3);
+  color: var(--app-color-foreground);
+  font-weight: 600;
+  text-align: right;
+}
+
+[data-blueprint-screen="transactions"] .ledger .ledger__row {
+  min-height: 46px;
+}
+
+:where([data-blueprint-screen="transactions"]) .ledger__time {
+  color: var(--app-color-muted);
+  font: var(--app-type-code);
+  font-size: var(--app-text-11-5);
+}
+
+:where([data-blueprint-screen="transactions"]) .ledger__name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+:where([data-blueprint-screen="transactions"]) .ledger__mark {
+  display: inline-grid;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  place-items: center;
+  border-radius: var(--app-radius-md);
+  color: var(--app-color-foreground);
+  background: var(--app-color-surface-muted);
+  font: var(--app-type-code);
+  font-size: var(--app-text-9-5);
+  font-style: normal;
+  font-weight: 600;
+}
+
+:where([data-blueprint-screen="transactions"]) .ledger__muted {
+  color: var(--app-color-muted);
+}
+
+:where([data-blueprint-screen="transactions"]) .ledger__amount {
+  font-weight: 550;
+}
+
+:where([data-blueprint-screen="transactions"]) .ledger__amount--in {
+  color: var(--app-color-success);
+}
+
+:where([data-blueprint-screen="transactions"]) .ledger__pending {
+  display: block;
+  color: var(--app-color-muted);
+  font: var(--app-type-caption);
+  font-size: var(--app-text-11);
+  font-style: normal;
+}
+
+:where([data-blueprint-screen="transactions"]) .detail {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: var(--app-space-5);
+  overflow: hidden;
+  padding: 18px 28px var(--app-space-6);
+  border-left: 1px solid var(--app-color-border);
+  background: var(--app-color-surface);
+}
+
+:where([data-blueprint-screen="transactions"]) .detail__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+:where([data-blueprint-screen="transactions"]) .detail__kicker {
+  color: var(--app-color-muted);
+  font: var(--app-type-code);
+  font-size: var(--app-text-11);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+[data-blueprint-screen="transactions"] .detail__bar .detail__button {
+  width: var(--app-size-control-sm);
+  min-height: var(--app-size-control-sm);
+  margin-right: -6px;
+}
+
+:where([data-blueprint-screen="transactions"]) .detail__who {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+:where([data-blueprint-screen="transactions"]) .detail__mark {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border-radius: var(--app-radius-lg);
+  color: var(--app-color-on-primary);
+  background: var(--app-color-foreground);
+  font-family: var(--app-font-serif);
+  font-size: var(--app-text-22);
+}
+
+:where([data-blueprint-screen="transactions"]) .detail__who span:last-child {
+  display: grid;
+  gap: 2px;
+}
+
+:where([data-blueprint-screen="transactions"]) .detail__who h2 {
+  margin: 0;
+  font: var(--app-type-title);
+}
+
+:where([data-blueprint-screen="transactions"]) .detail__who small {
+  color: var(--app-color-muted);
+  font: var(--app-type-caption);
+}
+
+:where([data-blueprint-screen="transactions"]) .detail__amount {
+  margin: var(--app-space-1) 0 calc(var(--app-space-3) * -1);
+  color: var(--app-color-success);
+  font: var(--app-type-display);
+  font-size: var(--app-text-60);
+  font-variant-numeric: tabular-nums lining-nums;
+  line-height: 1;
+  letter-spacing: -0.025em;
+}
+
+:where([data-blueprint-screen="transactions"]) .detail__amount span {
+  font-size: var(--app-text-0-5em);
+}
+
+[data-blueprint-screen="transactions"] .detail__status {
+  align-self: flex-start;
+}
+
+:where([data-blueprint-screen="transactions"]) .detail__timeline {
+  display: grid;
+  margin: 0;
+  padding: var(--app-space-4) 0 0;
+  border-top: 1px solid var(--app-color-border);
+  list-style: none;
+}
+
+:where([data-blueprint-screen="transactions"]) .detail__timeline li {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  padding: 0 0 14px 22px;
+}
+
+:where([data-blueprint-screen="transactions"]) .detail__timeline li::before {
+  position: absolute;
+  top: 5px;
+  left: 0;
+  width: 9px;
+  height: 9px;
+  border-radius: var(--app-radius-full);
+  background: var(--app-color-success);
+  content: '';
+}
+
+:where([data-blueprint-screen="transactions"]) .detail__timeline li::after {
+  position: absolute;
+  top: 17px;
+  bottom: 3px;
+  left: 4px;
+  width: 1px;
+  background: color-mix(in srgb, var(--app-color-success) 40%, transparent);
+  content: '';
+}
+
+:where([data-blueprint-screen="transactions"]) .detail__timeline li:last-child {
+  padding-bottom: 0;
+}
+
+:where([data-blueprint-screen="transactions"]) .detail__timeline li:last-child::after {
+  display: none;
+}
+
+:where([data-blueprint-screen="transactions"]) .detail__timeline b {
+  font-weight: 500;
+}
+
+:where([data-blueprint-screen="transactions"]) .detail__timeline span {
+  color: var(--app-color-muted);
+  font: var(--app-type-code);
+  font-size: var(--app-text-11-5);
+}
+
+:where([data-blueprint-screen="transactions"]) .detail__facts {
+  display: grid;
+  margin: 0;
+  border-top: 1px solid var(--app-color-border);
+}
+
+:where([data-blueprint-screen="transactions"]) .detail__facts div {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--app-color-border);
+}
+
+:where([data-blueprint-screen="transactions"]) .detail__facts dt {
+  color: var(--app-color-muted);
+}
+
+:where([data-blueprint-screen="transactions"]) .detail__facts dd {
+  margin: 0;
+  font-weight: 500;
+}
+
+:where([data-blueprint-screen="transactions"]) .detail__facts a {
+  color: var(--app-color-accent);
+  text-decoration: none;
+}
+
+:where([data-blueprint-screen="transactions"]) .detail__mono {
+  font: var(--app-type-code);
+}
+
+:where([data-blueprint-screen="transactions"]) .detail__category {
+  display: grid;
+  gap: 6px;
+  color: var(--app-color-muted);
+  font: var(--app-type-label);
+}
+
+:where([data-blueprint-screen="transactions"]) .detail__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: auto;
+}
+
+:where([data-blueprint-screen="transactions"]) .ledger__head {
+  grid-template-columns: 72px minmax(0, 2fr) minmax(0, 1fr) minmax(0, 0.8fr) 170px;
+}
+
+:where([data-blueprint-screen="transactions"]) .ledger__head > :nth-child(3),
+:where([data-blueprint-screen="transactions"]) .ledger__account {
+  display: none;
+}
+
+[data-blueprint-screen="transactions"] .ledger .ledger__row {
+  min-height: 60px;
+}
+
+:where([data-blueprint-screen="transactions"]) .ledger__mark {
+  width: 32px;
+  height: 32px;
+  font-size: var(--app-text-10-5);
+}
+
+:where([data-blueprint-screen="transactions"]) .ledger__amount {
+  font-size: var(--app-text-15);
+}

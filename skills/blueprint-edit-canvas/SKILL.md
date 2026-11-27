@@ -18,7 +18,7 @@ The JSON owns identity and relationships. Governed HTML/CSS owns visuals. Canvas
 ## Preflight
 
 1. Sidecar path defaults to `<app-root>/design/blueprint`. Read its `AGENTS.md` (the full authoring rules), `manifest.json`, `brand.json`, and the files affected by the change.
-2. `validate` → `{"project":"<sidecar>","mode":"baseline"}`. If it reports a file on an older schema, run `migrate` → `{"project":"<sidecar>","dryRun":true}`, then again without `dryRun`, and fix every error it returns before other work. Every structured file carries one `schemaVersion`, and `serve` with `focus` or `explorationId` and every other tool that reads the sidecar refuse it while any file is older. The canvas shows a "needs migrate" notice until then.
+2. `validate` → `{"project":"<sidecar>","mode":"baseline"}`. If it reports a file on an older schema, run `migrate` → `{"project":"<sidecar>","dryRun":true}`, then again without `dryRun`, follow its `nextSteps`, and fix every error it returns directly before other work. Every structured file carries one `schemaVersion`, and `serve` with `focus` or `explorationId` and every other tool that reads the sidecar refuse it while any file is older. The canvas shows a "needs migrate" notice until then.
 3. `index` → `{"project":"<sidecar>"}`. Besides boundary references, it lists the declared `pages` with their screens and `componentGroups` with their components.
 4. `query` for each affected boundary:
 

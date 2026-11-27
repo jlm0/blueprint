@@ -53,7 +53,7 @@ import {
   type BlueprintActivityRuntimeDescriptor
 } from './activity';
 import { emptyInspoFile, INSPO_GITIGNORE } from './inspo';
-import { validateMigration, type ToolValidation } from './migration-validation';
+import { buildMigrateNextSteps, validateMigration, type ToolValidation } from './migration-validation';
 import { normalize, packageRoot, throwIfAborted, withAbort } from './operation-support';
 import {
   applyProjectFileTransaction,
@@ -206,6 +206,13 @@ export async function migrateBlueprint(input: MigrateInput, signal?: AbortSignal
     if (!input.dryRun && migration.writes.size > 0) {
       (await applyProjectFileTransaction(projectRoot, [...migration.writes].map(([fileRef, content]) => ({ fileRef, content })))).announce();
     }
+    const upToDate = migration.upToDate && migration.writes.size === 0;
+    const nextSteps = buildMigrateNextSteps({
+      dryRun: input.dryRun,
+      upToDate,
+      validation,
+      out: input.out
+    });
     return migrateOutputSchema.parse({
       command: 'migrate',
       project: normalize(projectRoot),
@@ -213,10 +220,11 @@ export async function migrateBlueprint(input: MigrateInput, signal?: AbortSignal
       dryRun: input.dryRun,
       fromVersion: migration.fromVersion,
       toVersion: migration.toVersion,
-      upToDate: migration.upToDate && migration.writes.size === 0,
+      upToDate,
       changes: migration.changes,
       files: [...migration.writes.keys()].sort(),
-      validation
+      validation,
+      nextSteps
     });
   });
   await writeOptionalJsonArtifact(output, input.out);
@@ -742,12 +750,18 @@ export async function artifactSummary(
 ): Promise<ArtifactSummary> {
   const resolved = path.resolve(input.out);
   const readiness = output.readiness as { tier?: ArtifactSummary['tier'] } | undefined;
-  const validation = output.validation as { ok?: boolean } | undefined;
+  const validation = output.validation as { ok?: boolean; errors?: unknown[] } | undefined;
   const ok = (output.ok ?? validation?.ok) as boolean | undefined;
   const counts: Record<string, number> = {};
   for (const [key, value] of Object.entries({ ...output, ...readiness })) {
-    if (key !== 'diagnostics' && Array.isArray(value)) counts[key] = value.length;
+    if (key !== 'diagnostics' && key !== 'nextSteps' && Array.isArray(value)) counts[key] = value.length;
   }
+  if (Array.isArray(validation?.errors) && counts.errors === undefined) {
+    counts.errors = validation.errors.length;
+  }
+  const nextSteps = Array.isArray(output.nextSteps) && output.nextSteps.length > 0
+    ? (output.nextSteps as string[])
+    : undefined;
   return artifactSummarySchema.parse({
     command,
     project: normalize(path.resolve(input.project)),
@@ -755,7 +769,8 @@ export async function artifactSummary(
     bytes: (await stat(resolved)).size,
     ...(ok === undefined ? {} : { ok }),
     ...(readiness?.tier ? { tier: readiness.tier } : {}),
-    counts
+    counts,
+    ...(nextSteps ? { nextSteps } : {})
   });
 }
 

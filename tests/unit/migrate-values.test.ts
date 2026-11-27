@@ -31,6 +31,21 @@ const TOKENS = [
   { type: 'typography', value: '600 14px/1.4 Inter', styleRef: '--app-type-title' }
 ];
 
+const EXPANDED_TOKENS = [
+  ...TOKENS,
+  { type: 'typography', value: '500', styleRef: '--app-type-label-weight' },
+  { type: 'typography', value: '1.5', styleRef: '--app-type-body-line-height' },
+  { type: 'typography', value: '-0.02em', styleRef: '--app-type-heading-tracking' },
+  { type: 'typography', value: 'uppercase', styleRef: '--app-type-label-case' },
+  { type: 'stroke', value: '1px', styleRef: '--app-stroke-width' },
+  { type: 'stroke', value: '2px', styleRef: '--app-stroke-width-strong' },
+  { type: 'stroke', value: '2px', styleRef: '--app-stroke-width-focus' },
+  { type: 'stroke', value: 'solid', styleRef: '--app-stroke-style' },
+  { type: 'stroke', value: 'solid', styleRef: '--app-stroke-style-divider' },
+  { type: 'stroke', value: 'dashed', styleRef: '--app-stroke-style-dashed' },
+  { type: 'shadow', value: '0 2px 6px rgba(0, 0, 0, 0.2)', styleRef: '--app-shadow-card' }
+];
+
 function run(project: Project): { files: Map<string, string>; writes: Map<string, string>; changes: string[] } {
   const files = new Map<string, string>([
     ['tokens.json', serializeJson({ schemaVersion: 'x', projectId: 'p', tokenGroups: [{ id: 'all', tokens: (project.tokens ?? TOKENS).map((token, index) => ({ id: `t${index}`, ...token })) }] })],
@@ -184,6 +199,47 @@ describe('literal value repairs in migrate', () => {
 
     it('keeps the other length of a value when one length has two tokens', () => {
       assert.equal(css({ css: '.a { padding: 4px 12px; }' }), '.a { padding: var(--app-space-1) 12px; }');
+    });
+  });
+
+  describe('strokes, typography sub-properties, and shadows', () => {
+    it('rewrites border and outline widths and line-style keywords using canonical role disambiguation', () => {
+      const { writes, changes } = run({
+        tokens: EXPANDED_TOKENS,
+        css: [
+          '.a { border: 1px solid #445566; }',
+          '.b { border-top: 2px solid #445566; }',
+          '.c { outline: 2px solid #112233; outline-offset: 2px; }',
+          '.d { border-bottom-style: dashed; }',
+          '.e { box-shadow: inset 0 1px 0 #112233; }'
+        ].join('\n')
+      });
+      assert.equal(writes.get(SHEET), [
+        '.a { border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-line); }',
+        '.b { border-top: var(--app-stroke-width-strong) var(--app-stroke-style) var(--app-color-line); }',
+        '.c { outline: var(--app-stroke-width-focus) var(--app-stroke-style) var(--app-color-ink); outline-offset: var(--app-stroke-width-focus); }',
+        '.d { border-bottom-style: var(--app-stroke-style-dashed); }',
+        '.e { box-shadow: inset 0 1px 0 var(--app-color-ink); }'
+      ].join('\n'));
+      assert.ok(changes.includes('Rewrote 4 stroke style keywords in 1 stylesheet to var() of the matching stroke style token.'));
+    });
+
+    it('rewrites standalone typography sub-properties and matching whole shadows while leaving skippable keywords', () => {
+      const { writes, changes } = run({
+        tokens: [...EXPANDED_TOKENS, { type: 'typography', value: '0', styleRef: '--app-text-0' }],
+        css: [
+          '.a { font-weight: 500; line-height: 1.5; letter-spacing: -0.02em; text-transform: uppercase; }',
+          '.b { font-weight: inherit; line-height: 0; letter-spacing: 0; text-transform: none; }',
+          '.c { box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2); }'
+        ].join('\n')
+      });
+      assert.equal(writes.get(SHEET), [
+        '.a { font-weight: var(--app-type-label-weight); line-height: var(--app-type-body-line-height); letter-spacing: var(--app-type-heading-tracking); text-transform: var(--app-type-label-case); }',
+        '.b { font-weight: inherit; line-height: 0; letter-spacing: 0; text-transform: none; }',
+        '.c { box-shadow: var(--app-shadow-card); }'
+      ].join('\n'));
+      assert.ok(changes.includes('Rewrote 4 typography sub-property values in 1 stylesheet to var() of the one typography token that holds each value.'));
+      assert.ok(changes.includes('Rewrote 1 shadow value in 1 stylesheet to var() of the one shadow token that holds each value.'));
     });
   });
 

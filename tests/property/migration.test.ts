@@ -153,14 +153,14 @@ describe('migration properties', () => {
     });
   }
 
-  const VERSIONS = ['1.0.0', '2.0.0', '3.0.0', '3.1.0', '9.9.9'];
+  const VERSIONS = ['1.0.0', '2.0.0', '3.0.0', '3.1.0', '3.2.0', '9.9.9'];
   const RECORD_FILES = ['explorations/a.json', 'explorations/b-c.json', 'history/home.json'];
   const versionedFile = fc.record({ version: fc.option(fc.constantFrom(...VERSIONS), { nil: undefined }), body: fc.dictionary(fc.stringMatching(/^[a-z]{1,5}$/), fc.jsonValue({ maxDepth: 1 }), { maxKeys: 3 }) });
 
   checkProperty({
     name: 'stamping schema versions leaves each file on another version as written',
     arbitrary: fc.record({
-      from: fc.constantFrom(...VERSIONS.slice(0, 3)),
+      from: fc.constantFrom(...VERSIONS.slice(0, 4)),
       files: fc.dictionary(fc.constantFrom(...VERSIONED_FILES, ...RECORD_FILES), versionedFile)
     }),
     holds: (stamp: typeof stampSchemaVersions) => ({ from, files }) => {

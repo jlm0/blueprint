@@ -150,7 +150,7 @@ describe('a record on an older schema', () => {
 });
 
 describe('a file or record on a newer schema', () => {
-  const NEWER = /is on schema "9\.9\.9", which is newer than schema "3\.1\.0" that this Blueprint reads\. Fix: update Blueprint to a release that reads this schema/;
+  const NEWER = new RegExp(`is on schema "9\\.9\\.9", which is newer than schema "${BLUEPRINT_SCHEMA_VERSION.replace(/\./g, '\\.')}" that this Blueprint reads\\. Fix: update Blueprint to a release that reads this schema`);
 
   for (const file of ['manifest.json', 'tokens.json', 'brand.json', 'screens.json', 'primitives.json', 'components.json', historyRecord, explorationRecord]) {
     it(`refuses ${file} in each tool and in migrate, and writes nothing`, async () => {
@@ -202,8 +202,8 @@ describe('a file or record on a newer schema', () => {
 
   it('compares each part of the version as a number, and treats text as not newer', () => {
     const cases: Array<[unknown, boolean]> = [
-      ['9.9.9', true], ['3.1.1', true], ['3.2.0', true], ['4.0.0', true], ['10.0.0', true],
-      ['3.1.0', false], ['3.0.1', false], ['3.0.0', false], ['2.0.0', false], ['1.0.0', false], ['1.9.9', false], ['0.10.0', false],
+      ['9.9.9', true], ['3.2.1', true], ['3.3.0', true], ['4.0.0', true], ['10.0.0', true],
+      ['3.2.0', false], ['3.1.0', false], ['3.0.1', false], ['3.0.0', false], ['2.0.0', false], ['1.0.0', false], ['1.9.9', false], ['0.10.0', false],
       ['draft', false], ['', false], ['3', false], ['3.0.0-beta', false], [undefined, false], [null, false], [7, false]
     ];
     for (const [version, newer] of cases) assert.equal(isNewerSchemaVersion(version), newer, String(version));

@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { loadProjectFromFs } from '../../src/core/load';
-import { migrateBlueprint } from '../../src/mcp/operations';
+import { migrateOutputSchema } from '../../src/mcp/schemas';
+import { artifactSummary, migrateBlueprint } from '../../src/mcp/operations';
 import { validateProject } from '../../src/prototype/validate-project';
 
 const miraRoot = 'fixtures/valid/mira-ai/design/blueprint';
@@ -75,7 +76,11 @@ describe('migrate operation', () => {
       assert.ok(dryRun.changes.length > 0);
 
       const real = await migrateBlueprint({ project, dryRun: false });
-      assert.deepEqual({ ...real, dryRun: true }, dryRun);
+      assert.match(dryRun.nextSteps[0] ?? '', /dryRun: false/);
+      assert.match(dryRun.nextSteps[1] ?? '', /^After applying mechanical migration, \d+ validation errors/);
+      assert.match(real.nextSteps[0] ?? '', /^Mechanical migration is complete, but \d+ validation errors/);
+      assert.equal(real.nextSteps.at(-1), dryRun.nextSteps.at(-1));
+      assert.deepEqual({ ...real, dryRun: true, nextSteps: dryRun.nextSteps }, dryRun);
 
       const after = await fileHashes(project);
       const changed = Object.keys({ ...before, ...after }).filter(file => before[file] !== after[file]).sort();
@@ -85,6 +90,8 @@ describe('migrate operation', () => {
       assert.equal(second.upToDate, true);
       assert.deepEqual(second.files, []);
       assert.deepEqual(second.changes, []);
+      assert.equal(second.nextSteps.some(step => step.includes('dryRun: false')), false);
+      assert.match(second.nextSteps[0] ?? '', /72 validation errors/);
       assert.deepEqual(await fileHashes(project), after);
     }, frozenV1Root);
   });
@@ -143,7 +150,47 @@ describe('migrate operation', () => {
 
       assert.equal(output.validation.ok, true, output.validation.errors.join('\n'));
       assert.equal(output.upToDate, false);
+      assert.deepEqual(output.nextSteps, []);
       assert.ok(output.changes.includes('primitives.json: left out the missing Blueprint primitive "tooltip", because tokens.json does not declare "shape.shadow-md". Fix: add them, then run migrate again.'), output.changes.join('\n'));
     });
+  });
+
+  it('seeds strokes and rewrites borders on 3.1.0 projects, then instructs agents directly on remaining items', async () => {
+    await withProjectCopy(async project => {
+      for (const file of ['manifest.json', 'tokens.json', 'screens.json', 'primitives.json', 'components.json']) {
+        const full = path.join(project, file);
+        const parsed = JSON.parse(await readFile(full, 'utf8'));
+        parsed.schemaVersion = '3.1.0';
+        await writeFile(full, `${JSON.stringify(parsed, null, 2)}\n`, 'utf8');
+      }
+      const tokensPath = path.join(project, 'tokens.json');
+      const tokens = JSON.parse(await readFile(tokensPath, 'utf8'));
+      tokens.tokenGroups = tokens.tokenGroups.filter((group: { id: string }) => group.id !== 'stroke');
+      await writeFile(tokensPath, `${JSON.stringify(tokens, null, 2)}\n`, 'utf8');
+
+      const workspaceCssPath = path.join(project, 'prototype/screens/workspace.css');
+      const workspaceCss = await readFile(workspaceCssPath, 'utf8');
+      await writeFile(
+        workspaceCssPath,
+        `${workspaceCss}\n[data-blueprint-screen="workspace"] .workspace__migrated-box { border: 1px solid var(--app-color-border); font-weight: 650; }\n`,
+        'utf8'
+      );
+
+      const outArtifact = path.join(project, '.tmp-migrate-report.json');
+      const result = migrateOutputSchema.parse(await migrateBlueprint({ project, dryRun: false, out: outArtifact }));
+      assert.equal(result.fromVersion, '3.1.0');
+      assert.equal(result.validation.ok, false);
+      assert.ok(result.changes.some(line => line.includes('default "stroke" token group')));
+      assert.ok((await readFile(workspaceCssPath, 'utf8')).includes('border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);'));
+      assert.ok(result.nextSteps.some(step => step.includes('untokenized-value: 1') && step.includes('Finish every remaining error')));
+      assert.ok(result.nextSteps.some(step => step.includes('declare reusable semantic tokens in tokens.json')));
+      assert.ok(result.nextSteps.some(step => step.includes('call validate in baseline mode')));
+
+      const summary = await artifactSummary('migrate', { project, out: outArtifact }, result);
+      assert.equal(summary.ok, false);
+      assert.equal(summary.counts.errors, result.validation.errors.length);
+      assert.deepEqual(summary.nextSteps, result.nextSteps);
+      await rm(outArtifact, { force: true });
+    }, 'fixtures/valid/mira-ai/design/blueprint');
   });
 });
