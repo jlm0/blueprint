@@ -178,6 +178,23 @@ describe('duplication hygiene checks', () => {
       { id: 'pu3', name: 'Home', page: 'other', framePresetId: 'desktop', html: `<main>${REPEATED_SECTION}</main>` }
     ])), []);
 
+    // Case-folding uses .toLowerCase() rather than .toUpperCase() ('ß' stays distinct vs 'ss' across page, name, and framePresetId).
+    assert.equal(collectDuplicationHygiene(makeBundle([
+      { id: 'es1', name: 'A', page: 'ß', framePresetId: 'd', html: `<main>${REPEATED_SECTION}</main>` },
+      { id: 'es2', name: 'A', page: 'ss', framePresetId: 'd', html: `<main>${REPEATED_SECTION}</main>` },
+      { id: 'es3', name: 'A', page: 'x', framePresetId: 'd', html: `<main>${REPEATED_SECTION}</main>` }
+    ])).length, 1);
+    assert.equal(collectDuplicationHygiene(makeBundle([
+      { id: 'en1', name: 'ß', page: 'p1', framePresetId: 'd', html: `<main>${REPEATED_SECTION}</main>` },
+      { id: 'en2', name: 'ss', page: 'p1', framePresetId: 'd', html: `<main>${REPEATED_SECTION}</main>` },
+      { id: 'en3', name: 'x', page: 'p1', framePresetId: 'd', html: `<main>${REPEATED_SECTION}</main>` }
+    ])).length, 1);
+    assert.deepEqual(collectDuplicationHygiene(makeBundle([
+      { id: 'ef1', name: 'A', page: 'p1', framePresetId: 'ß', html: `<main>${REPEATED_SECTION}</main>` },
+      { id: 'ef2', name: 'B', page: 'p1', framePresetId: 'ss', html: `<main>${REPEATED_SECTION}</main>` },
+      { id: 'ef3', name: 'C', page: 'p2', framePresetId: 'd', html: `<main>${REPEATED_SECTION}</main>` }
+    ])), []);
+
     // Empty page deduplicates only identical names, not different names across framePresetIds.
     const emptyPageDistinctNames = makeBundle([
       { id: 'e1', name: 'Alpha', framePresetId: 'phone', html: `<main>${REPEATED_SECTION}</main>` },

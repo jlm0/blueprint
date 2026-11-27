@@ -84,12 +84,17 @@ export function lintPrimitiveHandBuiltControls(
     if (source === undefined) return [];
     const aliases = primitiveSelfControlExemptions[primitive.id];
     const exempt = aliases ? new Set([primitive.id, ...aliases]) : new Set([primitive.id]);
-    return lintSourceControls(`primitive.${primitive.id}`, primitive.prototype.source, source, primitiveIds)
-      .filter(issue => issue.kind !== 'native-control' || !exempt.has(issue.primitiveId));
+    return lintSourceControls(`primitive.${primitive.id}`, primitive.prototype.source, source, primitiveIds, exempt);
   });
 }
 
-export function lintSourceControls(label: string, sourceRef: string, source: string, primitiveIds: ReadonlySet<string>): HandBuiltControlIssue[] {
+export function lintSourceControls(
+  label: string,
+  sourceRef: string,
+  source: string,
+  primitiveIds: ReadonlySet<string>,
+  exemptPrimitiveIds?: ReadonlySet<string>
+): HandBuiltControlIssue[] {
   const lineAt = (index: number): number => source.slice(0, index).split('\n').length;
   const disagreement = markupDisagreement(source);
   if (disagreement) {
@@ -107,7 +112,7 @@ export function lintSourceControls(label: string, sourceRef: string, source: str
       ? controlRolePrimitives.get(explicitRole.toLowerCase())
       : undefined;
     const primitiveId = (rolePrimitive ? [rolePrimitive] : nativeCandidates).find(candidate => primitiveIds.has(candidate));
-    if (primitiveId) {
+    if (primitiveId && !exemptPrimitiveIds?.has(primitiveId)) {
       issues.push({
         kind: 'native-control',
         boundary: label,

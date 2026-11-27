@@ -53,6 +53,15 @@ describe('unused brand asset font rules', () => {
     assert.ok(validateProject(meridian, { mode: 'strict', fileExists: () => true }).diagnostics.some(d => d.ruleId === 'brand-font-unused'));
     assert.ok(createReadinessReport(meridian).blockers.some(b => b.path === 'brand.fonts.unused'));
 
+    // Empty manifest.baseSheet string does not read prototypeSourceContents[''].
+    const withEmptyBaseSheet = structuredClone(meridian);
+    withEmptyBaseSheet.manifest.baseSheet = '';
+    withEmptyBaseSheet.prototypeSourceContents[''] =
+      '@font-face { font-family: "Fraunces"; src: url("prototype/assets/fonts/fraunces.woff2") format("woff2"); }\n';
+    const emptyBaseIssues: ValidationIssue[] = [];
+    collectUnusedBrandFontIssues(emptyBaseIssues, withEmptyBaseSheet);
+    assert.equal(emptyBaseIssues.length, 1);
+
     // Referencing in manifest.baseSheet, a primitive, component, or screen stylesheet passes.
     const withBase = structuredClone(meridian);
     withBase.manifest.baseSheet = 'prototype/base.css';

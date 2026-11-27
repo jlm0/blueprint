@@ -156,41 +156,43 @@ function parseMarkupTree(html: string): MarkupNode[] {
 
   for (let index = 0; index < tokens.length; index += 1) {
     const token = tokens[index];
-    if (token.kind === 'open') {
-      if (token.name === 'blueprint-use') {
-        const kind = attributeWithValue(token, 'kind')?.value ?? '';
-        const ref = attributeWithValue(token, 'ref')?.value ?? '';
-        attach({ tagName: token.name, signature: `use:${kind}:${ref}`, totalNodes: 1, depth: 1, rawHtmlNodes: 0, children: [] });
-        const closeIndex = elementCloseIndex(tokens, index);
-        if (closeIndex !== -1) index = closeIndex;
-        continue;
-      }
-      if (token.name === 'svg') {
-        attach({ tagName: token.name, signature: 'svg', totalNodes: 1, depth: 1, rawHtmlNodes: 0, children: [] });
-        const closeIndex = elementCloseIndex(tokens, index);
-        if (closeIndex !== -1) index = closeIndex;
-        continue;
-      }
-      if (token.selfClosing || isVoidHtmlTag(token.name)) {
-        attach({ tagName: token.name, signature: token.name, totalNodes: 1, depth: 1, rawHtmlNodes: 1, children: [] });
-        continue;
-      }
-      stack.push({ tagName: token.name, children: [] });
-      continue;
-    }
-
-    if (token.kind === 'close') {
-      let matchIndex = -1;
-      for (let cursor = stack.length - 1; cursor >= 0; cursor -= 1) {
-        if (stack[cursor].tagName === token.name) {
-          matchIndex = cursor;
+    switch (token.kind) {
+      case 'open': {
+        if (token.name === 'blueprint-use') {
+          const kind = attributeWithValue(token, 'kind')?.value ?? '';
+          const ref = attributeWithValue(token, 'ref')?.value ?? '';
+          attach({ tagName: token.name, signature: `use:${kind}:${ref}`, totalNodes: 1, depth: 1, rawHtmlNodes: 0, children: [] });
+          const closeIndex = elementCloseIndex(tokens, index);
+          if (closeIndex !== -1) index = closeIndex;
           break;
         }
-      }
-      if (matchIndex !== -1) {
-        while (stack.length > matchIndex) {
-          closeFrame(stack.pop()!);
+        if (token.name === 'svg') {
+          attach({ tagName: token.name, signature: 'svg', totalNodes: 1, depth: 1, rawHtmlNodes: 0, children: [] });
+          const closeIndex = elementCloseIndex(tokens, index);
+          if (closeIndex !== -1) index = closeIndex;
+          break;
         }
+        if (token.selfClosing || isVoidHtmlTag(token.name)) {
+          attach({ tagName: token.name, signature: token.name, totalNodes: 1, depth: 1, rawHtmlNodes: 1, children: [] });
+          break;
+        }
+        stack.push({ tagName: token.name, children: [] });
+        break;
+      }
+      case 'close': {
+        let matchIndex = -1;
+        for (let cursor = stack.length - 1; cursor >= 0; cursor -= 1) {
+          if (stack[cursor].tagName === token.name) {
+            matchIndex = cursor;
+            break;
+          }
+        }
+        if (matchIndex !== -1) {
+          while (stack.length > matchIndex) {
+            closeFrame(stack.pop()!);
+          }
+        }
+        break;
       }
     }
   }
