@@ -26,10 +26,13 @@
 
 [data-blueprint-primitive="pressable-row"] {
   display: flex;
+  width: 100%;
+  min-width: 0;
   align-items: center;
   gap: var(--app-space-row);
   box-sizing: border-box;
   padding: var(--app-space-3);
+  container-type: inline-size;
   --blueprint-default-radius: var(--app-radius-lg);
   --blueprint-container-padding: var(--app-space-3);
   border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
@@ -42,66 +45,49 @@
   cursor: pointer;
 }
 
-.pressable-row__leading {
-  display: inline-flex;
-  width: var(--app-size-control-sm);
-  height: var(--app-size-control-sm);
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--app-radius-md);
-  color: var(--app-color-foreground);
-  background: var(--app-color-surface-muted);
-}
-
-.pressable-row__leading svg,
-.pressable-row__trailing {
-  width: var(--app-size-icon-sm);
-  height: var(--app-size-icon-sm);
-  flex: none;
-}
-
-.pressable-row__body {
-  display: grid;
+.pressable-row__layout {
+  flex: 1 1 0%;
   min-width: 0;
 }
 
-.pressable-row__title {
-  overflow: hidden;
-  font: var(--app-type-body);
-  font-weight: var(--app-type-label-weight);
-  letter-spacing: var(--app-type-body-tracking);
-  text-transform: var(--app-type-body-case);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pressable-row__subtitle {
-  overflow: hidden;
-  color: var(--app-color-muted);
-  font: var(--app-type-caption);
-  letter-spacing: var(--app-type-caption-tracking);
-  text-transform: var(--app-type-caption-case);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.pressable-row__leading-glyph {
+  display: block;
+  width: var(--app-size-icon-sm);
+  height: var(--app-size-icon-sm);
 }
 
 .pressable-row__trailing {
+  display: inline-flex;
+  flex: none;
   margin-left: auto;
-  color: var(--app-color-muted);
+  align-items: center;
+  justify-content: center;
 }
 
-[data-blueprint-primitive="pressable-row"]:hover {
+.pressable-row__trailing-glyph {
+  display: block;
+  width: var(--app-size-icon-sm);
+  height: var(--app-size-icon-sm);
+}
+
+[data-blueprint-primitive="pressable-row"]:not([data-blueprint-state="disabled"]):hover {
   background-image: linear-gradient(var(--app-color-hover), var(--app-color-hover));
 }
 
-[data-blueprint-primitive="pressable-row"]:active {
+[data-blueprint-primitive="pressable-row"][data-blueprint-state="pressed"],
+[data-blueprint-primitive="pressable-row"]:not([data-blueprint-state="disabled"]):active {
   background-image: linear-gradient(var(--app-color-pressed), var(--app-color-pressed));
 }
 
+[data-blueprint-primitive="pressable-row"][data-blueprint-state="focus"],
 [data-blueprint-primitive="pressable-row"]:focus-visible {
   outline: var(--app-stroke-width-focus) var(--app-stroke-style) var(--app-color-focus-ring);
   outline-offset: var(--app-stroke-width-focus);
+}
+
+[data-blueprint-primitive="pressable-row"][data-blueprint-state="disabled"] {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 
 [data-blueprint-primitive="pressable-row"][data-blueprint-variant~="group-first"] {

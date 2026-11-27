@@ -61,8 +61,6 @@
     "typography.heading-case": "uppercase",
     "typography.label-weight": "800",
     "typography.label-tracking": "0.08em",
-    "typography.label-case": "uppercase",
-    "motion.press": "0ms linear",
-    "motion.state": "0ms linear"
+    "typography.label-case": "uppercase"
   }
 }

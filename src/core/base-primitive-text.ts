@@ -100,7 +100,9 @@ export const BASE_PRIMITIVE_TEXT: Readonly<Record<string, BasePrimitiveText>> = 
     states: {
       empty: { name: 'Empty', description: 'No digits entered yet.' },
       filled: { name: 'Filled', description: 'Every cell holds a digit.' },
-      focused: { name: 'Focused', description: 'The next empty cell has focus.' }
+      focused: { name: 'Focused', description: 'The next empty cell has focus.' },
+      invalid: { name: 'Invalid', description: 'The entered code failed validation.' },
+      disabled: { name: 'Disabled', description: 'Cannot be edited right now.' }
     },
     slots: {}
   },
@@ -116,6 +118,7 @@ export const BASE_PRIMITIVE_TEXT: Readonly<Record<string, BasePrimitiveText>> = 
     sizes: {},
     states: {
       normal: { name: 'Normal', description: 'At rest, ready to drag.' },
+      focus: { name: 'Focus', description: 'The thumb holds keyboard focus.' },
       disabled: { name: 'Disabled', description: 'Shows its value but cannot be dragged.' }
     },
     slots: {}
@@ -179,6 +182,8 @@ export const BASE_PRIMITIVE_TEXT: Readonly<Record<string, BasePrimitiveText>> = 
     },
     states: {
       normal: { name: 'Normal', description: 'At rest, ready to press.' },
+      pressed: { name: 'Pressed', description: 'A pointer or key holds it down.' },
+      focus: { name: 'Focus', description: 'It holds keyboard focus.' },
       disabled: { name: 'Disabled', description: 'Cannot go back right now.' }
     },
     slots: {}
@@ -219,7 +224,12 @@ export const BASE_PRIMITIVE_TEXT: Readonly<Record<string, BasePrimitiveText>> = 
       'group-last': { name: 'Group last', description: 'The last row of a group, rounded on the bottom.' }
     },
     sizes: {},
-    states: {},
+    states: {
+      default: { name: 'Default', description: 'At rest, ready to press.' },
+      pressed: { name: 'Pressed', description: 'A pointer or key holds it down.' },
+      focus: { name: 'Focus', description: 'It holds keyboard focus.' },
+      disabled: { name: 'Disabled', description: 'Cannot be pressed right now.' }
+    },
     slots: {
       title: { name: 'Title', description: 'What the row opens or selects.' }
     }
@@ -275,7 +285,8 @@ export const BASE_PRIMITIVE_TEXT: Readonly<Record<string, BasePrimitiveText>> = 
     variants: {
       default: { name: 'Default', description: 'The foreground color.' },
       muted: { name: 'Muted', description: 'The muted foreground color, for secondary glyphs.' },
-      accent: { name: 'Accent', description: 'The accent color, to draw the eye.' }
+      accent: { name: 'Accent', description: 'The accent color, to draw the eye.' },
+      inherit: { name: 'Inherit', description: 'Adds no box, so the glyph takes its size and color from the element around it.' }
     },
     sizes: {},
     states: {},
@@ -384,6 +395,8 @@ export const BASE_PRIMITIVE_TEXT: Readonly<Record<string, BasePrimitiveText>> = 
       placeholder: { name: 'Placeholder', description: 'Nothing is chosen yet, so the placeholder shows.' },
       value: { name: 'Value', description: 'Shows the chosen value.' },
       open: { name: 'Open', description: 'The option list is open.' },
+      focused: { name: 'Focused', description: 'Holds keyboard focus while closed.' },
+      invalid: { name: 'Invalid', description: 'The choice failed validation.' },
       disabled: { name: 'Disabled', description: 'Cannot be opened right now.' }
     },
     slots: {
@@ -400,6 +413,7 @@ export const BASE_PRIMITIVE_TEXT: Readonly<Record<string, BasePrimitiveText>> = 
     states: {
       'first-selected': { name: 'First selected', description: 'The first tab is selected.' },
       'second-selected': { name: 'Second selected', description: 'The second tab is selected.' },
+      focus: { name: 'Focus', description: 'One tab holds keyboard focus.' },
       disabled: { name: 'Disabled', description: 'One tab cannot be selected right now.' }
     },
     slots: {
@@ -515,6 +529,7 @@ export const BASE_PRIMITIVE_TEXT: Readonly<Record<string, BasePrimitiveText>> = 
     states: {
       'first-selected': { name: 'First selected', description: 'The first option is selected.' },
       'second-selected': { name: 'Second selected', description: 'The second option is selected.' },
+      focus: { name: 'Focus', description: 'One option holds keyboard focus.' },
       disabled: { name: 'Disabled', description: 'One option cannot be selected right now.' }
     },
     slots: {
@@ -530,6 +545,7 @@ export const BASE_PRIMITIVE_TEXT: Readonly<Record<string, BasePrimitiveText>> = 
     states: {
       default: { name: 'Default', description: 'At rest.' },
       hover: { name: 'Hover', description: 'A pointer is over the row.' },
+      focus: { name: 'Focus', description: 'The row holds keyboard focus.' },
       selected: { name: 'Selected', description: 'The row is selected.' }
     },
     slots: {

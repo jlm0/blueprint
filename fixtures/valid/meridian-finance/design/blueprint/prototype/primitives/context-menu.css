@@ -47,10 +47,8 @@
 }
 
 .context-menu__separator {
-  height: 0;
+  width: auto;
   margin: var(--app-space-1) calc(var(--app-space-1) * -1);
-  border: 0;
-  border-top: var(--app-stroke-width) var(--app-stroke-style-divider) var(--app-color-border);
 }
 
 [data-blueprint-primitive="context-menu"][data-blueprint-state="default"] .context-menu__item--default,

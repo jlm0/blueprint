@@ -1373,7 +1373,7 @@
           {
             "id": "default",
             "name": "Default",
-            "description": "The only state."
+            "description": "At rest, ready to press."
           }
         ]
       },

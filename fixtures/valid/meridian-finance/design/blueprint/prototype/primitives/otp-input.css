@@ -29,6 +29,7 @@
 }
 
 [data-blueprint-primitive="otp-input"][data-blueprint-state="filled"] .otp-input__digit,
+[data-blueprint-primitive="otp-input"][data-blueprint-state="invalid"] .otp-input__digit,
 [data-blueprint-primitive="otp-input"][data-blueprint-state="focused"] .otp-input__cell:nth-child(-n + 2) .otp-input__digit {
   opacity: 1;
 }
@@ -36,6 +37,16 @@
 [data-blueprint-primitive="otp-input"][data-blueprint-state="focused"] .otp-input__cell:nth-child(3) {
   border-color: var(--app-color-focus-ring);
   box-shadow: 0 0 0 var(--app-stroke-width) var(--app-color-focus-ring);
+}
+
+[data-blueprint-primitive="otp-input"][data-blueprint-state="invalid"] .otp-input__cell {
+  border-color: var(--app-color-destructive);
+  box-shadow: 0 0 0 var(--app-stroke-width-focus) var(--app-color-destructive);
+}
+
+[data-blueprint-primitive="otp-input"][data-blueprint-state="disabled"] {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 
 [data-blueprint-primitive="otp-input"][data-blueprint-state="focused"] .otp-input__cell:nth-child(3)::after {

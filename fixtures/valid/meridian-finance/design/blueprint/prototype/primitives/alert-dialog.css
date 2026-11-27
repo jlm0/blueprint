@@ -1,5 +1,6 @@
 [data-blueprint-primitive="alert-dialog"] {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--app-space-2);
   box-sizing: border-box;
   padding: var(--app-space-5);
@@ -24,44 +25,13 @@
 
 .alert-dialog__actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--app-space-2);
   margin-top: var(--app-space-3);
 }
 
-.alert-dialog__action {
-  min-height: var(--app-size-control-sm);
-  margin: 0;
-  padding: 0 var(--app-space-3);
-  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border-strong);
-  border-radius: var(--app-radius-md);
-  color: var(--app-color-foreground);
-  background-color: var(--app-color-surface);
-  font: var(--app-type-body);
-  font-weight: var(--app-type-weight-medium);
-  cursor: pointer;
-}
-
-.alert-dialog__action--confirm {
-  border-color: transparent;
-  color: var(--app-color-on-primary);
-  background-color: var(--app-color-primary);
-}
-
-[data-blueprint-primitive="alert-dialog"][data-blueprint-variant~="destructive"] .alert-dialog__action--confirm {
-  color: var(--app-color-on-destructive);
-  background-color: var(--app-color-destructive);
-}
-
-.alert-dialog__action:hover {
-  background-image: linear-gradient(var(--app-color-hover), var(--app-color-hover));
-}
-
-.alert-dialog__action:active {
-  background-image: linear-gradient(var(--app-color-pressed), var(--app-color-pressed));
-}
-
-.alert-dialog__action:focus-visible {
-  outline: var(--app-stroke-width-strong) var(--app-stroke-style) var(--app-color-focus-ring);
-  outline-offset: var(--app-stroke-width-focus);
+[data-blueprint-primitive="alert-dialog"]:not([data-blueprint-variant~="destructive"]) .alert-dialog__confirm-destructive,
+[data-blueprint-primitive="alert-dialog"][data-blueprint-variant~="destructive"] .alert-dialog__confirm-neutral {
+  display: none;
 }

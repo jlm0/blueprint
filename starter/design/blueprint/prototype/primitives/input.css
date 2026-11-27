@@ -10,17 +10,22 @@
 }
 
 .input__label {
-  overflow: hidden;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font: var(--app-type-label);
   letter-spacing: var(--app-type-label-tracking);
   text-transform: var(--app-type-label-case);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.input__label:is(:empty, :has(> :empty:only-child)) {
+  display: none;
 }
 
 .input__control {
   position: relative;
   display: flex;
+  width: 100%;
+  min-width: 0;
   min-height: var(--app-size-control-md);
   align-items: center;
   box-sizing: border-box;
@@ -30,10 +35,6 @@
   -webkit-backdrop-filter: var(--app-surface-blur);
   backdrop-filter: var(--app-surface-blur);
   box-shadow: var(--app-shadow-sm);
-  transition:
-    border-color var(--app-motion-state),
-    background-color var(--app-motion-state),
-    box-shadow var(--app-motion-state);
 }
 
 .input__field {
@@ -186,9 +187,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .input__control,
-  .input__caret {
-    transition: none;
+  [data-blueprint-primitive="input"][data-blueprint-state="focused"] .input__caret,
+  [data-blueprint-primitive="input"] .input__control:focus-within .input__caret {
     animation: none;
   }
 }

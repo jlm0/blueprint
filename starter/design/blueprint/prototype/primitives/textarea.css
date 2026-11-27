@@ -10,13 +10,23 @@
 }
 
 .textarea__label {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font: var(--app-type-label);
   letter-spacing: var(--app-type-label-tracking);
   text-transform: var(--app-type-label-case);
 }
 
+.textarea__label:is(:empty, :has(> :empty:only-child)),
+.textarea__hint:is(:empty, :has(> :empty:only-child)) {
+  display: none;
+}
+
 .textarea__control {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
   box-sizing: border-box;
   border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border-strong);
   border-radius: var(--app-radius-md);
@@ -24,9 +34,6 @@
   -webkit-backdrop-filter: var(--app-surface-blur);
   backdrop-filter: var(--app-surface-blur);
   box-shadow: var(--app-shadow-sm);
-  transition:
-    border-color var(--app-motion-state),
-    box-shadow var(--app-motion-state);
 }
 
 .textarea__field,
@@ -78,6 +85,8 @@
 }
 
 .textarea__hint {
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--app-color-muted);
   font: var(--app-type-caption);
   letter-spacing: var(--app-type-caption-tracking);
@@ -134,9 +143,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .textarea__control,
   .textarea__caret {
-    transition: none;
     animation: none;
   }
 }

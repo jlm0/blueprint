@@ -1,11 +1,22 @@
 [data-blueprint-primitive="checkbox"] {
   display: inline-flex;
+  max-width: 100%;
   align-items: center;
   gap: var(--app-space-2);
+  box-sizing: border-box;
   color: var(--app-color-foreground);
   font: var(--app-type-body);
   letter-spacing: var(--app-type-body-tracking);
   text-transform: var(--app-type-body-case);
+}
+
+.checkbox__label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.checkbox__label:is(:empty, :has(> :empty:only-child)) {
+  display: none;
 }
 
 .checkbox__box {
@@ -22,9 +33,6 @@
   background: color-mix(in srgb, var(--app-color-surface) var(--app-surface-opacity), transparent);
   -webkit-backdrop-filter: var(--app-surface-blur);
   backdrop-filter: var(--app-surface-blur);
-  transition:
-    background-color var(--app-motion-state),
-    border-color var(--app-motion-state);
 }
 
 .checkbox__check {
@@ -32,7 +40,6 @@
   width: calc(var(--app-size-icon-sm) * 0.625);
   height: calc(var(--app-size-icon-sm) * 0.5);
   opacity: 0;
-  transition: opacity var(--app-motion-state);
 }
 
 [data-blueprint-primitive="checkbox"][data-blueprint-state="on"] .checkbox__box,
@@ -56,11 +63,4 @@
 [data-blueprint-primitive="checkbox"][data-blueprint-state="disabled-on"] {
   cursor: not-allowed;
   opacity: 0.5;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .checkbox__box,
-  .checkbox__check {
-    transition: none;
-  }
 }

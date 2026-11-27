@@ -1,5 +1,7 @@
 [data-blueprint-primitive="badge"] {
   display: inline-flex;
+  max-width: 100%;
+  flex: none;
   align-items: center;
   gap: var(--app-space-1);
   box-sizing: border-box;
@@ -11,7 +13,12 @@
   font: var(--app-type-label);
   letter-spacing: var(--app-type-label-tracking);
   text-transform: var(--app-type-label-case);
-  white-space: nowrap;
+  white-space: normal;
+}
+
+[data-blueprint-primitive="badge"] [data-blueprint-slot="label"] {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .badge__dot {

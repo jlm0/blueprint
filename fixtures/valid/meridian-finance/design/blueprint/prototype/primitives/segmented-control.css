@@ -31,10 +31,17 @@
 
 [data-blueprint-primitive="segmented-control"][data-blueprint-state="first-selected"] .segmented-control__option:nth-child(1),
 [data-blueprint-primitive="segmented-control"][data-blueprint-state="second-selected"] .segmented-control__option:nth-child(2),
+[data-blueprint-primitive="segmented-control"][data-blueprint-state="focus"] .segmented-control__option:nth-child(1),
 [data-blueprint-primitive="segmented-control"][data-blueprint-state="disabled"] .segmented-control__option:nth-child(1) {
   color: var(--app-color-foreground);
   background: var(--app-color-surface);
   box-shadow: var(--app-shadow-sm);
+}
+
+[data-blueprint-primitive="segmented-control"][data-blueprint-state="focus"] .segmented-control__option:nth-child(1),
+.segmented-control__option:focus-visible {
+  outline: var(--app-stroke-width-strong) var(--app-stroke-style) var(--app-color-focus-ring);
+  outline-offset: calc(var(--app-stroke-width-focus) * -1);
 }
 
 [data-blueprint-primitive="segmented-control"][data-blueprint-state="disabled"] .segmented-control__option:nth-child(3) {

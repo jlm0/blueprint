@@ -23,10 +23,12 @@
   background-image: linear-gradient(var(--app-color-hover), var(--app-color-hover));
 }
 
+[data-blueprint-primitive="back-button"][data-blueprint-state="pressed"],
 [data-blueprint-primitive="back-button"]:not([data-blueprint-state="disabled"]):active {
   background-image: linear-gradient(var(--app-color-pressed), var(--app-color-pressed));
 }
 
+[data-blueprint-primitive="back-button"][data-blueprint-state="focus"],
 [data-blueprint-primitive="back-button"]:focus-visible {
   outline: var(--app-stroke-width-strong) var(--app-stroke-style) var(--app-color-focus-ring);
   outline-offset: var(--app-stroke-width-focus);

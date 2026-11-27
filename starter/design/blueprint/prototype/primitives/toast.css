@@ -1,6 +1,7 @@
 [data-blueprint-primitive="toast"] {
   display: inline-flex;
   max-width: 100%;
+  min-width: 0;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--app-space-3);
@@ -36,13 +37,18 @@
   background: var(--app-color-destructive);
 }
 
+.toast__label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .toast__action {
-  color: var(--app-color-foreground);
-  font-weight: var(--app-type-label-weight);
-  letter-spacing: var(--app-type-label-tracking);
-  text-transform: var(--app-type-label-case);
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  white-space: nowrap;
-  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.toast__action:is(:empty, :has(> :empty:only-child)) {
+  display: none;
 }

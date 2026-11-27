@@ -34,7 +34,7 @@ import {
   SIZE_VALUE_IDS,
   SLOT_CONTENT_ACCEPTS
 } from './reusable-contract';
-import type { BlueprintProjectBundle, Platform, ReusableDefinition, ReusableKind, ValidationIssue } from './types';
+import type { BlueprintProjectBundle, Platform, ReusableDefinition, ReusableKind, ValidationIssue, ValidationMode } from './types';
 import { validationMessages } from './validation-rules';
 
 interface ReusableContext {
@@ -44,6 +44,7 @@ interface ReusableContext {
   tokenIds: Set<string>;
   groupIds: Set<string>;
   reusables: Map<string, ReusableDefinition>;
+  mode: ValidationMode;
 }
 
 /** Checks every primitive and component against the shared reusable contract, emitting typed issues. */
@@ -51,7 +52,8 @@ export function collectReusableIssues(
   issues: ValidationIssue[],
   bundle: BlueprintProjectBundle,
   tokenGroupIds: Set<string>,
-  tokenIds: Set<string>
+  tokenIds: Set<string>,
+  mode: ValidationMode = 'baseline'
 ): void {
   checkClosedObject(issues, 'primitives.json', bundle.primitives, PRIMITIVE_FILE_FIELDS);
   checkClosedObject(issues, 'components.json', bundle.components, COMPONENT_FILE_FIELDS);
@@ -62,7 +64,7 @@ export function collectReusableIssues(
       if (isRecord(item) && typeof item.id === 'string') reusables.set(`${kind}:${item.id}`, item);
     }
   }
-  const context: ReusableContext = { issues, bundle, tokenGroupIds, tokenIds, groupIds, reusables };
+  const context: ReusableContext = { issues, bundle, tokenGroupIds, tokenIds, groupIds, reusables, mode };
   for (const [kind, items] of [['primitive', bundle.primitives.primitives], ['component', bundle.components.components]] as const) {
     (Array.isArray(items) ? items : []).forEach((item, index) => validateReusable(context, kind, item, index));
   }
@@ -73,10 +75,11 @@ export function validateReusables(
   errors: string[],
   bundle: BlueprintProjectBundle,
   tokenGroupIds: Set<string>,
-  tokenIds: Set<string>
+  tokenIds: Set<string>,
+  mode: ValidationMode = 'baseline'
 ): void {
   const issues: ValidationIssue[] = [];
-  collectReusableIssues(issues, bundle, tokenGroupIds, tokenIds);
+  collectReusableIssues(issues, bundle, tokenGroupIds, tokenIds, mode);
   errors.push(...validationMessages(issues));
 }
 
@@ -145,7 +148,7 @@ function validateReusable(context: ReusableContext, kind: ReusableKind, item: un
   const sizeValues = isRecord(reusable.sizes) && Array.isArray(reusable.sizes.values) ? reusable.sizes.values : [];
   const sizeIds = new Set<string>(sizeValues.filter(isRecord).map(value => String(value.id)));
   for (const axis of REUSABLE_AXES) {
-    validateAxis(issues, label, axis.key, axis.label, reusable[axis.key], contract?.[axis.key], sizeIds);
+    validateAxis(issues, label, axis.key, axis.label, reusable[axis.key], contract?.[axis.key], sizeIds, context.mode);
   }
   validateUnsupported(issues, label, reusable);
   validateVariantCanvases(context, label, reusable.variants);
@@ -383,7 +386,8 @@ function validateAxis(
   noun: string,
   axis: unknown,
   floor: BasePrimitiveAxisFloor | undefined,
-  sizeIds: ReadonlySet<string>
+  sizeIds: ReadonlySet<string>,
+  mode: ValidationMode = 'baseline'
 ): void {
   const axisLabel = `${label}.${key}`;
   if (!isRecord(axis)) {
@@ -475,7 +479,10 @@ function validateAxis(
     });
   }
   if (!floor) return;
-  const missing = floor.values.filter(id => !ids.has(id));
+  const requiredValues = mode === 'strict' && floor.strictValues
+    ? [...floor.values, ...floor.strictValues]
+    : floor.values;
+  const missing = requiredValues.filter(id => !ids.has(id));
   if (missing.length > 0) {
     issues.push({
       ruleId: 'primitive-locked-field',

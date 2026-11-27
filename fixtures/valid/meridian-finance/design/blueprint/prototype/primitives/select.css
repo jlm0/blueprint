@@ -35,6 +35,8 @@
 
 [data-blueprint-primitive="select"][data-blueprint-state="value"] .select__value--value,
 [data-blueprint-primitive="select"][data-blueprint-state="open"] .select__value--value,
+[data-blueprint-primitive="select"][data-blueprint-state="focused"] .select__value--value,
+[data-blueprint-primitive="select"][data-blueprint-state="invalid"] .select__value--value,
 [data-blueprint-primitive="select"][data-blueprint-state="disabled"] .select__value--value {
   display: inline;
 }
@@ -47,9 +49,16 @@
   transition: transform var(--app-motion-state);
 }
 
-[data-blueprint-primitive="select"][data-blueprint-state="open"] .select__field {
+[data-blueprint-primitive="select"][data-blueprint-state="open"] .select__field,
+[data-blueprint-primitive="select"][data-blueprint-state="focused"] .select__field,
+[data-blueprint-primitive="select"] .select__field:focus-visible {
   border-color: var(--app-color-focus-ring);
   box-shadow: 0 0 0 var(--app-stroke-width) var(--app-color-focus-ring);
+}
+
+[data-blueprint-primitive="select"][data-blueprint-state="invalid"] .select__field {
+  border-color: var(--app-color-destructive);
+  box-shadow: 0 0 0 var(--app-stroke-width-focus) var(--app-color-destructive);
 }
 
 [data-blueprint-primitive="select"][data-blueprint-state="open"] .select__chevron {

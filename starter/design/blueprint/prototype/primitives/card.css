@@ -27,6 +27,8 @@
 [data-blueprint-primitive="card"] {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
   gap: var(--app-space-2);
   box-sizing: border-box;
   padding: var(--app-space-4);
@@ -40,11 +42,15 @@
 
 .card__head {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: var(--app-space-1);
 }
 
 .card__eyebrow,
 .card__meta {
+  max-width: 100%;
+  min-width: 0;
   overflow: hidden;
   color: var(--app-color-muted);
   font: var(--app-type-caption);
@@ -55,6 +61,7 @@
 }
 
 .card__title {
+  min-width: 0;
   overflow-wrap: anywhere;
   font: var(--app-type-heading);
   letter-spacing: var(--app-type-heading-tracking);
@@ -62,7 +69,9 @@
 }
 
 .card__body {
+  min-width: 0;
   margin: 0;
+  overflow-wrap: anywhere;
   color: var(--app-color-muted);
   font: var(--app-type-body);
   letter-spacing: var(--app-type-body-tracking);
@@ -71,6 +80,7 @@
 
 .card__foot {
   display: flex;
+  min-width: 0;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
@@ -79,6 +89,8 @@
 
 .card__action {
   display: inline-flex;
+  max-width: 100%;
+  flex: none;
   align-items: center;
   gap: var(--app-space-1);
   color: var(--app-color-foreground);

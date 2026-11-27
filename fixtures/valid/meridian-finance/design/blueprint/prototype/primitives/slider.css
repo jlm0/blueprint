@@ -36,6 +36,7 @@
   transition: border-color var(--app-motion-state);
 }
 
+[data-blueprint-primitive="slider"][data-blueprint-state="focus"] .slider__thumb,
 [data-blueprint-primitive="slider"]:focus-visible .slider__thumb {
   outline: var(--app-stroke-width-strong) var(--app-stroke-style) var(--app-color-focus-ring);
   outline-offset: var(--app-stroke-width-focus);

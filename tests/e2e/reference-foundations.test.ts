@@ -241,7 +241,7 @@ describe('reference foundation suites in Chromium', () => {
         });
         assert.equal(btn.width, '3px');
         assert.notEqual(btn.shadow, 'none');
-        assert.equal(btn.duration, '0s, 0s, 0s, 0s');
+        assert.equal(btn.duration, '0s');
         assert.equal(btn.transform, 'uppercase');
 
         await renderPrimitive(page, bundle, 'card');

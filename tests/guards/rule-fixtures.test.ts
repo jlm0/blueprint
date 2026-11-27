@@ -1093,7 +1093,7 @@ describe('the forms that AGENTS.md documents', () => {
   }
 });
 
-const TOKEN_VALUE_CASES: ReadonlyArray<{ id: string; type: string; bad: string; good: readonly string[] }> = [
+const TOKEN_VALUE_CASES: ReadonlyArray<{ id: string; type: string; bad: string; good: readonly string[]; fixture?: string }> = [
   { id: 'background', type: 'color', bad: '12px', good: ['#fff', 'rgb(250 250 250)', 'hsl(0 0% 98%)', 'oklch(98% 0 0)', 'color(srgb 0.98 0.98 0.98)', 'color-mix(in srgb, white 98%, black)'] },
   { id: 'space-1', type: 'space', bad: 'red', good: ['4px', '0', '0.25rem', '50%', 'calc(2px + 2px)'] },
   { id: 'control-sm', type: 'size', bad: 'auto', good: ['32px', '2rem', 'calc(1rem * 2)'] },
@@ -1101,15 +1101,15 @@ const TOKEN_VALUE_CASES: ReadonlyArray<{ id: string; type: string; bad: string; 
   { id: 'width', type: 'stroke', bad: '1.5', good: ['1px', '0', 'calc(1px * 2)', 'solid', 'dashed', 'double', 'none'] },
   { id: 'opacity', type: 'surface', bad: '150%', good: ['100%', '72%', 'none', 'blur(12px)', 'blur(16px) saturate(180%)'] },
   { id: 'body', type: 'typography', bad: '#123456', good: ['400 14px/1.5 var(--app-font-body)', '400 clamp(64px, 10.5vw, 152px)/0.9 var(--app-font-body)', 'var(--app-type-body-weight) var(--app-type-body-size)/var(--app-type-body-line-height) var(--app-font-body)', '14px', '0.5em', '600', '1.4', 'uppercase', 'normal', 'ui-sans-serif, sans-serif'] },
-  { id: 'press', type: 'motion', bad: '12px', good: ['120ms ease-out', '160ms', 'ease', 'cubic-bezier(0.2, 0, 0, 1)'] }
+  { id: 'press', type: 'motion', bad: '12px', good: ['120ms ease-out', '160ms', 'ease', 'cubic-bezier(0.2, 0, 0, 1)'], fixture: MERIDIAN }
 ];
 
 describe('token values parse by type', () => {
-  for (const { id, type, bad, good } of TOKEN_VALUE_CASES) {
+  for (const { id, type, bad, good, fixture } of TOKEN_VALUE_CASES) {
     it(`${type} refuses "${bad}"`, async () => {
       const errors = await baselineErrors(project => project.token(id, token => {
         token.value = bad;
-      }));
+      }), fixture);
       assert.ok(errors.some(error => error.includes(`value "${bad}" is not`) && error.includes(`does not fit type "${type}"`) && error.includes('Fix: ')), errors.join('\n'));
     });
 
@@ -1117,7 +1117,7 @@ describe('token values parse by type', () => {
       it(`${type} accepts "${value}"`, async () => {
         const errors = await baselineErrors(project => project.token(id, token => {
           token.value = value;
-        }));
+        }), fixture);
         assert.deepEqual(errors.filter(error => error.includes('does not fit type')), []);
       });
     }

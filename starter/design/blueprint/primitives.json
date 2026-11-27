@@ -142,8 +142,7 @@
         "stroke",
         "surface",
         "size",
-        "typography",
-        "motion"
+        "typography"
       ],
       "tokenRoles": {
         "color.primary": "background",
@@ -155,7 +154,6 @@
         "size.control-md": "height",
         "shape.radius-md": "radius",
         "typography.body": "label",
-        "motion.state": "state-transition",
         "size.control-sm": "small-height",
         "size.control-lg": "large-height",
         "size.icon-sm": "icon-size",
@@ -305,8 +303,7 @@
         "stroke",
         "surface",
         "size",
-        "typography",
-        "motion"
+        "typography"
       ],
       "tokenRoles": {
         "color.surface": "field-background",
@@ -320,7 +317,6 @@
         "shape.radius-md": "radius",
         "typography.body": "text",
         "typography.label": "label",
-        "motion.state": "state-transition",
         "typography.body-tracking": "body-tracking",
         "typography.body-case": "body-case",
         "typography.label-tracking": "label-tracking",
@@ -432,8 +428,7 @@
         "stroke",
         "surface",
         "size",
-        "typography",
-        "motion"
+        "typography"
       ],
       "tokenRoles": {
         "color.surface": "box-background",
@@ -443,7 +438,6 @@
         "size.icon-sm": "box-size",
         "shape.radius-sm": "radius",
         "typography.body": "label",
-        "motion.state": "state-transition",
         "typography.body-tracking": "body-tracking",
         "typography.body-case": "body-case",
         "stroke.width": "stroke-width",
@@ -551,8 +545,7 @@
         "shape",
         "stroke",
         "size",
-        "typography",
-        "motion"
+        "typography"
       ],
       "tokenRoles": {
         "color.border-strong": "off-track",
@@ -561,7 +554,6 @@
         "color.on-primary": "on-thumb",
         "shape.radius-full": "radius",
         "shape.shadow-sm": "thumb-elevation",
-        "motion.state": "state-transition",
         "typography.body-tracking": "body-tracking",
         "typography.body-case": "body-case",
         "stroke.width-focus": "focus-stroke-width",
@@ -628,6 +620,16 @@
             "id": "focused",
             "name": "Focused",
             "description": "The next empty cell has focus."
+          },
+          {
+            "id": "invalid",
+            "name": "Invalid",
+            "description": "The entered code failed validation."
+          },
+          {
+            "id": "disabled",
+            "name": "Disabled",
+            "description": "Cannot be edited right now."
           }
         ]
       },
@@ -648,8 +650,7 @@
         "stroke",
         "surface",
         "size",
-        "typography",
-        "motion"
+        "typography"
       ],
       "tokenRoles": {
         "color.surface": "cell-background",
@@ -660,14 +661,14 @@
         "size.control-lg": "cell-height",
         "shape.radius-md": "cell-radius",
         "typography.title": "digit",
-        "motion.state": "state-transition",
         "stroke.width": "stroke-width",
         "stroke.style": "stroke-style",
         "surface.opacity": "surface-opacity",
         "surface.blur": "surface-blur",
         "typography.title-tracking": "title-tracking",
         "typography.title-case": "title-case",
-        "stroke.width-focus": "focus-stroke-width"
+        "stroke.width-focus": "focus-stroke-width",
+        "color.destructive": "invalid-border"
       },
       "accessibility": "A fixed-length passcode input announced as one field with a visible focus cell and caret.",
       "notes": [],
@@ -734,6 +735,11 @@
             "id": "disabled",
             "name": "Disabled",
             "description": "Shows its value but cannot be dragged."
+          },
+          {
+            "id": "focus",
+            "name": "Focus",
+            "description": "The thumb holds keyboard focus."
           }
         ]
       },
@@ -752,8 +758,7 @@
         "space",
         "shape",
         "stroke",
-        "size",
-        "motion"
+        "size"
       ],
       "tokenRoles": {
         "color.border": "track",
@@ -763,10 +768,10 @@
         "color.surface": "thumb",
         "size.icon-sm": "thumb-size",
         "shape.radius-full": "radius",
-        "motion.state": "state-transition",
         "stroke.width-strong": "strong-stroke-width",
         "stroke.style": "stroke-style",
-        "stroke.width-focus": "focus-stroke-width"
+        "stroke.width-focus": "focus-stroke-width",
+        "color.focus-ring": "focus-ring"
       },
       "accessibility": "A range control exposing its value, minimum, and maximum with a keyboard-operable thumb.",
       "notes": [],
@@ -1027,7 +1032,18 @@
       "platforms": [
         "mobile"
       ],
-      "uses": [],
+      "uses": [
+        {
+          "kind": "primitive",
+          "id": "back-button",
+          "reason": "Provides the back navigation action."
+        },
+        {
+          "kind": "primitive",
+          "id": "button",
+          "reason": "Provides the trailing icon action."
+        }
+      ],
       "variants": {
         "default": "back-and-right",
         "values": [
@@ -1136,7 +1152,13 @@
       "platforms": [
         "mobile"
       ],
-      "uses": [],
+      "uses": [
+        {
+          "kind": "primitive",
+          "id": "icon",
+          "reason": "Renders the back arrow glyph."
+        }
+      ],
       "variants": {
         "default": "default",
         "values": [
@@ -1174,6 +1196,16 @@
             "id": "disabled",
             "name": "Disabled",
             "description": "Cannot go back right now."
+          },
+          {
+            "id": "pressed",
+            "name": "Pressed",
+            "description": "A pointer or key holds it down."
+          },
+          {
+            "id": "focus",
+            "name": "Focus",
+            "description": "It holds keyboard focus."
           }
         ]
       },
@@ -1311,7 +1343,18 @@
       "platforms": [
         "mobile"
       ],
-      "uses": [],
+      "uses": [
+        {
+          "kind": "primitive",
+          "id": "row-layout",
+          "reason": "Arranges each row."
+        },
+        {
+          "kind": "primitive",
+          "id": "badge",
+          "reason": "Shows the row status badge."
+        }
+      ],
       "variants": {
         "default": "grouped",
         "values": [
@@ -1409,7 +1452,18 @@
       "platforms": [
         "mobile"
       ],
-      "uses": [],
+      "uses": [
+        {
+          "kind": "primitive",
+          "id": "row-layout",
+          "reason": "Arranges leading, body, and trailing row content."
+        },
+        {
+          "kind": "primitive",
+          "id": "icon",
+          "reason": "Renders the trailing chevron."
+        }
+      ],
       "variants": {
         "default": "standalone",
         "values": [
@@ -1451,7 +1505,22 @@
           {
             "id": "default",
             "name": "Default",
-            "description": "The only state."
+            "description": "At rest, ready to press."
+          },
+          {
+            "id": "pressed",
+            "name": "Pressed",
+            "description": "A pointer or key holds it down."
+          },
+          {
+            "id": "focus",
+            "name": "Focus",
+            "description": "It holds keyboard focus."
+          },
+          {
+            "id": "disabled",
+            "name": "Disabled",
+            "description": "Cannot be pressed right now."
           }
         ]
       },
@@ -1527,7 +1596,13 @@
         "mobile",
         "desktop"
       ],
-      "uses": [],
+      "uses": [
+        {
+          "kind": "primitive",
+          "id": "icon",
+          "reason": "Renders the default leading glyph."
+        }
+      ],
       "variants": {
         "default": "default",
         "values": [
@@ -1561,11 +1636,39 @@
       "unsupported": [],
       "slots": [
         {
+          "id": "leading",
+          "name": "Leading",
+          "description": "An optional leading glyph or avatar.",
+          "accepts": [
+            "graphic",
+            "primitive:icon"
+          ]
+        },
+        {
           "id": "title",
           "name": "Title",
           "description": "The main line of the body.",
           "accepts": [
             "text"
+          ]
+        },
+        {
+          "id": "subtitle",
+          "name": "Subtitle",
+          "description": "An optional second line below the title.",
+          "accepts": [
+            "text"
+          ]
+        },
+        {
+          "id": "trailing",
+          "name": "Trailing",
+          "description": "An optional trailing label or accessory.",
+          "accepts": [
+            "text",
+            "graphic",
+            "primitive:icon",
+            "primitive:badge"
           ]
         }
       ],
@@ -1843,6 +1946,11 @@
             "id": "accent",
             "name": "Accent",
             "description": "The accent color, to draw the eye."
+          },
+          {
+            "id": "inherit",
+            "name": "Inherit",
+            "description": "Adds no box, so the glyph takes its size and color from the element around it."
           }
         ]
       },
@@ -1994,7 +2102,13 @@
         "mobile",
         "desktop"
       ],
-      "uses": [],
+      "uses": [
+        {
+          "kind": "primitive",
+          "id": "button",
+          "reason": "Renders the cancel and confirmation actions."
+        }
+      ],
       "variants": {
         "default": "neutral",
         "values": [
@@ -2114,7 +2228,18 @@
         "mobile",
         "desktop"
       ],
-      "uses": [],
+      "uses": [
+        {
+          "kind": "primitive",
+          "id": "separator",
+          "reason": "Divides action groups."
+        },
+        {
+          "kind": "primitive",
+          "id": "icon",
+          "reason": "Renders the checked item glyph."
+        }
+      ],
       "variants": {
         "default": "default",
         "values": [
@@ -2216,7 +2341,13 @@
       "platforms": [
         "mobile"
       ],
-      "uses": [],
+      "uses": [
+        {
+          "kind": "primitive",
+          "id": "button",
+          "reason": "Renders the close, done, and footer actions."
+        }
+      ],
       "variants": {
         "default": "navbar",
         "values": [
@@ -2518,8 +2649,7 @@
         "stroke",
         "surface",
         "size",
-        "typography",
-        "motion"
+        "typography"
       ],
       "tokenRoles": {
         "color.surface": "ring-background",
@@ -2528,7 +2658,6 @@
         "size.icon-sm": "ring-size",
         "shape.radius-full": "radius",
         "typography.body": "label",
-        "motion.state": "state-transition",
         "typography.body-tracking": "body-tracking",
         "typography.body-case": "body-case",
         "stroke.width": "stroke-width",
@@ -2560,7 +2689,13 @@
         "mobile",
         "desktop"
       ],
-      "uses": [],
+      "uses": [
+        {
+          "kind": "primitive",
+          "id": "icon",
+          "reason": "Renders the dropdown chevron."
+        }
+      ],
       "variants": {
         "default": "default",
         "values": [
@@ -2603,6 +2738,16 @@
             "id": "disabled",
             "name": "Disabled",
             "description": "Cannot be opened right now."
+          },
+          {
+            "id": "focused",
+            "name": "Focused",
+            "description": "Holds keyboard focus while closed."
+          },
+          {
+            "id": "invalid",
+            "name": "Invalid",
+            "description": "The choice failed validation."
           }
         ]
       },
@@ -2640,8 +2785,7 @@
         "stroke",
         "surface",
         "size",
-        "typography",
-        "motion"
+        "typography"
       ],
       "tokenRoles": {
         "color.surface": "field-background",
@@ -2655,7 +2799,6 @@
         "shape.radius-md": "radius",
         "shape.shadow-md": "listbox-elevation",
         "typography.body": "text",
-        "motion.state": "state-transition",
         "typography.body-tracking": "body-tracking",
         "typography.body-case": "body-case",
         "stroke.width": "stroke-width",
@@ -2665,7 +2808,8 @@
         "stroke.width-focus": "focus-stroke-width",
         "surface.raised-opacity": "raised-surface-opacity",
         "surface.raised-blur": "raised-surface-blur",
-        "typography.label-weight": "label-weight"
+        "typography.label-weight": "label-weight",
+        "color.destructive": "invalid-border"
       },
       "accessibility": "A named listbox that is reachable by keyboard. Assistive technology reads its value and whether it is open.",
       "notes": [],
@@ -2727,6 +2871,11 @@
             "id": "disabled",
             "name": "Disabled",
             "description": "One tab cannot be selected right now."
+          },
+          {
+            "id": "focus",
+            "name": "Focus",
+            "description": "One tab holds keyboard focus."
           }
         ]
       },
@@ -2736,6 +2885,14 @@
           "id": "tabs",
           "name": "Tabs",
           "description": "The tab labels, in order.",
+          "accepts": [
+            "text"
+          ]
+        },
+        {
+          "id": "default",
+          "name": "Content",
+          "description": "Tab elements that replace the sample tabs, each with role tab and aria-selected.",
           "accepts": [
             "text"
           ]
@@ -2754,8 +2911,7 @@
         "space",
         "shape",
         "stroke",
-        "typography",
-        "motion"
+        "typography"
       ],
       "tokenRoles": {
         "color.foreground": "selected-label",
@@ -2764,7 +2920,6 @@
         "color.border": "track-rule",
         "space.space-3": "inline-padding",
         "typography.body": "label",
-        "motion.state": "state-transition",
         "stroke.width": "stroke-width",
         "stroke.style-divider": "divider-stroke-style",
         "typography.body-tracking": "body-tracking",
@@ -2774,7 +2929,8 @@
         "typography.label-case": "label-case",
         "stroke.width-strong": "strong-stroke-width",
         "stroke.width-focus": "focus-stroke-width",
-        "stroke.style": "stroke-style"
+        "stroke.style": "stroke-style",
+        "color.focus-ring": "focus-ring"
       },
       "accessibility": "A tablist. Assistive technology reads which tab is selected and which tabs are disabled.",
       "notes": [],
@@ -2798,7 +2954,13 @@
         "mobile",
         "desktop"
       ],
-      "uses": [],
+      "uses": [
+        {
+          "kind": "primitive",
+          "id": "button",
+          "reason": "Renders the default inline action."
+        }
+      ],
       "variants": {
         "default": "default",
         "values": [
@@ -2854,7 +3016,8 @@
           "name": "Action",
           "description": "An optional follow-up, such as Undo.",
           "accepts": [
-            "text"
+            "text",
+            "primitive:button"
           ]
         }
       ],
@@ -3008,8 +3171,7 @@
         "shape",
         "stroke",
         "surface",
-        "typography",
-        "motion"
+        "typography"
       ],
       "tokenRoles": {
         "color.surface": "field-background",
@@ -3022,7 +3184,6 @@
         "typography.body": "text",
         "typography.label": "label",
         "typography.caption": "hint",
-        "motion.state": "state-transition",
         "typography.body-tracking": "body-tracking",
         "typography.body-case": "body-case",
         "typography.label-tracking": "label-tracking",
@@ -3057,7 +3218,13 @@
         "mobile",
         "desktop"
       ],
-      "uses": [],
+      "uses": [
+        {
+          "kind": "primitive",
+          "id": "icon",
+          "reason": "Renders the fallback person glyph."
+        }
+      ],
       "variants": {
         "default": "default",
         "values": [
@@ -3235,8 +3402,7 @@
         "space",
         "shape",
         "stroke",
-        "typography",
-        "motion"
+        "typography"
       ],
       "tokenRoles": {
         "color.border": "track",
@@ -3245,7 +3411,6 @@
         "color.muted": "value",
         "shape.radius-full": "radius",
         "typography.label": "label",
-        "motion.state": "value-transition",
         "typography.label-tracking": "label-tracking",
         "typography.label-case": "label-case"
       },
@@ -3368,7 +3533,13 @@
         "mobile",
         "desktop"
       ],
-      "uses": [],
+      "uses": [
+        {
+          "kind": "primitive",
+          "id": "icon",
+          "reason": "Renders the alert status glyph."
+        }
+      ],
       "variants": {
         "default": "info",
         "values": [
@@ -3527,6 +3698,11 @@
             "id": "disabled",
             "name": "Disabled",
             "description": "One option cannot be selected right now."
+          },
+          {
+            "id": "focus",
+            "name": "Focus",
+            "description": "One option holds keyboard focus."
           }
         ]
       },
@@ -3536,6 +3712,14 @@
           "id": "options",
           "name": "Options",
           "description": "The option labels, in order.",
+          "accepts": [
+            "text"
+          ]
+        },
+        {
+          "id": "default",
+          "name": "Content",
+          "description": "Option elements that replace the sample options, each with role radio and aria-checked.",
           "accepts": [
             "text"
           ]
@@ -3556,8 +3740,7 @@
         "stroke",
         "surface",
         "size",
-        "typography",
-        "motion"
+        "typography"
       ],
       "tokenRoles": {
         "color.surface-muted": "track",
@@ -3567,7 +3750,6 @@
         "shape.radius-md": "radius",
         "shape.shadow-sm": "selected-elevation",
         "typography.body": "label",
-        "motion.state": "state-transition",
         "stroke.width": "stroke-width",
         "stroke.style": "stroke-style",
         "surface.opacity": "surface-opacity",
@@ -3576,7 +3758,9 @@
         "typography.body-case": "body-case",
         "typography.label-weight": "label-weight",
         "typography.label-tracking": "label-tracking",
-        "typography.label-case": "label-case"
+        "typography.label-case": "label-case",
+        "color.focus-ring": "focus-ring",
+        "stroke.width-focus": "focus-stroke-width"
       },
       "accessibility": "A radiogroup whose options are radios named by their visible labels.",
       "notes": [],
@@ -3637,6 +3821,11 @@
             "id": "selected",
             "name": "Selected",
             "description": "The row is selected."
+          },
+          {
+            "id": "focus",
+            "name": "Focus",
+            "description": "The row holds keyboard focus."
           }
         ]
       },
@@ -3646,6 +3835,14 @@
           "id": "cells",
           "name": "Cells",
           "description": "The cell contents, in column order.",
+          "accepts": [
+            "text"
+          ]
+        },
+        {
+          "id": "default",
+          "name": "Content",
+          "description": "Cell elements that replace the sample cells, each with role cell.",
           "accepts": [
             "text"
           ]
@@ -3684,7 +3881,9 @@
         "typography.label-weight": "label-weight",
         "typography.label-tracking": "label-tracking",
         "typography.label-case": "label-case",
-        "stroke.width-strong": "strong-stroke-width"
+        "stroke.width-strong": "strong-stroke-width",
+        "color.focus-ring": "focus-ring",
+        "stroke.width-focus": "focus-stroke-width"
       },
       "accessibility": "A table row of cells inside a table or grid.",
       "notes": [],

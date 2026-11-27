@@ -1,11 +1,22 @@
 [data-blueprint-primitive="switch"] {
   display: inline-flex;
+  max-width: 100%;
   align-items: center;
   gap: var(--app-space-2);
+  box-sizing: border-box;
   color: var(--app-color-foreground);
   font: var(--app-type-body);
   letter-spacing: var(--app-type-body-tracking);
   text-transform: var(--app-type-body-case);
+}
+
+.switch__label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.switch__label:is(:empty, :has(> :empty:only-child)) {
+  display: none;
 }
 
 .switch__track {
@@ -18,7 +29,6 @@
   border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border-strong);
   border-radius: var(--app-radius-full);
   background: var(--app-color-border-strong);
-  transition: background-color var(--app-motion-state);
 }
 
 .switch__thumb {
@@ -30,9 +40,6 @@
   border-radius: var(--app-radius-full);
   background: var(--app-color-surface);
   box-shadow: var(--app-shadow-sm);
-  transition:
-    transform var(--app-motion-state),
-    background-color var(--app-motion-state);
 }
 
 [data-blueprint-primitive="switch"][data-blueprint-state="on"] .switch__track,
@@ -57,11 +64,4 @@
 [data-blueprint-primitive="switch"][data-blueprint-state="disabled-on"] {
   cursor: not-allowed;
   opacity: 0.5;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .switch__track,
-  .switch__thumb {
-    transition: none;
-  }
 }
