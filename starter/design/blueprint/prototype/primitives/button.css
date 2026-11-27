@@ -1,6 +1,7 @@
 [data-blueprint-primitive="button"] {
   position: relative;
   display: inline-flex;
+  max-width: 100%;
   min-height: var(--app-size-control-md);
   align-items: center;
   justify-content: center;
@@ -15,14 +16,10 @@
   font: var(--app-type-body);
   font-weight: var(--app-type-label-weight);
   letter-spacing: var(--app-type-label-tracking);
+  text-align: center;
   text-transform: var(--app-type-label-case);
-  white-space: nowrap;
+  white-space: normal;
   cursor: pointer;
-  transition:
-    background-color var(--app-motion-state),
-    border-color var(--app-motion-state),
-    color var(--app-motion-state),
-    opacity var(--app-motion-state);
 }
 
 [data-blueprint-primitive="button"][data-blueprint-variant~="secondary"] {
@@ -71,8 +68,9 @@
 
 .button__label {
   display: inline-flex;
+  min-width: 0;
   align-items: center;
-  transition: opacity var(--app-motion-state);
+  overflow-wrap: anywhere;
 }
 
 .button__icon {
@@ -80,7 +78,6 @@
   width: var(--app-size-icon-sm);
   height: var(--app-size-icon-sm);
   flex: none;
-  transition: opacity var(--app-motion-state);
 }
 
 .button__icon svg {
@@ -181,11 +178,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-blueprint-primitive="button"],
-  .button__label,
-  .button__icon,
   .button__spinner {
-    transition: none;
     animation: none;
   }
 }

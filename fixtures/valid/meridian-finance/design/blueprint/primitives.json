@@ -767,6 +767,16 @@
             "id": "focused",
             "name": "Focused",
             "description": "The next empty cell has focus."
+          },
+          {
+            "id": "invalid",
+            "name": "Invalid",
+            "description": "The entered code failed validation."
+          },
+          {
+            "id": "disabled",
+            "name": "Disabled",
+            "description": "Cannot be edited right now."
           }
         ]
       },
@@ -798,7 +808,8 @@
         "size.control-lg": "cell-height",
         "shape.radius-md": "cell-radius",
         "typography.title": "digit",
-        "motion.state": "state-transition"
+        "motion.state": "state-transition",
+        "color.destructive": "invalid-border"
       },
       "accessibility": "A fixed-length passcode input announced as one field with a visible focus cell and caret.",
       "notes": [],
@@ -889,6 +900,11 @@
             "id": "disabled",
             "name": "Disabled",
             "description": "Shows its value but cannot be dragged."
+          },
+          {
+            "id": "focus",
+            "name": "Focus",
+            "description": "The thumb holds keyboard focus."
           }
         ]
       },
@@ -1235,7 +1251,18 @@
       "platforms": [
         "mobile"
       ],
-      "uses": [],
+      "uses": [
+        {
+          "kind": "primitive",
+          "id": "back-button",
+          "reason": "Provides the back navigation action."
+        },
+        {
+          "kind": "primitive",
+          "id": "button",
+          "reason": "Provides the trailing icon action."
+        }
+      ],
       "variants": {
         "default": "back-and-right",
         "values": [
@@ -1402,6 +1429,16 @@
             "id": "disabled",
             "name": "Disabled",
             "description": "Cannot go back right now."
+          },
+          {
+            "id": "pressed",
+            "name": "Pressed",
+            "description": "A pointer or key holds it down."
+          },
+          {
+            "id": "focus",
+            "name": "Focus",
+            "description": "It holds keyboard focus."
           }
         ]
       },
@@ -1728,7 +1765,22 @@
           {
             "id": "default",
             "name": "Default",
-            "description": "The only state."
+            "description": "At rest, ready to press."
+          },
+          {
+            "id": "pressed",
+            "name": "Pressed",
+            "description": "A pointer or key holds it down."
+          },
+          {
+            "id": "focus",
+            "name": "Focus",
+            "description": "It holds keyboard focus."
+          },
+          {
+            "id": "disabled",
+            "name": "Disabled",
+            "description": "Cannot be pressed right now."
           }
         ]
       },
@@ -2440,7 +2492,13 @@
         "mobile",
         "desktop"
       ],
-      "uses": [],
+      "uses": [
+        {
+          "kind": "primitive",
+          "id": "button",
+          "reason": "Renders the cancel and confirmation actions."
+        }
+      ],
       "variants": {
         "default": "neutral",
         "values": [
@@ -2572,7 +2630,13 @@
         "mobile",
         "desktop"
       ],
-      "uses": [],
+      "uses": [
+        {
+          "kind": "primitive",
+          "id": "separator",
+          "reason": "Divides action groups."
+        }
+      ],
       "variants": {
         "default": "default",
         "values": [
@@ -2688,7 +2752,13 @@
       "platforms": [
         "mobile"
       ],
-      "uses": [],
+      "uses": [
+        {
+          "kind": "primitive",
+          "id": "button",
+          "reason": "Renders the close, done, and footer actions."
+        }
+      ],
       "variants": {
         "default": "navbar",
         "values": [
@@ -3132,6 +3202,16 @@
             "id": "disabled",
             "name": "Disabled",
             "description": "Cannot be opened right now."
+          },
+          {
+            "id": "focused",
+            "name": "Focused",
+            "description": "Holds keyboard focus while closed."
+          },
+          {
+            "id": "invalid",
+            "name": "Invalid",
+            "description": "The choice failed validation."
           }
         ]
       },
@@ -3183,7 +3263,8 @@
         "shape.radius-md": "radius",
         "shape.shadow-md": "listbox-elevation",
         "typography.body": "text",
-        "motion.state": "state-transition"
+        "motion.state": "state-transition",
+        "color.destructive": "invalid-border"
       },
       "accessibility": "A named listbox that is reachable by keyboard. Assistive technology reads its value and whether it is open.",
       "notes": [],
@@ -3278,6 +3359,11 @@
             "id": "disabled",
             "name": "Disabled",
             "description": "One tab cannot be selected right now."
+          },
+          {
+            "id": "focus",
+            "name": "Focus",
+            "description": "One tab holds keyboard focus."
           }
         ]
       },
@@ -4254,6 +4340,11 @@
             "id": "disabled",
             "name": "Disabled",
             "description": "One option cannot be selected right now."
+          },
+          {
+            "id": "focus",
+            "name": "Focus",
+            "description": "One option holds keyboard focus."
           }
         ]
       },
@@ -4404,6 +4495,11 @@
             "id": "selected",
             "name": "Selected",
             "description": "The row is selected."
+          },
+          {
+            "id": "focus",
+            "name": "Focus",
+            "description": "The row holds keyboard focus."
           }
         ]
       },
@@ -4448,7 +4544,8 @@
         "color.hover": "hover-layer",
         "color.surface-muted": "selected-background",
         "size.control-lg": "row-height",
-        "typography.body": "cell"
+        "typography.body": "cell",
+        "color.focus-ring": "focus-ring"
       },
       "accessibility": "A table row of cells inside a table or grid.",
       "notes": [],

@@ -1,5 +1,7 @@
 [data-blueprint-primitive="context-menu"] {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: calc(var(--app-space-1) / 4);
   box-sizing: border-box;
   padding: var(--app-space-1);
@@ -20,6 +22,7 @@
 .context-menu__item {
   position: relative;
   display: flex;
+  min-width: 0;
   min-height: var(--app-size-control-sm);
   align-items: center;
   gap: var(--app-space-2);
@@ -36,12 +39,27 @@
   position: absolute;
   top: 50%;
   left: var(--app-space-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: var(--app-size-icon-sm);
   height: var(--app-size-icon-sm);
-  transform: translateY(-50%);
+  translate: 0 -50%;
+}
+
+.context-menu__check-glyph {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.context-menu__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .context-menu__shortcut {
+  flex: none;
   margin-left: auto;
   color: var(--app-color-muted);
   font: var(--app-type-caption);
@@ -55,10 +73,8 @@
 }
 
 .context-menu__separator {
-  height: 0;
+  width: auto;
   margin: var(--app-space-1) calc(var(--app-space-1) * -1);
-  border: 0;
-  border-top: var(--app-stroke-width) var(--app-stroke-style-divider) var(--app-color-border);
 }
 
 [data-blueprint-primitive="context-menu"][data-blueprint-state="default"] .context-menu__item--default,

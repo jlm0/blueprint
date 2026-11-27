@@ -1,8 +1,10 @@
 [data-blueprint-primitive="otp-input"] {
   display: flex;
+  max-width: 100%;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--app-space-2);
+  box-sizing: border-box;
 }
 
 .otp-input__cell {
@@ -26,9 +28,6 @@
   letter-spacing: var(--app-type-title-tracking);
   text-transform: var(--app-type-title-case);
   font-variant-numeric: tabular-nums;
-  transition:
-    border-color var(--app-motion-state),
-    box-shadow var(--app-motion-state);
 }
 
 .otp-input__digit {
@@ -36,6 +35,7 @@
 }
 
 [data-blueprint-primitive="otp-input"][data-blueprint-state="filled"] .otp-input__digit,
+[data-blueprint-primitive="otp-input"][data-blueprint-state="invalid"] .otp-input__digit,
 [data-blueprint-primitive="otp-input"][data-blueprint-state="focused"] .otp-input__cell:nth-child(-n + 2) .otp-input__digit {
   opacity: 1;
 }
@@ -54,6 +54,16 @@
   animation: bp-otp-caret 1.1s steps(1) infinite;
 }
 
+[data-blueprint-primitive="otp-input"][data-blueprint-state="invalid"] .otp-input__cell {
+  border-color: var(--app-color-destructive);
+  box-shadow: 0 0 0 var(--app-stroke-width-focus) var(--app-color-destructive);
+}
+
+[data-blueprint-primitive="otp-input"][data-blueprint-state="disabled"] {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
 @keyframes bp-otp-caret {
   0%,
   54% {
@@ -66,10 +76,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .otp-input__cell {
-    transition: none;
-  }
-
   [data-blueprint-primitive="otp-input"][data-blueprint-state="focused"] .otp-input__cell:nth-child(3)::after {
     animation: none;
   }

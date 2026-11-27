@@ -2,6 +2,7 @@
   display: inline-flex;
   width: var(--app-size-control-md);
   height: var(--app-size-control-md);
+  flex: none;
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
@@ -16,7 +17,7 @@
   cursor: pointer;
 }
 
-[data-blueprint-primitive="back-button"] svg {
+.back-button__glyph {
   display: block;
   width: var(--app-size-icon-md);
   height: var(--app-size-icon-md);
@@ -26,10 +27,12 @@
   background-image: linear-gradient(var(--app-color-hover), var(--app-color-hover));
 }
 
+[data-blueprint-primitive="back-button"][data-blueprint-state="pressed"],
 [data-blueprint-primitive="back-button"]:not([data-blueprint-state="disabled"]):active {
   background-image: linear-gradient(var(--app-color-pressed), var(--app-color-pressed));
 }
 
+[data-blueprint-primitive="back-button"][data-blueprint-state="focus"],
 [data-blueprint-primitive="back-button"]:focus-visible {
   outline: var(--app-stroke-width-focus) var(--app-stroke-style) var(--app-color-focus-ring);
   outline-offset: var(--app-stroke-width-focus);
@@ -41,7 +44,7 @@
   border-radius: var(--app-radius-md);
 }
 
-[data-blueprint-primitive="back-button"][data-blueprint-size="sm"] svg {
+[data-blueprint-primitive="back-button"][data-blueprint-size="sm"] .back-button__glyph {
   width: var(--app-size-icon-sm);
   height: var(--app-size-icon-sm);
 }

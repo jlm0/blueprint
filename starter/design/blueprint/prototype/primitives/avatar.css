@@ -7,6 +7,7 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
+  overflow: hidden;
   border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: var(--app-radius-full);
   color: var(--app-color-on-secondary);
@@ -19,8 +20,16 @@
 
 .avatar__fallback {
   display: none;
+  align-items: center;
+  justify-content: center;
   width: var(--app-size-icon-md);
   height: var(--app-size-icon-md);
+}
+
+.avatar__fallback-glyph {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .avatar__status {
@@ -44,7 +53,10 @@
   background: var(--app-color-surface-muted);
 }
 
-[data-blueprint-primitive="avatar"][data-blueprint-state="fallback"] .avatar__fallback,
+[data-blueprint-primitive="avatar"][data-blueprint-state="fallback"] .avatar__fallback {
+  display: inline-flex;
+}
+
 [data-blueprint-primitive="avatar"][data-blueprint-state="status"] .avatar__status {
   display: block;
 }

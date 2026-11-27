@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 import { listCssDeclarations } from '../../src/core/css';
 import { loadProjectFromFs } from '../../src/core/load';
 import { collectProseAdvisories } from '../../src/core/prose-advisories';
-import { axisIds } from '../../src/core/reusable-contract';
+import { axisIds, isUnsupportedCombination } from '../../src/core/reusable-contract';
 import { compilePrototypeDocument } from '../../src/prototype/compiler';
 import { validateProject } from '../../src/prototype/validate-project';
 import { applyReferenceFoundation, loadReferenceFoundationSuites } from '../support/reference-foundations';
@@ -23,6 +23,7 @@ describe('starter foundations and tokenized primitives', () => {
     );
 
     const tokenIds = new Set(bundle.tokens.tokenGroups.flatMap(group => group.tokens.map(token => `${group.id}.${token.id}`)));
+    assert.equal(bundle.tokens.tokenGroups.some(group => group.id === 'motion'), false, 'starter should leave motion tokens optional');
     for (const required of [
       'stroke.width',
       'stroke.width-strong',
@@ -109,6 +110,7 @@ describe('starter foundations and tokenized primitives', () => {
         for (const variant of axisIds(primitive.variants)) {
           for (const size of axisIds(primitive.sizes)) {
             for (const state of axisIds(primitive.states)) {
+              if (isUnsupportedCombination(primitive, variant, size, state)) continue;
               const { html } = compilePrototypeDocument({
                 bundle,
                 target: { kind: 'primitive', id: primitive.id },

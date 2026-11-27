@@ -28,6 +28,7 @@ export const PRIMITIVE_GROUPS: ReadonlyArray<{ id: PrimitiveGroupId; name: strin
 export interface BasePrimitiveAxisFloor {
   default?: string;
   values: string[];
+  strictValues?: string[];
 }
 
 export interface BasePrimitiveContractEntry {
@@ -71,7 +72,7 @@ export const BASE_PRIMITIVE_CONTRACT: BasePrimitiveContractEntry[] = [
     platforms: EVERY_PLATFORM,
     variants: { default: 'primary', values: ['primary', 'secondary', 'outline', 'ghost', 'destructive', 'link'] },
     sizes: { default: 'md', values: ['md'] },
-    states: { default: 'normal', values: ['normal', 'loading', 'disabled'] },
+    states: { default: 'normal', values: ['normal', 'hover', 'focus', 'pressed', 'loading', 'disabled'] },
     slots: ['label', 'icon']
   },
   {
@@ -91,7 +92,7 @@ export const BASE_PRIMITIVE_CONTRACT: BasePrimitiveContractEntry[] = [
     platforms: EVERY_PLATFORM,
     variants: ONLY_DEFAULT,
     sizes: APP_CHOSEN,
-    states: { default: 'off', values: ['off', 'on', 'disabled', 'disabled-on'] },
+    states: { default: 'off', values: ['off', 'on', 'focus', 'disabled', 'disabled-on'] },
     slots: ['label']
   },
   {
@@ -101,7 +102,7 @@ export const BASE_PRIMITIVE_CONTRACT: BasePrimitiveContractEntry[] = [
     platforms: EVERY_PLATFORM,
     variants: ONLY_DEFAULT,
     sizes: APP_CHOSEN,
-    states: { default: 'off', values: ['off', 'on', 'disabled', 'disabled-on'] },
+    states: { default: 'off', values: ['off', 'on', 'focus', 'disabled', 'disabled-on'] },
     slots: ['label']
   },
   {
@@ -111,7 +112,7 @@ export const BASE_PRIMITIVE_CONTRACT: BasePrimitiveContractEntry[] = [
     platforms: EVERY_PLATFORM,
     variants: ONLY_DEFAULT,
     sizes: APP_CHOSEN,
-    states: { default: 'empty', values: ['empty', 'filled', 'focused'] },
+    states: { default: 'empty', values: ['empty', 'filled', 'focused'], strictValues: ['invalid', 'disabled'] },
     slots: []
   },
   {
@@ -121,7 +122,7 @@ export const BASE_PRIMITIVE_CONTRACT: BasePrimitiveContractEntry[] = [
     platforms: EVERY_PLATFORM,
     variants: { default: 'primary', values: ['primary', 'secondary', 'contrast'] },
     sizes: APP_CHOSEN,
-    states: { default: 'normal', values: ['normal', 'disabled'] },
+    states: { default: 'normal', values: ['normal', 'disabled'], strictValues: ['focus'] },
     slots: []
   },
   {
@@ -161,7 +162,7 @@ export const BASE_PRIMITIVE_CONTRACT: BasePrimitiveContractEntry[] = [
     platforms: ['mobile'],
     variants: ONLY_DEFAULT,
     sizes: { default: 'md', values: ['md', 'sm'] },
-    states: { default: 'normal', values: ['normal', 'disabled'] },
+    states: { default: 'normal', values: ['normal', 'disabled'], strictValues: ['pressed', 'focus'] },
     slots: []
   },
   {
@@ -191,7 +192,7 @@ export const BASE_PRIMITIVE_CONTRACT: BasePrimitiveContractEntry[] = [
     platforms: ['mobile'],
     variants: { default: 'standalone', values: ['standalone', 'group-first', 'group-middle', 'group-last'] },
     sizes: APP_CHOSEN,
-    states: ONLY_DEFAULT,
+    states: { default: 'default', values: ['default'], strictValues: ['pressed', 'focus', 'disabled'] },
     slots: ['title']
   },
   {
@@ -229,7 +230,7 @@ export const BASE_PRIMITIVE_CONTRACT: BasePrimitiveContractEntry[] = [
     name: 'Icon',
     group: 'feedback',
     platforms: EVERY_PLATFORM,
-    variants: { default: 'default', values: ['default', 'muted', 'accent'] },
+    variants: { default: 'default', values: ['default', 'muted', 'accent'], strictValues: ['inherit'] },
     sizes: APP_CHOSEN,
     states: ONLY_DEFAULT,
     slots: ['default']
@@ -291,7 +292,7 @@ export const BASE_PRIMITIVE_CONTRACT: BasePrimitiveContractEntry[] = [
     platforms: EVERY_PLATFORM,
     variants: ONLY_DEFAULT,
     sizes: APP_CHOSEN,
-    states: { default: 'off', values: ['off', 'on', 'disabled', 'disabled-on'] },
+    states: { default: 'off', values: ['off', 'on', 'focus', 'disabled', 'disabled-on'] },
     slots: ['label']
   },
   {
@@ -301,7 +302,7 @@ export const BASE_PRIMITIVE_CONTRACT: BasePrimitiveContractEntry[] = [
     platforms: EVERY_PLATFORM,
     variants: ONLY_DEFAULT,
     sizes: APP_CHOSEN,
-    states: { default: 'placeholder', values: ['placeholder', 'value', 'open', 'disabled'] },
+    states: { default: 'placeholder', values: ['placeholder', 'value', 'open', 'disabled'], strictValues: ['focused', 'invalid'] },
     slots: ['placeholder', 'value']
   },
   {
@@ -311,7 +312,7 @@ export const BASE_PRIMITIVE_CONTRACT: BasePrimitiveContractEntry[] = [
     platforms: EVERY_PLATFORM,
     variants: ONLY_DEFAULT,
     sizes: APP_CHOSEN,
-    states: { default: 'first-selected', values: ['first-selected', 'second-selected', 'disabled'] },
+    states: { default: 'first-selected', values: ['first-selected', 'second-selected', 'disabled'], strictValues: ['focus'] },
     slots: ['tabs']
   },
   {
@@ -387,7 +388,7 @@ export const BASE_PRIMITIVE_CONTRACT: BasePrimitiveContractEntry[] = [
     enforcement: 'strict',
     variants: ONLY_DEFAULT,
     sizes: APP_CHOSEN,
-    states: { default: 'first-selected', values: ['first-selected', 'second-selected', 'disabled'] },
+    states: { default: 'first-selected', values: ['first-selected', 'second-selected', 'disabled'], strictValues: ['focus'] },
     slots: ['options']
   },
   {
@@ -398,7 +399,7 @@ export const BASE_PRIMITIVE_CONTRACT: BasePrimitiveContractEntry[] = [
     enforcement: 'strict',
     variants: ONLY_DEFAULT,
     sizes: APP_CHOSEN,
-    states: { default: 'default', values: ['default', 'hover', 'selected'] },
+    states: { default: 'default', values: ['default', 'hover', 'selected'], strictValues: ['focus'] },
     slots: ['cells']
   }
 ];

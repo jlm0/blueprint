@@ -1,5 +1,7 @@
 [data-blueprint-primitive="select"] {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: var(--app-space-1);
   color: var(--app-color-foreground);
   font: var(--app-type-body);
@@ -9,6 +11,7 @@
 
 .select__field {
   display: flex;
+  min-width: 0;
   min-height: var(--app-size-control-md);
   align-items: center;
   justify-content: space-between;
@@ -21,13 +24,12 @@
   -webkit-backdrop-filter: var(--app-surface-blur);
   backdrop-filter: var(--app-surface-blur);
   box-shadow: var(--app-shadow-sm);
-  transition:
-    border-color var(--app-motion-state),
-    box-shadow var(--app-motion-state);
 }
 
 .select__value {
   display: none;
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -40,19 +42,31 @@
 
 [data-blueprint-primitive="select"][data-blueprint-state="value"] .select__value--value,
 [data-blueprint-primitive="select"][data-blueprint-state="open"] .select__value--value,
+[data-blueprint-primitive="select"][data-blueprint-state="focused"] .select__value--value,
+[data-blueprint-primitive="select"][data-blueprint-state="invalid"] .select__value--value,
 [data-blueprint-primitive="select"][data-blueprint-state="disabled"] .select__value--value {
   display: inline;
 }
 
 .select__chevron {
+  display: inline-flex;
   width: var(--app-size-icon-sm);
   height: var(--app-size-icon-sm);
   flex: none;
+  align-items: center;
+  justify-content: center;
   color: var(--app-color-muted);
-  transition: transform var(--app-motion-state);
 }
 
-[data-blueprint-primitive="select"][data-blueprint-state="open"] .select__field {
+.select__chevron-glyph {
+  display: block;
+  width: var(--app-size-icon-sm);
+  height: var(--app-size-icon-sm);
+}
+
+[data-blueprint-primitive="select"][data-blueprint-state="open"] .select__field,
+[data-blueprint-primitive="select"][data-blueprint-state="focused"] .select__field,
+[data-blueprint-primitive="select"] .select__field:focus-visible {
   border-color: var(--app-color-focus-ring);
   box-shadow: 0 0 0 var(--app-stroke-width-focus) var(--app-color-focus-ring);
 }
@@ -61,8 +75,15 @@
   transform: rotate(180deg);
 }
 
+[data-blueprint-primitive="select"][data-blueprint-state="invalid"] .select__field {
+  border-color: var(--app-color-destructive);
+  box-shadow: 0 0 0 var(--app-stroke-width-focus) var(--app-color-destructive);
+}
+
 .select__list {
   display: none;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: calc(var(--app-space-1) / 4);
   padding: var(--app-space-1);
   --blueprint-container-radius: var(--app-radius-md);
@@ -81,6 +102,8 @@
 
 .select__option {
   display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: var(--app-space-2);
   border-radius: var(--blueprint-radius-inner);
   color: var(--app-color-foreground);
@@ -101,11 +124,4 @@
 [data-blueprint-primitive="select"][data-blueprint-state="disabled"] {
   cursor: not-allowed;
   opacity: 0.5;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .select__field,
-  .select__chevron {
-    transition: none;
-  }
 }

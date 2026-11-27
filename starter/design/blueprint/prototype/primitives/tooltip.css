@@ -1,6 +1,7 @@
 [data-blueprint-primitive="tooltip"] {
   position: relative;
   display: inline-flex;
+  max-width: 100%;
   align-items: center;
   box-sizing: border-box;
   margin: var(--app-space-2) 0;
@@ -15,7 +16,12 @@
   font: var(--app-type-label);
   letter-spacing: var(--app-type-label-tracking);
   text-transform: var(--app-type-label-case);
-  white-space: nowrap;
+  white-space: normal;
+}
+
+.tooltip__label {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 [data-blueprint-primitive="tooltip"]::after {

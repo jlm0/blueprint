@@ -37,6 +37,7 @@
   color: var(--app-color-foreground);
 }
 
+[data-blueprint-primitive="tabs"][data-blueprint-state="focus"] .tabs__tab:nth-child(1),
 .tabs__tab:focus-visible {
   outline: var(--app-stroke-width-strong) var(--app-stroke-style) var(--app-color-focus-ring);
   outline-offset: calc(var(--app-stroke-width-focus) * -1);
@@ -44,12 +45,14 @@
 
 [data-blueprint-primitive="tabs"][data-blueprint-state="first-selected"] .tabs__tab:nth-child(1),
 [data-blueprint-primitive="tabs"][data-blueprint-state="second-selected"] .tabs__tab:nth-child(2),
+[data-blueprint-primitive="tabs"][data-blueprint-state="focus"] .tabs__tab:nth-child(1),
 [data-blueprint-primitive="tabs"][data-blueprint-state="disabled"] .tabs__tab:nth-child(1) {
   color: var(--app-color-foreground);
 }
 
 [data-blueprint-primitive="tabs"][data-blueprint-state="first-selected"] .tabs__tab:nth-child(1)::after,
 [data-blueprint-primitive="tabs"][data-blueprint-state="second-selected"] .tabs__tab:nth-child(2)::after,
+[data-blueprint-primitive="tabs"][data-blueprint-state="focus"] .tabs__tab:nth-child(1)::after,
 [data-blueprint-primitive="tabs"][data-blueprint-state="disabled"] .tabs__tab:nth-child(1)::after {
   background: var(--app-color-primary);
 }

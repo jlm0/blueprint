@@ -1,5 +1,7 @@
 [data-blueprint-primitive="table-row"] {
   display: grid;
+  width: 100%;
+  min-width: 0;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: center;
   box-sizing: border-box;
@@ -15,6 +17,7 @@
 }
 
 .table-row__cell {
+  min-width: 0;
   overflow: hidden;
   padding: var(--app-space-2) var(--app-space-3);
   text-overflow: ellipsis;
@@ -43,6 +46,12 @@
 [data-blueprint-primitive="table-row"][data-blueprint-state="hover"],
 [data-blueprint-primitive="table-row"]:hover {
   background-image: linear-gradient(var(--app-color-hover), var(--app-color-hover));
+}
+
+[data-blueprint-primitive="table-row"][data-blueprint-state="focus"],
+[data-blueprint-primitive="table-row"]:focus-visible {
+  outline: var(--app-stroke-width-focus) var(--app-stroke-style) var(--app-color-focus-ring);
+  outline-offset: calc(var(--app-stroke-width-focus) * -1);
 }
 
 [data-blueprint-primitive="table-row"][data-blueprint-state="selected"] {

@@ -1,5 +1,8 @@
 [data-blueprint-primitive="progress"] {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
   gap: var(--app-space-2);
   color: var(--app-color-foreground);
   font: var(--app-type-label);
@@ -9,18 +12,20 @@
 
 .progress__head {
   display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: var(--app-space-3);
 }
 
 .progress__label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .progress__value {
   display: none;
+  flex: none;
   color: var(--app-color-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -44,7 +49,6 @@
   width: 60%;
   border-radius: inherit;
   background: var(--app-color-primary);
-  transition: width var(--app-motion-state);
 }
 
 [data-blueprint-primitive="progress"][data-blueprint-state="value"] .progress__value--value,
@@ -73,7 +77,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .progress__bar {
-    transition: none;
     animation: none;
   }
 }

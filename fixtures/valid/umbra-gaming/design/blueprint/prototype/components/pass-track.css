@@ -109,7 +109,7 @@ svg.pass-track__glyph {
 
 .pass-track__rail .is-reward {
   border-color: color-mix(in srgb, var(--app-color-accent) 60%, transparent);
-  color: var(--app-color-accent);
+  color: color-mix(in srgb, var(--app-color-accent) 65%, var(--app-color-foreground));
   background: color-mix(in srgb, var(--app-color-accent) 14%, var(--app-color-surface-2));
 }
 

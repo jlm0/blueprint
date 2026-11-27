@@ -2,21 +2,30 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { basePrimitiveText } from '../../src/core/base-primitive-text';
 import { loadProjectFromFs } from '../../src/core/load';
-import { validateReusables } from '../../src/core/reusable-validate';
-import type { BlueprintProjectBundle, ReusableDefinition } from '../../src/core/types';
+import { collectReusableIssues, validateReusables } from '../../src/core/reusable-validate';
+import type { BlueprintProjectBundle, ReusableDefinition, ValidationIssue, ValidationMode } from '../../src/core/types';
 import { validateProject } from '../../src/prototype/validate-project';
 
 const miraRoot = 'fixtures/valid/mira-ai/design/blueprint';
 const starterRoot = 'starter/design/blueprint';
 const composerSource = 'prototype/components/composer.html';
 
-function reusableErrors(bundle: BlueprintProjectBundle): string[] {
+function reusableErrors(bundle: BlueprintProjectBundle, mode?: ValidationMode): string[] {
   const groups = bundle.tokens.tokenGroups;
   const tokenGroupIds = new Set(groups.map(group => group.id));
   const tokenIds = new Set(groups.flatMap(group => group.tokens.map(token => `${group.id}.${token.id}`)));
   const errors: string[] = [];
-  validateReusables(errors, bundle, tokenGroupIds, tokenIds);
+  validateReusables(errors, bundle, tokenGroupIds, tokenIds, mode);
   return errors;
+}
+
+function reusableIssues(bundle: BlueprintProjectBundle, mode?: ValidationMode): ValidationIssue[] {
+  const groups = bundle.tokens.tokenGroups;
+  const tokenGroupIds = new Set(groups.map(group => group.id));
+  const tokenIds = new Set(groups.flatMap(group => group.tokens.map(token => `${group.id}.${token.id}`)));
+  const issues: ValidationIssue[] = [];
+  collectReusableIssues(issues, bundle, tokenGroupIds, tokenIds, mode);
+  return issues;
 }
 
 function primitive(bundle: BlueprintProjectBundle, id: string): ReusableDefinition {
@@ -285,5 +294,39 @@ describe('validateReusables', () => {
 
     raw(bundle.components).groups = 'answers';
     assertReports(reusableErrors(bundle), 'components.groups must be an array. Fix:');
+  });
+
+  it('enforces baseline universal states always and strictValues only in strict mode', async () => {
+    const starter = await loadProjectFromFs(starterRoot);
+    assert.deepEqual(reusableErrors(starter, 'strict'), []);
+    assert.deepEqual(reusableIssues(starter, 'strict'), []);
+
+    const missingStrict = await loadProjectFromFs(starterRoot);
+    const otp = primitive(missingStrict, 'otp-input');
+    otp.states.values = otp.states.values.filter(value => value.id !== 'invalid' && value.id !== 'disabled');
+    const icon = primitive(missingStrict, 'icon');
+    icon.variants.values = icon.variants.values.filter(value => value.id !== 'inherit');
+
+    assert.deepEqual(reusableErrors(missingStrict), []);
+    assert.deepEqual(reusableErrors(missingStrict, 'baseline'), []);
+    assert.deepEqual(reusableIssues(missingStrict), []);
+
+    const strictErrors = reusableErrors(missingStrict, 'strict');
+    assertReports(strictErrors, 'primitive.otp-input.states is missing the Blueprint states "invalid", "disabled".');
+    assertReports(strictErrors, 'primitive.icon.variants is missing the Blueprint variant "inherit".');
+
+    const strictIssues = reusableIssues(missingStrict, 'strict').map(issue => issue.message);
+    assertReports(strictIssues, 'primitive.otp-input.states is missing the Blueprint states "invalid", "disabled".');
+    assertReports(strictIssues, 'primitive.icon.variants is missing the Blueprint variant "inherit".');
+
+    const missingBaseline = await loadProjectFromFs(starterRoot);
+    const button = primitive(missingBaseline, 'button');
+    button.states.values = button.states.values.filter(value => value.id !== 'focus');
+    const checkbox = primitive(missingBaseline, 'checkbox');
+    checkbox.states.values = checkbox.states.values.filter(value => value.id !== 'focus');
+
+    const baselineErrors = reusableErrors(missingBaseline);
+    assertReports(baselineErrors, 'primitive.button.states is missing the Blueprint state "focus".');
+    assertReports(baselineErrors, 'primitive.checkbox.states is missing the Blueprint state "focus".');
   });
 });

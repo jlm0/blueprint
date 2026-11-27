@@ -1,5 +1,7 @@
 [data-blueprint-primitive="slider"] {
   display: flex;
+  width: 100%;
+  min-width: 0;
   min-height: max(var(--app-size-icon-md), calc(var(--app-size-icon-sm) + var(--app-stroke-width-strong) * 2));
   box-sizing: border-box;
   padding-inline: calc(var(--app-size-icon-sm) / 2);
@@ -22,7 +24,6 @@
   height: 100%;
   border-radius: inherit;
   background: var(--app-color-primary);
-  transition: background-color var(--app-motion-state);
 }
 
 .slider__thumb {
@@ -37,9 +38,9 @@
   background: var(--app-color-surface);
   box-shadow: var(--app-shadow-sm);
   transform: translate(-50%, -50%);
-  transition: border-color var(--app-motion-state);
 }
 
+[data-blueprint-primitive="slider"][data-blueprint-state="focus"] .slider__thumb,
 [data-blueprint-primitive="slider"]:focus-visible .slider__thumb {
   outline: var(--app-stroke-width-focus) var(--app-stroke-style) var(--app-color-focus-ring);
   outline-offset: var(--app-stroke-width-focus);
@@ -64,11 +65,4 @@
 [data-blueprint-primitive="slider"][data-blueprint-state="disabled"] {
   cursor: not-allowed;
   opacity: 0.5;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .slider__fill,
-  .slider__thumb {
-    transition: none;
-  }
 }

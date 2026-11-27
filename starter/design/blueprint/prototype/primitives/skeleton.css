@@ -1,5 +1,8 @@
 [data-blueprint-primitive="skeleton"] {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
   gap: var(--app-space-2);
 }
 
