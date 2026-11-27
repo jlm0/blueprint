@@ -2,9 +2,9 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 14px;
-  padding: 14px 0;
-  border-bottom: 1px solid var(--app-color-border);
+  gap: calc(var(--app-space-3) + var(--app-space-1) / 2);
+  padding: calc(var(--app-space-3) + var(--app-space-1) / 2) 0;
+  border-bottom: var(--app-stroke-width) var(--app-stroke-style-divider) var(--app-color-border);
   color: var(--app-color-foreground);
   text-decoration: none;
 }
@@ -15,7 +15,7 @@
   height: 46px;
   place-content: center;
   justify-items: center;
-  border: 1px solid var(--app-color-border-strong);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border-strong);
   border-radius: var(--app-radius-md);
   background: var(--app-color-surface);
 }
@@ -23,22 +23,22 @@
 :where([data-blueprint-component="upcoming-payment"]) .upcoming__date b {
   font: var(--app-type-display);
   font-size: var(--app-text-22);
-  line-height: 1;
+  line-height: calc(var(--app-type-leading-base) - 0.4);
 }
 
 :where([data-blueprint-component="upcoming-payment"]) .upcoming__date span {
   color: var(--app-color-muted);
   font: var(--app-type-code);
   font-size: var(--app-text-9-5);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  letter-spacing: calc(var(--app-type-tracking-wide) * 1.5);
+  text-transform: var(--app-type-overline-case);
 }
 
 :where([data-blueprint-component="upcoming-payment"]) .upcoming__body,
 :where([data-blueprint-component="upcoming-payment"]) .upcoming__figures {
   display: grid;
   min-width: 0;
-  gap: 2px;
+  gap: calc(var(--app-space-1) / 2);
 }
 
 :where([data-blueprint-component="upcoming-payment"]) .upcoming__name,
@@ -50,7 +50,7 @@
 
 :where([data-blueprint-component="upcoming-payment"]) .upcoming__name {
   font: var(--app-type-body);
-  font-weight: 550;
+  font-weight: calc(var(--app-type-weight-medium) + 50);
 }
 
 :where([data-blueprint-component="upcoming-payment"]) .upcoming__meta {
@@ -64,7 +64,7 @@
 
 :where([data-blueprint-component="upcoming-payment"]) .upcoming__amount {
   font: var(--app-type-body);
-  font-weight: 550;
+  font-weight: calc(var(--app-type-weight-medium) + 50);
   font-variant-numeric: tabular-nums;
 }
 

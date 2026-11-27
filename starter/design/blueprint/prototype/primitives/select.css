@@ -14,12 +14,13 @@
   justify-content: space-between;
   gap: var(--app-space-2);
   box-sizing: border-box;
-  padding: 0 var(--app-space-3);
+  padding: var(--app-space-1) var(--app-space-3);
   border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border-strong);
   border-radius: var(--app-radius-md);
   background: color-mix(in srgb, var(--app-color-surface) var(--app-surface-opacity), transparent);
   -webkit-backdrop-filter: var(--app-surface-blur);
   backdrop-filter: var(--app-surface-blur);
+  box-shadow: var(--app-shadow-sm);
   transition:
     border-color var(--app-motion-state),
     box-shadow var(--app-motion-state);
@@ -62,10 +63,12 @@
 
 .select__list {
   display: none;
-  gap: 1px;
+  gap: calc(var(--app-space-1) / 4);
   padding: var(--app-space-1);
+  --blueprint-container-radius: var(--app-radius-md);
+  --blueprint-container-padding: var(--app-space-1);
   border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
-  border-radius: var(--app-radius-md);
+  border-radius: var(--blueprint-radius-outer);
   background: color-mix(in srgb, var(--app-color-surface-raised) var(--app-surface-raised-opacity), transparent);
   -webkit-backdrop-filter: var(--app-surface-raised-blur);
   backdrop-filter: var(--app-surface-raised-blur);
@@ -79,7 +82,7 @@
 .select__option {
   display: block;
   padding: var(--app-space-2);
-  border-radius: var(--app-radius-sm);
+  border-radius: var(--blueprint-radius-inner);
   color: var(--app-color-foreground);
   font: var(--app-type-body);
   letter-spacing: var(--app-type-body-tracking);

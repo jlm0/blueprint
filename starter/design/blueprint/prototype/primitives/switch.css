@@ -11,9 +11,11 @@
 .switch__track {
   position: relative;
   display: inline-block;
-  width: 36px;
-  height: 20px;
+  box-sizing: border-box;
+  width: calc(var(--app-size-icon-sm) * 2 + var(--app-space-1) + var(--app-stroke-width) * 2);
+  height: calc(var(--app-size-icon-sm) + var(--app-space-1) + var(--app-stroke-width) * 2);
   flex: none;
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border-strong);
   border-radius: var(--app-radius-full);
   background: var(--app-color-border-strong);
   transition: background-color var(--app-motion-state);
@@ -21,8 +23,8 @@
 
 .switch__thumb {
   position: absolute;
-  top: 2px;
-  left: 2px;
+  top: calc(var(--app-space-1) / 2);
+  left: calc(var(--app-space-1) / 2);
   width: var(--app-size-icon-sm);
   height: var(--app-size-icon-sm);
   border-radius: var(--app-radius-full);
@@ -35,19 +37,20 @@
 
 [data-blueprint-primitive="switch"][data-blueprint-state="on"] .switch__track,
 [data-blueprint-primitive="switch"][data-blueprint-state="disabled-on"] .switch__track {
+  border-color: var(--app-color-primary);
   background: var(--app-color-primary);
 }
 
 [data-blueprint-primitive="switch"][data-blueprint-state="on"] .switch__thumb,
 [data-blueprint-primitive="switch"][data-blueprint-state="disabled-on"] .switch__thumb {
   background: var(--app-color-on-primary);
-  transform: translateX(16px);
+  transform: translateX(var(--app-size-icon-sm));
 }
 
 [data-blueprint-primitive="switch"][data-blueprint-state="focus"] .switch__track,
 [data-blueprint-primitive="switch"]:focus-visible .switch__track {
   outline: var(--app-stroke-width-focus) var(--app-stroke-style) var(--app-color-focus-ring);
-  outline-offset: 2px;
+  outline-offset: var(--app-stroke-width-focus);
 }
 
 [data-blueprint-primitive="switch"][data-blueprint-state="disabled"],

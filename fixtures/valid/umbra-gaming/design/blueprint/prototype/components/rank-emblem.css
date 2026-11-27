@@ -29,11 +29,11 @@
 }
 
 .rank-emblem__edge {
-  stroke-width: 1.6;
+  stroke-width: calc(var(--app-stroke-width) * 1.6);
 }
 
 .rank-emblem__chevron {
-  stroke-width: 2.4;
+  stroke-width: calc(var(--app-stroke-width) * 2.4);
   opacity: 0.9;
 }
 
@@ -42,8 +42,8 @@
   margin: -26% 0 0;
   color: var(--app-color-foreground);
   font: var(--app-type-label);
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  font-weight: var(--app-type-weight-bold);
+  letter-spacing: var(--app-type-tracking-wide);
 }
 
 [data-blueprint-component="rank-emblem"][data-blueprint-state="bronze"] {

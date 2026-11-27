@@ -34,15 +34,38 @@ import {
   SIZE_VALUE_IDS,
   SLOT_CONTENT_ACCEPTS
 } from './reusable-contract';
-import type { BlueprintProjectBundle, Platform, ReusableDefinition, ReusableKind } from './types';
+import type { BlueprintProjectBundle, Platform, ReusableDefinition, ReusableKind, ValidationIssue } from './types';
+import { validationMessages } from './validation-rules';
 
 interface ReusableContext {
-  errors: string[];
+  issues: ValidationIssue[];
   bundle: BlueprintProjectBundle;
   tokenGroupIds: Set<string>;
   tokenIds: Set<string>;
   groupIds: Set<string>;
   reusables: Map<string, ReusableDefinition>;
+}
+
+/** Checks every primitive and component against the shared reusable contract, emitting typed issues. */
+export function collectReusableIssues(
+  issues: ValidationIssue[],
+  bundle: BlueprintProjectBundle,
+  tokenGroupIds: Set<string>,
+  tokenIds: Set<string>
+): void {
+  checkClosedObject(issues, 'primitives.json', bundle.primitives, PRIMITIVE_FILE_FIELDS);
+  checkClosedObject(issues, 'components.json', bundle.components, COMPONENT_FILE_FIELDS);
+  const groupIds = validateComponentGroups(issues, bundle.components.groups);
+  const reusables = new Map<string, ReusableDefinition>();
+  for (const [kind, items] of [['primitive', bundle.primitives.primitives], ['component', bundle.components.components]] as const) {
+    for (const item of Array.isArray(items) ? items : []) {
+      if (isRecord(item) && typeof item.id === 'string') reusables.set(`${kind}:${item.id}`, item);
+    }
+  }
+  const context: ReusableContext = { issues, bundle, tokenGroupIds, tokenIds, groupIds, reusables };
+  for (const [kind, items] of [['primitive', bundle.primitives.primitives], ['component', bundle.components.components]] as const) {
+    (Array.isArray(items) ? items : []).forEach((item, index) => validateReusable(context, kind, item, index));
+  }
 }
 
 /** Checks every primitive and component against the shared reusable contract. */
@@ -52,40 +75,41 @@ export function validateReusables(
   tokenGroupIds: Set<string>,
   tokenIds: Set<string>
 ): void {
-  checkClosedObject(errors, 'primitives.json', bundle.primitives, PRIMITIVE_FILE_FIELDS);
-  checkClosedObject(errors, 'components.json', bundle.components, COMPONENT_FILE_FIELDS);
-  const groupIds = validateComponentGroups(errors, bundle.components.groups);
-  const reusables = new Map<string, ReusableDefinition>();
-  for (const [kind, items] of [['primitive', bundle.primitives.primitives], ['component', bundle.components.components]] as const) {
-    for (const item of Array.isArray(items) ? items : []) {
-      if (isRecord(item) && typeof item.id === 'string') reusables.set(`${kind}:${item.id}`, item);
-    }
-  }
-  const context: ReusableContext = { errors, bundle, tokenGroupIds, tokenIds, groupIds, reusables };
-  for (const [kind, items] of [['primitive', bundle.primitives.primitives], ['component', bundle.components.components]] as const) {
-    (Array.isArray(items) ? items : []).forEach((item, index) => validateReusable(context, kind, item, index));
-  }
+  const issues: ValidationIssue[] = [];
+  collectReusableIssues(issues, bundle, tokenGroupIds, tokenIds);
+  errors.push(...validationMessages(issues));
 }
 
-function validateComponentGroups(errors: string[], groups: unknown): Set<string> {
+function validateComponentGroups(issues: ValidationIssue[], groups: unknown): Set<string> {
   const ids = new Set<string>();
   if (!Array.isArray(groups)) {
-    errors.push('components.groups must be an array. Fix: declare each component group as { "id", "name", "description" }.');
+    issues.push({
+      ruleId: 'contract-field-type',
+      message: 'components.groups must be an array. Fix: declare each component group as { "id", "name", "description" }.'
+    });
     return ids;
   }
   groups.forEach((group, index) => {
     const label = isRecord(group) && typeof group.id === 'string' && group.id ? `components.group.${group.id}` : `components.groups[${index}]`;
     if (!isRecord(group)) {
-      errors.push(`${label} must be an object. Fix: declare it as { "id", "name", "description" }.`);
+      issues.push({
+        ruleId: 'contract-field-type',
+        message: `${label} must be an object. Fix: declare it as { "id", "name", "description" }.`
+      });
       return;
     }
-    checkClosedObject(errors, label, group, DECLARED_GROUP_FIELDS);
-    checkId(errors, label, group.id);
-    checkName(errors, `${label}.name`, group.name, REUSABLE_LIMITS.groupName);
-    checkText(errors, `${label}.description`, group.description, REUSABLE_LIMITS.groupDescription, 'say in one line what belongs in the group');
-    checkProse(errors, `${label}.description`, group.description);
+    checkClosedObject(issues, label, group, DECLARED_GROUP_FIELDS);
+    checkId(issues, label, group.id);
+    checkName(issues, `${label}.name`, group.name, REUSABLE_LIMITS.groupName);
+    checkText(issues, `${label}.description`, group.description, REUSABLE_LIMITS.groupDescription, 'say in one line what belongs in the group');
+    checkProse(issues, `${label}.description`, group.description);
     if (typeof group.id === 'string') {
-      if (ids.has(group.id)) errors.push(`${label} is declared twice. Fix: keep one entry per group id.`);
+      if (ids.has(group.id)) {
+        issues.push({
+          ruleId: 'contract-duplicate-id',
+          message: `${label} is declared twice. Fix: keep one entry per group id.`
+        });
+      }
       ids.add(group.id);
     }
   });
@@ -93,78 +117,100 @@ function validateComponentGroups(errors: string[], groups: unknown): Set<string>
 }
 
 function validateReusable(context: ReusableContext, kind: ReusableKind, item: unknown, index: number): void {
-  const { errors } = context;
+  const { issues } = context;
   const label = isRecord(item) && typeof item.id === 'string' && item.id ? `${kind}.${item.id}` : `${kind}s[${index}]`;
   if (!isRecord(item)) {
-    errors.push(`${label} must be an object. Fix: write it in the reusable shape that AGENTS.md describes.`);
+    issues.push({
+      ruleId: 'contract-field-type',
+      message: `${label} must be an object. Fix: write it in the reusable shape that AGENTS.md describes.`
+    });
     return;
   }
   const reusable = item as ReusableDefinition;
-  checkClosedObject(errors, label, item, REUSABLE_FIELDS);
+  checkClosedObject(issues, label, item, REUSABLE_FIELDS);
   const contract = kind === 'primitive' ? basePrimitive(reusable.id) : undefined;
 
-  checkId(errors, label, reusable.id);
-  checkName(errors, `${label}.name`, reusable.name, REUSABLE_LIMITS.name);
+  checkId(issues, label, reusable.id);
+  checkName(issues, `${label}.name`, reusable.name, REUSABLE_LIMITS.name);
   if (contract && typeof reusable.name === 'string' && reusable.name !== contract.name) {
-    errors.push(`${label}.name is "${reusable.name}". Fix: set it to the Blueprint name "${contract.name}". ${BASE_PRIMITIVE_LOCK_REASON}`);
+    issues.push({
+      ruleId: 'primitive-locked-field',
+      message: `${label}.name is "${reusable.name}". Fix: set it to the Blueprint name "${contract.name}". ${BASE_PRIMITIVE_LOCK_REASON}`
+    });
   }
-  checkText(errors, `${label}.description`, reusable.description, REUSABLE_LIMITS.description, 'say what it is and when to use it');
+  checkText(issues, `${label}.description`, reusable.description, REUSABLE_LIMITS.description, 'say what it is and when to use it');
   validateGroup(context, kind, label, reusable, contract?.group);
   validateUses(context, kind, label, reusable);
   validatePlatforms(context, kind, label, reusable, contract?.platforms);
   const sizeValues = isRecord(reusable.sizes) && Array.isArray(reusable.sizes.values) ? reusable.sizes.values : [];
   const sizeIds = new Set<string>(sizeValues.filter(isRecord).map(value => String(value.id)));
   for (const axis of REUSABLE_AXES) {
-    validateAxis(errors, label, axis.key, axis.label, reusable[axis.key], contract?.[axis.key], sizeIds);
+    validateAxis(issues, label, axis.key, axis.label, reusable[axis.key], contract?.[axis.key], sizeIds);
   }
-  validateUnsupported(errors, label, reusable);
+  validateUnsupported(issues, label, reusable);
   validateVariantCanvases(context, label, reusable.variants);
   validateSlots(context, kind, label, reusable, contract?.slots ?? []);
-  validateParams(errors, label, item.params);
+  validateParams(issues, label, item.params);
   validatePrototype(context, label, reusable.prototype);
   validateForwardedAxes(context, kind, label, reusable);
   validateTokens(context, label, reusable);
-  checkText(errors, `${label}.accessibility`, reusable.accessibility, REUSABLE_LIMITS.accessibility, 'say what role it has and how assistive technology announces it');
+  checkText(issues, `${label}.accessibility`, reusable.accessibility, REUSABLE_LIMITS.accessibility, 'say what role it has and how assistive technology announces it');
   for (const field of ['notes', 'implementationHints', 'styleRefs'] as const) {
     if (field in item && !isStringList(reusable[field])) {
-      errors.push(`${label}.${field} must be a list of strings. Fix: write it as [] or ["…"].`);
+      issues.push({
+        ruleId: 'contract-field-type',
+        message: `${label}.${field} must be a list of strings. Fix: write it as [] or ["…"].`
+      });
     }
   }
   for (const field of ['implementationTargets', 'styleEvidence'] as const) {
     if (field in item && !Array.isArray(reusable[field])) {
-      errors.push(`${label}.${field} must be a list. Fix: write it as [] when there is nothing to record.`);
+      issues.push({
+        ruleId: 'contract-field-type',
+        message: `${label}.${field} must be a list. Fix: write it as [] when there is nothing to record.`
+      });
     }
   }
   if ('prototypeOnly' in item && typeof reusable.prototypeOnly !== 'boolean') {
-    errors.push(`${label}.prototypeOnly must be true or false. Fix: write false unless it never ships.`);
+    issues.push({
+      ruleId: 'contract-field-type',
+      message: `${label}.prototypeOnly must be true or false. Fix: write false unless it never ships.`
+    });
   }
   for (const field of ['notes', 'implementationHints'] as const) {
     if (!isStringList(reusable[field])) continue;
     reusable[field].forEach((entry, entryIndex) => {
       if (entry.length > REUSABLE_LIMITS.note) {
-        errors.push(`${label}.${field}[${entryIndex}] is ${entry.length} characters. Fix: shorten it to ${REUSABLE_LIMITS.note} or fewer, or split it into two entries.`);
+        issues.push({
+          ruleId: 'contract-text-length',
+          message: `${label}.${field}[${entryIndex}] is ${entry.length} characters. Fix: shorten it to ${REUSABLE_LIMITS.note} or fewer, or split it into two entries.`
+        });
       }
     });
   }
   const blueprintText = kind === 'primitive' ? basePrimitiveText(reusable.id) : undefined;
-  if (blueprintText) validateBlueprintText(errors, label, reusable, blueprintText);
+  if (blueprintText) validateBlueprintText(issues, label, reusable, blueprintText);
   for (const field of reusableProseFields(reusable, blueprintText)) {
-    if (field.owner === 'app') checkProse(errors, `${label}.${field.path}`, field.text);
+    if (field.owner === 'app') checkProse(issues, `${label}.${field.path}`, field.text);
   }
 }
 
 /** A Blueprint primitive carries the text Blueprint writes for it, word for word. */
-function validateBlueprintText(errors: string[], label: string, reusable: ReusableDefinition, text: BasePrimitiveText): void {
+function validateBlueprintText(issues: ValidationIssue[], label: string, reusable: ReusableDefinition, text: BasePrimitiveText): void {
   const restore = `or run the migrate tool, which restores it. ${BASE_PRIMITIVE_TEXT_REASON}`;
   for (const field of ['description', 'accessibility'] as const) {
     if (typeof reusable[field] === 'string' && reusable[field] !== text[field]) {
-      errors.push(`${label}.${field} is not Blueprint's text. Fix: set it to "${text[field]}", ${restore}`);
+      issues.push({
+        ruleId: 'primitive-locked-text',
+        message: `${label}.${field} is not Blueprint's text. Fix: set it to "${text[field]}", ${restore}`
+      });
     }
   }
   if (isStringList(reusable.notes) && !sameList(reusable.notes, text.notes)) {
-    errors.push(
-      `${label}.notes are not Blueprint's notes. Fix: set them to ${text.notes.length > 0 ? `[${quoteList(text.notes)}]` : '[]'} and move app guidance to implementationHints, ${restore}`
-    );
+    issues.push({
+      ruleId: 'primitive-locked-text',
+      message: `${label}.notes are not Blueprint's notes. Fix: set them to ${text.notes.length > 0 ? `[${quoteList(text.notes)}]` : '[]'} and move app guidance to implementationHints, ${restore}`
+    });
   }
   const entries: Array<[string, unknown, Record<string, { name: string; description: string }>]> = [
     ...REUSABLE_AXES.map(axis => [axis.key, isRecord(reusable[axis.key]) ? reusable[axis.key].values : undefined, text[axis.key]] as [string, unknown, BasePrimitiveText['slots']]),
@@ -176,7 +222,10 @@ function validateBlueprintText(errors: string[], label: string, reusable: Reusab
       const expected = owned[value.id];
       for (const field of ['name', 'description'] as const) {
         if (typeof value[field] === 'string' && value[field] !== expected[field]) {
-          errors.push(`${label}.${key}.${value.id}.${field} is not Blueprint's text. Fix: set it to "${expected[field]}", ${restore}`);
+          issues.push({
+            ruleId: 'primitive-locked-text',
+            message: `${label}.${key}.${value.id}.${field} is not Blueprint's text. Fix: set it to "${expected[field]}", ${restore}`
+          });
         }
       }
     }
@@ -185,61 +234,92 @@ function validateBlueprintText(errors: string[], label: string, reusable: Reusab
 
 function validateGroup(context: ReusableContext, kind: ReusableKind, label: string, reusable: ReusableDefinition, required: string | undefined): void {
   if (typeof reusable.group !== 'string' || !reusable.group) {
-    context.errors.push(kind === 'primitive'
-      ? `${label}.group is missing. Fix: set it to ${required ? `"${required}"` : `one of ${quoteList(PRIMITIVE_GROUPS.map(group => group.id))}`}.`
-      : `${label}.group is missing. Fix: set it to a group declared in components.json "groups"${context.groupIds.size ? `: ${quoteList([...context.groupIds])}` : ''}.`);
+    context.issues.push({
+      ruleId: 'contract-missing-value',
+      message: kind === 'primitive'
+        ? `${label}.group is missing. Fix: set it to ${required ? `"${required}"` : `one of ${quoteList(PRIMITIVE_GROUPS.map(group => group.id))}`}.`
+        : `${label}.group is missing. Fix: set it to a group declared in components.json "groups"${context.groupIds.size ? `: ${quoteList([...context.groupIds])}` : ''}.`
+    });
     return;
   }
   if (kind === 'primitive') {
     if (required && reusable.group !== required) {
-      context.errors.push(`${label}.group is "${reusable.group}". Fix: set it to the Blueprint group "${required}". ${BASE_PRIMITIVE_LOCK_REASON}`);
+      context.issues.push({
+        ruleId: 'primitive-locked-field',
+        message: `${label}.group is "${reusable.group}". Fix: set it to the Blueprint group "${required}". ${BASE_PRIMITIVE_LOCK_REASON}`
+      });
     } else if (!required && !PRIMITIVE_GROUPS.some(group => group.id === reusable.group)) {
-      context.errors.push(`${label}.group "${reusable.group}" is not a primitive group. Fix: use one of ${quoteList(PRIMITIVE_GROUPS.map(group => group.id))}.`);
+      context.issues.push({
+        ruleId: 'contract-reference-missing',
+        message: `${label}.group "${reusable.group}" is not a primitive group. Fix: use one of ${quoteList(PRIMITIVE_GROUPS.map(group => group.id))}.`
+      });
     }
     return;
   }
   if (!context.groupIds.has(reusable.group)) {
-    context.errors.push(`${label}.group "${reusable.group}" is not declared. Fix: add { "id": "${reusable.group}", "name", "description" } to components.json "groups", or use a declared group.`);
+    context.issues.push({
+      ruleId: 'contract-reference-missing',
+      message: `${label}.group "${reusable.group}" is not declared. Fix: add { "id": "${reusable.group}", "name", "description" } to components.json "groups", or use a declared group.`
+    });
   }
 }
 
 function validateUses(context: ReusableContext, kind: ReusableKind, label: string, reusable: ReusableDefinition): void {
-  const { errors } = context;
+  const { issues } = context;
   if (!Array.isArray(reusable.uses)) {
-    errors.push(`${label}.uses must be a list. Fix: list each primitive and component the source renders as { "kind", "id", "reason" }.`);
+    issues.push({
+      ruleId: 'contract-field-type',
+      message: `${label}.uses must be a list. Fix: list each primitive and component the source renders as { "kind", "id", "reason" }.`
+    });
     return;
   }
   if (kind === 'component' && reusable.uses.length === 0) {
-    errors.push(
-      `${label}.uses is empty. Fix: build it from primitives and components, list each one its source renders, ` +
+    issues.push({
+      ruleId: 'contract-missing-value',
+      message: `${label}.uses is empty. Fix: build it from primitives and components, list each one its source renders, ` +
       'and replace hand-written markup with <blueprint-use>, such as "text" for headings and copy.'
-    );
+    });
   }
   const seen = new Set<string>();
   reusable.uses.forEach((use, index) => {
     const useLabel = `${label}.uses[${index}]`;
     if (!isRecord(use)) {
-      errors.push(`${useLabel} must be an object. Fix: write it as { "kind", "id", "reason" }.`);
+      issues.push({
+        ruleId: 'contract-field-type',
+        message: `${useLabel} must be an object. Fix: write it as { "kind", "id", "reason" }.`
+      });
       return;
     }
-    checkClosedObject(errors, useLabel, use, REUSABLE_USE_FIELDS);
+    checkClosedObject(issues, useLabel, use, REUSABLE_USE_FIELDS);
     const allowedKinds = kind === 'primitive' ? ['primitive'] : ['primitive', 'component'];
     if (!allowedKinds.includes(String(use.kind))) {
-      errors.push(`${useLabel}.kind is "${String(use.kind)}". Fix: use ${quoteList(allowedKinds)}${kind === 'primitive' ? '; a primitive is built only from primitives and tokens' : ''}.`);
+      issues.push({
+        ruleId: 'contract-value-invalid',
+        message: `${useLabel}.kind is "${String(use.kind)}". Fix: use ${quoteList(allowedKinds)}${kind === 'primitive' ? '; a primitive is built only from primitives and tokens' : ''}.`
+      });
       return;
     }
     const key = `${String(use.kind)}:${String(use.id)}`;
     if (!context.reusables.has(key)) {
-      errors.push(`${useLabel} names ${String(use.kind)} "${String(use.id)}", which does not exist. Fix: use a declared ${String(use.kind)} id or remove the entry.`);
+      issues.push({
+        ruleId: 'contract-reference-missing',
+        message: `${useLabel} names ${String(use.kind)} "${String(use.id)}", which does not exist. Fix: use a declared ${String(use.kind)} id or remove the entry.`
+      });
     }
     if (key === `${kind}:${reusable.id}`) {
-      errors.push(`${useLabel} names the ${kind} itself. Fix: remove it; a reusable cannot be built from itself.`);
+      issues.push({
+        ruleId: 'reusable-self-dependency',
+        message: `${useLabel} names the ${kind} itself. Fix: remove it; a reusable cannot be built from itself.`
+      });
     }
     if (seen.has(key)) {
-      errors.push(`${useLabel} repeats ${key}. Fix: keep one entry per reusable and put every reason in it.`);
+      issues.push({
+        ruleId: 'contract-duplicate-id',
+        message: `${useLabel} repeats ${key}. Fix: keep one entry per reusable and put every reason in it.`
+      });
     }
     seen.add(key);
-    checkText(errors, `${useLabel}.reason`, use.reason, REUSABLE_LIMITS.reason, 'say what the piece does in this reusable');
+    checkText(issues, `${useLabel}.reason`, use.reason, REUSABLE_LIMITS.reason, 'say what the piece does in this reusable');
   });
 }
 
@@ -250,7 +330,7 @@ function validatePlatforms(
   reusable: ReusableDefinition,
   required: Platform[] | undefined
 ): void {
-  const { errors } = context;
+  const { issues } = context;
   const restrictions = (Array.isArray(reusable.uses) ? reusable.uses : []).flatMap(use => {
     const target = isRecord(use) ? context.reusables.get(`${String(use.kind)}:${String(use.id)}`) : undefined;
     return target && Array.isArray(target.platforms) ? [{ use: `${String(use.kind)} "${String(use.id)}"`, platforms: target.platforms }] : [];
@@ -258,33 +338,46 @@ function validatePlatforms(
   const allowed = PLATFORMS.filter(platform => restrictions.every(restriction => restriction.platforms.includes(platform)));
   const allowedNote = allowed.length === PLATFORMS.length ? '' : `; what it is built from allows ${quoteList(allowed)}`;
   if (!Array.isArray(reusable.platforms) || reusable.platforms.length === 0) {
-    errors.push(`${label}.platforms is empty. Fix: list where it runs: one or more of ${quoteList(required ?? PLATFORMS)}${required ? '' : allowedNote}.`);
+    issues.push({
+      ruleId: 'contract-missing-value',
+      message: `${label}.platforms is empty. Fix: list where it runs: one or more of ${quoteList(required ?? PLATFORMS)}${required ? '' : allowedNote}.`
+    });
     return;
   }
   const unknown = reusable.platforms.filter(platform => !PLATFORMS.includes(platform));
   if (unknown.length > 0) {
-    errors.push(`${label}.platforms has ${quoteList(unknown)}. Fix: use only ${quoteList(PLATFORMS)}.`);
+    issues.push({
+      ruleId: 'contract-value-invalid',
+      message: `${label}.platforms has ${quoteList(unknown)}. Fix: use only ${quoteList(PLATFORMS)}.`
+    });
   }
   if (new Set(reusable.platforms).size !== reusable.platforms.length) {
-    errors.push(`${label}.platforms repeats a platform. Fix: list each platform once.`);
+    issues.push({
+      ruleId: 'contract-duplicate-id',
+      message: `${label}.platforms repeats a platform. Fix: list each platform once.`
+    });
   }
   if (required && !sameSet(reusable.platforms, required)) {
-    errors.push(`${label}.platforms is ${quoteList(reusable.platforms)}. Fix: set it to the Blueprint platforms ${quoteList(required)}. ${BASE_PRIMITIVE_LOCK_REASON}`);
+    issues.push({
+      ruleId: 'primitive-locked-field',
+      message: `${label}.platforms is ${quoteList(reusable.platforms)}. Fix: set it to the Blueprint platforms ${quoteList(required)}. ${BASE_PRIMITIVE_LOCK_REASON}`
+    });
     return;
   }
   for (const platform of reusable.platforms.filter(platform => PLATFORMS.includes(platform))) {
     const blocking = restrictions.filter(restriction => !restriction.platforms.includes(platform));
     if (blocking.length > 0) {
-      errors.push(
-        `${label}.platforms includes "${platform}", but it uses ${blocking.map(restriction => `${restriction.use} (${quoteList(restriction.platforms)})`).join(', ')}. ` +
+      issues.push({
+        ruleId: 'reusable-platform-compatibility',
+        message: `${label}.platforms includes "${platform}", but it uses ${blocking.map(restriction => `${restriction.use} (${quoteList(restriction.platforms)})`).join(', ')}. ` +
         `Fix: remove "${platform}", or build it from ${kind === 'primitive' ? 'primitives' : 'pieces'} that support "${platform}".`
-      );
+      });
     }
   }
 }
 
 function validateAxis(
-  errors: string[],
+  issues: ValidationIssue[],
   label: string,
   key: 'variants' | 'sizes' | 'states',
   noun: string,
@@ -294,13 +387,19 @@ function validateAxis(
 ): void {
   const axisLabel = `${label}.${key}`;
   if (!isRecord(axis)) {
-    errors.push(`${axisLabel} must be { "default", "values" }. Fix: list every ${noun} in "values" and name the one an omitted attribute takes in "default"; a single ${noun} uses the id "default".`);
+    issues.push({
+      ruleId: 'contract-field-type',
+      message: `${axisLabel} must be { "default", "values" }. Fix: list every ${noun} in "values" and name the one an omitted attribute takes in "default"; a single ${noun} uses the id "default".`
+    });
     return;
   }
-  checkClosedObject(errors, axisLabel, axis, REUSABLE_AXIS_FIELDS);
+  checkClosedObject(issues, axisLabel, axis, REUSABLE_AXIS_FIELDS);
   const values = Array.isArray(axis.values) ? axis.values : undefined;
   if (!values || values.length === 0) {
-    errors.push(`${axisLabel}.values is empty. Fix: list at least one ${noun}; with only one, use { "id": "default", "name": "Default", "description": "The only ${noun}." }.`);
+    issues.push({
+      ruleId: 'contract-missing-value',
+      message: `${axisLabel}.values is empty. Fix: list at least one ${noun}; with only one, use { "id": "default", "name": "Default", "description": "The only ${noun}." }.`
+    });
     return;
   }
   const ids = new Set<string>();
@@ -308,88 +407,143 @@ function validateAxis(
   values.forEach((value, index) => {
     const valueLabel = isRecord(value) && typeof value.id === 'string' && value.id ? `${axisLabel}.${value.id}` : `${axisLabel}.values[${index}]`;
     if (!isRecord(value)) {
-      errors.push(`${valueLabel} must be { "id", "name", "description" }. Fix: write it in that shape.`);
+      issues.push({
+        ruleId: 'contract-field-type',
+        message: `${valueLabel} must be { "id", "name", "description" }. Fix: write it in that shape.`
+      });
       return;
     }
-    checkClosedObject(errors, valueLabel, value, REUSABLE_AXIS_VALUE_FIELDS, key === 'variants' ? REUSABLE_VARIANT_OPTIONAL_FIELDS : []);
-    checkId(errors, valueLabel, value.id);
-    checkName(errors, `${valueLabel}.name`, value.name, REUSABLE_LIMITS.valueName);
+    checkClosedObject(issues, valueLabel, value, REUSABLE_AXIS_VALUE_FIELDS, key === 'variants' ? REUSABLE_VARIANT_OPTIONAL_FIELDS : []);
+    checkId(issues, valueLabel, value.id);
+    checkName(issues, `${valueLabel}.name`, value.name, REUSABLE_LIMITS.valueName);
     if (typeof value.description !== 'string' || value.description.trim() === '') {
       undescribed.push(String(value.id));
     } else if (value.description.length > REUSABLE_LIMITS.valueDescription) {
-      errors.push(`${valueLabel}.description is ${value.description.length} characters. Fix: shorten it to ${REUSABLE_LIMITS.valueDescription} or fewer.`);
+      issues.push({
+        ruleId: 'contract-text-length',
+        message: `${valueLabel}.description is ${value.description.length} characters. Fix: shorten it to ${REUSABLE_LIMITS.valueDescription} or fewer.`
+      });
     } else if (values.length > 1 && Object.values(SINGLE_VALUE_DESCRIPTIONS).includes(value.description)) {
-      errors.push(`${valueLabel}.description says "${value.description}", but ${axisLabel} has ${values.length} values. Fix: say what sets this ${noun} apart from the others.`);
+      issues.push({
+        ruleId: 'contract-value-invalid',
+        message: `${valueLabel}.description says "${value.description}", but ${axisLabel} has ${values.length} values. Fix: say what sets this ${noun} apart from the others.`
+      });
     }
     if (typeof value.id === 'string') {
-      if (ids.has(value.id)) errors.push(`${axisLabel} lists "${value.id}" twice. Fix: keep one entry per ${noun}.`);
+      if (ids.has(value.id)) {
+        issues.push({
+          ruleId: 'contract-duplicate-id',
+          message: `${axisLabel} lists "${value.id}" twice. Fix: keep one entry per ${noun}.`
+        });
+      }
       ids.add(value.id);
     }
   });
   if (undescribed.length > 0) {
-    errors.push(`${axisLabel} has no description for ${quoteList(undescribed)}. Fix: describe each ${noun} in one sentence of ${REUSABLE_LIMITS.valueDescription} characters or fewer.`);
+    issues.push({
+      ruleId: 'contract-missing-value',
+      message: `${axisLabel} has no description for ${quoteList(undescribed)}. Fix: describe each ${noun} in one sentence of ${REUSABLE_LIMITS.valueDescription} characters or fewer.`
+    });
   }
   if (key !== 'sizes') {
     const locked = new Set(floor?.values ?? []);
     for (const id of [...ids].filter(id => !locked.has(id))) {
       const segments = id.split('-');
       if (SIZE_VALUE_IDS.has(id)) {
-        errors.push(sizeIds.has(id)
-          ? `${axisLabel}.${id} is a size, not a ${noun}. Fix: remove "${id}" from ${axisLabel}, because "sizes" already holds it, and place it with size="${id}".`
-          : `${axisLabel}.${id} is a size, not a ${noun}. Fix: run the migrate tool, which moves it to "sizes" and rewrites its placements and selectors.`);
+        issues.push({
+          ruleId: 'reusable-axis-misplaced-size',
+          message: sizeIds.has(id)
+            ? `${axisLabel}.${id} is a size, not a ${noun}. Fix: remove "${id}" from ${axisLabel}, because "sizes" already holds it, and place it with size="${id}".`
+            : `${axisLabel}.${id} is a size, not a ${noun}. Fix: run the migrate tool, which moves it to "sizes" and rewrites its placements and selectors.`
+        });
       } else if (segments.length > 1 && segments.some(segment => SIZE_VALUE_IDS.has(segment))) {
         const size = segments.find(segment => SIZE_VALUE_IDS.has(segment))!;
         const rest = segments.filter(segment => !SIZE_VALUE_IDS.has(segment));
-        errors.push(rest.length > 0
-          ? `${axisLabel}.${id} combines size "${size}" with a ${noun}. Fix: add "${size}" to "sizes", keep "${rest.join('-')}" as the ${noun}, and place it with size="${size}".`
-          : `${axisLabel}.${id} combines size "${size}" with a ${noun}. Fix: remove "${id}" from ${axisLabel}, add "${size}" to "sizes", and place it with size="${size}".`);
+        issues.push({
+          ruleId: 'reusable-axis-misplaced-size',
+          message: rest.length > 0
+            ? `${axisLabel}.${id} combines size "${size}" with a ${noun}. Fix: add "${size}" to "sizes", keep "${rest.join('-')}" as the ${noun}, and place it with size="${size}".`
+            : `${axisLabel}.${id} combines size "${size}" with a ${noun}. Fix: remove "${id}" from ${axisLabel}, add "${size}" to "sizes", and place it with size="${size}".`
+        });
       }
     }
   }
   if (typeof axis.default !== 'string' || !ids.has(axis.default)) {
-    errors.push(`${axisLabel}.default is ${axis.default === undefined ? 'missing' : `"${String(axis.default)}"`}. Fix: set it to one of ${quoteList([...ids])}.`);
+    issues.push({
+      ruleId: 'contract-reference-missing',
+      message: `${axisLabel}.default is ${axis.default === undefined ? 'missing' : `"${String(axis.default)}"`}. Fix: set it to one of ${quoteList([...ids])}.`
+    });
   }
   if (!floor) return;
   const missing = floor.values.filter(id => !ids.has(id));
   if (missing.length > 0) {
-    errors.push(`${axisLabel} is missing the Blueprint ${noun}${missing.length > 1 ? 's' : ''} ${quoteList(missing)}. Fix: add ${missing.length > 1 ? 'them' : 'it'} and style ${missing.length > 1 ? 'each' : 'it'} in the primitive's CSS. ${BASE_PRIMITIVE_LOCK_REASON}`);
+    issues.push({
+      ruleId: 'primitive-locked-field',
+      message: `${axisLabel} is missing the Blueprint ${noun}${missing.length > 1 ? 's' : ''} ${quoteList(missing)}. Fix: add ${missing.length > 1 ? 'them' : 'it'} and style ${missing.length > 1 ? 'each' : 'it'} in the primitive's CSS. ${BASE_PRIMITIVE_LOCK_REASON}`
+    });
   }
   if (floor.default && axis.default !== floor.default && ids.has(floor.default)) {
-    errors.push(`${axisLabel}.default is "${String(axis.default)}". Fix: set it to the Blueprint default "${floor.default}". ${BASE_PRIMITIVE_LOCK_REASON}`);
+    issues.push({
+      ruleId: 'primitive-locked-field',
+      message: `${axisLabel}.default is "${String(axis.default)}". Fix: set it to the Blueprint default "${floor.default}". ${BASE_PRIMITIVE_LOCK_REASON}`
+    });
   }
 }
 
-function validateUnsupported(errors: string[], label: string, reusable: ReusableDefinition): void {
+function validateUnsupported(issues: ValidationIssue[], label: string, reusable: ReusableDefinition): void {
   if (!Array.isArray(reusable.unsupported)) {
-    errors.push(`${label}.unsupported must be a list. Fix: write [] when every variant and size supports every state.`);
+    issues.push({
+      ruleId: 'contract-field-type',
+      message: `${label}.unsupported must be a list. Fix: write [] when every variant and size supports every state.`
+    });
     return;
   }
   const seen = new Set<string>();
   reusable.unsupported.forEach((combination, index) => {
     const itemLabel = `${label}.unsupported[${index}]`;
     if (!isRecord(combination)) {
-      errors.push(`${itemLabel} must be { "axis", "value", "state", "reason" }. Fix: write it in that shape.`);
+      issues.push({
+        ruleId: 'contract-field-type',
+        message: `${itemLabel} must be { "axis", "value", "state", "reason" }. Fix: write it in that shape.`
+      });
       return;
     }
-    checkClosedObject(errors, itemLabel, combination, REUSABLE_UNSUPPORTED_FIELDS);
+    checkClosedObject(issues, itemLabel, combination, REUSABLE_UNSUPPORTED_FIELDS);
     if (combination.axis !== 'variant' && combination.axis !== 'size') {
-      errors.push(`${itemLabel}.axis is "${String(combination.axis)}". Fix: use "variant" or "size".`);
+      issues.push({
+        ruleId: 'reusable-unsupported-combination',
+        message: `${itemLabel}.axis is "${String(combination.axis)}". Fix: use "variant" or "size".`
+      });
       return;
     }
     const axis = combination.axis === 'variant' ? reusable.variants : reusable.sizes;
     const values = axisIds(axis);
     if (!values.includes(String(combination.value))) {
-      errors.push(`${itemLabel}.value "${String(combination.value)}" is not a declared ${combination.axis}. Fix: use one of ${quoteList(values)}.`);
+      issues.push({
+        ruleId: 'reusable-unsupported-combination',
+        message: `${itemLabel}.value "${String(combination.value)}" is not a declared ${combination.axis}. Fix: use one of ${quoteList(values)}.`
+      });
     }
     if (!axisIds(reusable.states).includes(String(combination.state))) {
-      errors.push(`${itemLabel}.state "${String(combination.state)}" is not a declared state. Fix: use one of ${quoteList(axisIds(reusable.states))}.`);
+      issues.push({
+        ruleId: 'reusable-unsupported-combination',
+        message: `${itemLabel}.state "${String(combination.state)}" is not a declared state. Fix: use one of ${quoteList(axisIds(reusable.states))}.`
+      });
     }
     if (combination.value === axis?.default && combination.state === reusable.states?.default) {
-      errors.push(`${itemLabel} removes the default ${combination.axis} in the default state. Fix: remove the entry; the defaults always render together.`);
+      issues.push({
+        ruleId: 'reusable-unsupported-combination',
+        message: `${itemLabel} removes the default ${combination.axis} in the default state. Fix: remove the entry; the defaults always render together.`
+      });
     }
-    checkText(errors, `${itemLabel}.reason`, combination.reason, REUSABLE_LIMITS.unsupportedReason, 'say why the combination does not exist');
+    checkText(issues, `${itemLabel}.reason`, combination.reason, REUSABLE_LIMITS.unsupportedReason, 'say why the combination does not exist');
     const key = `${String(combination.axis)}:${String(combination.value)}:${String(combination.state)}`;
-    if (seen.has(key)) errors.push(`${itemLabel} repeats an earlier entry. Fix: remove the duplicate.`);
+    if (seen.has(key)) {
+      issues.push({
+        ruleId: 'contract-duplicate-id',
+        message: `${itemLabel} repeats an earlier entry. Fix: remove the duplicate.`
+      });
+    }
     seen.add(key);
   });
 }
@@ -402,36 +556,56 @@ function validateVariantCanvases(context: ReusableContext, label: string, varian
     const fix = 'Fix: set canvas to the id of a color token, such as "color.surface", or delete canvas.';
     const type = typeof value.canvas === 'string' ? tokenType(context.bundle, value.canvas) : undefined;
     if (type === undefined) {
-      context.errors.push(`${canvasLabel} "${String(value.canvas)}" names no token in tokens.json. ${fix}`);
+      context.issues.push({
+        ruleId: 'variant-canvas',
+        message: `${canvasLabel} "${String(value.canvas)}" names no token in tokens.json. ${fix}`
+      });
     } else if (type !== 'color') {
-      context.errors.push(`${canvasLabel} "${String(value.canvas)}" names a ${type} token. ${fix}`);
+      context.issues.push({
+        ruleId: 'variant-canvas',
+        message: `${canvasLabel} "${String(value.canvas)}" names a ${type} token. ${fix}`
+      });
     }
   }
 }
 
-function validateParams(errors: string[], label: string, params: unknown): void {
+function validateParams(issues: ValidationIssue[], label: string, params: unknown): void {
   if (params === undefined) return;
   if (!Array.isArray(params)) {
-    errors.push(`${label}.params must be an array. Fix: list each param as { "id", "name", "description", "type" }, or write [].`);
+    issues.push({
+      ruleId: 'param-value',
+      message: `${label}.params must be an array. Fix: list each param as { "id", "name", "description", "type" }, or write [].`
+    });
     return;
   }
   const ids = new Set<string>();
   params.forEach((param, index) => {
     const paramLabel = isRecord(param) && typeof param.id === 'string' && param.id ? `${label}.params.${param.id}` : `${label}.params[${index}]`;
     if (!isRecord(param)) {
-      errors.push(`${paramLabel} must be { "id", "name", "description", "type" }. Fix: write it in that shape.`);
+      issues.push({
+        ruleId: 'param-value',
+        message: `${paramLabel} must be { "id", "name", "description", "type" }. Fix: write it in that shape.`
+      });
       return;
     }
-    checkClosedObject(errors, paramLabel, param, REUSABLE_PARAM_FIELDS);
-    checkId(errors, paramLabel, param.id);
-    checkName(errors, `${paramLabel}.name`, param.name, REUSABLE_LIMITS.valueName);
-    checkText(errors, `${paramLabel}.description`, param.description, REUSABLE_LIMITS.valueDescription, 'say what the value sets');
-    checkProse(errors, `${paramLabel}.description`, param.description);
+    checkClosedObject(issues, paramLabel, param, REUSABLE_PARAM_FIELDS);
+    checkId(issues, paramLabel, param.id);
+    checkName(issues, `${paramLabel}.name`, param.name, REUSABLE_LIMITS.valueName);
+    checkText(issues, `${paramLabel}.description`, param.description, REUSABLE_LIMITS.valueDescription, 'say what the value sets');
+    checkProse(issues, `${paramLabel}.description`, param.description);
     if (!(PARAM_TYPES as readonly unknown[]).includes(param.type)) {
-      errors.push(`${paramLabel}.type "${String(param.type)}" is not a param type. Fix: set type to one of ${quoteList([...PARAM_TYPES])}.`);
+      issues.push({
+        ruleId: 'param-value',
+        message: `${paramLabel}.type "${String(param.type)}" is not a param type. Fix: set type to one of ${quoteList([...PARAM_TYPES])}.`
+      });
     }
     if (typeof param.id === 'string') {
-      if (ids.has(param.id)) errors.push(`${label}.params lists "${param.id}" twice. Fix: keep one entry per param.`);
+      if (ids.has(param.id)) {
+        issues.push({
+          ruleId: 'contract-duplicate-id',
+          message: `${label}.params lists "${param.id}" twice. Fix: keep one entry per param.`
+        });
+      }
       ids.add(param.id);
     }
   });
@@ -444,9 +618,12 @@ function tokenType(bundle: BlueprintProjectBundle, ref: string): string | undefi
 }
 
 function validateSlots(context: ReusableContext, kind: ReusableKind, label: string, reusable: ReusableDefinition, floor: string[]): void {
-  const { errors } = context;
+  const { issues } = context;
   if (!Array.isArray(reusable.slots)) {
-    errors.push(`${label}.slots must be a list. Fix: list each slot as { "id", "name", "description", "accepts" }, or write [] when nothing can be customized.`);
+    issues.push({
+      ruleId: 'contract-field-type',
+      message: `${label}.slots must be a list. Fix: list each slot as { "id", "name", "description", "accepts" }, or write [] when nothing can be customized.`
+    });
     return;
   }
   const ids = new Set<string>();
@@ -454,46 +631,78 @@ function validateSlots(context: ReusableContext, kind: ReusableKind, label: stri
   reusable.slots.forEach((slot, index) => {
     const slotLabel = isRecord(slot) && typeof slot.id === 'string' && slot.id ? `${label}.slots.${slot.id}` : `${label}.slots[${index}]`;
     if (!isRecord(slot)) {
-      errors.push(`${slotLabel} must be { "id", "name", "description", "accepts" }. Fix: write it in that shape.`);
+      issues.push({
+        ruleId: 'contract-field-type',
+        message: `${slotLabel} must be { "id", "name", "description", "accepts" }. Fix: write it in that shape.`
+      });
       return;
     }
-    checkClosedObject(errors, slotLabel, slot, REUSABLE_SLOT_FIELDS);
-    checkId(errors, slotLabel, slot.id);
-    checkName(errors, `${slotLabel}.name`, slot.name, REUSABLE_LIMITS.valueName);
+    checkClosedObject(issues, slotLabel, slot, REUSABLE_SLOT_FIELDS);
+    checkId(issues, slotLabel, slot.id);
+    checkName(issues, `${slotLabel}.name`, slot.name, REUSABLE_LIMITS.valueName);
     if (typeof slot.description !== 'string' || slot.description.trim() === '') {
       undescribed.push(String(slot.id));
     } else if (slot.description.length > REUSABLE_LIMITS.valueDescription) {
-      errors.push(`${slotLabel}.description is ${slot.description.length} characters. Fix: shorten it to ${REUSABLE_LIMITS.valueDescription} or fewer.`);
+      issues.push({
+        ruleId: 'contract-text-length',
+        message: `${slotLabel}.description is ${slot.description.length} characters. Fix: shorten it to ${REUSABLE_LIMITS.valueDescription} or fewer.`
+      });
     }
     if (typeof slot.id === 'string') {
-      if (ids.has(slot.id)) errors.push(`${label}.slots lists "${slot.id}" twice. Fix: keep one entry per slot.`);
+      if (ids.has(slot.id)) {
+        issues.push({
+          ruleId: 'contract-duplicate-id',
+          message: `${label}.slots lists "${slot.id}" twice. Fix: keep one entry per slot.`
+        });
+      }
       ids.add(slot.id);
     }
     const accepts = slot.accepts;
     if (!isStringList(accepts) || accepts.length === 0) {
-      errors.push(`${slotLabel}.accepts is empty. Fix: list what it takes: ${quoteList(SLOT_CONTENT_ACCEPTS)}, "primitive:<id>", or "component:<id>".`);
+      issues.push({
+        ruleId: 'reusable-slot-mismatch',
+        message: `${slotLabel}.accepts is empty. Fix: list what it takes: ${quoteList(SLOT_CONTENT_ACCEPTS)}, "primitive:<id>", or "component:<id>".`
+      });
       return;
     }
     for (const accept of accepts) {
       if ((SLOT_CONTENT_ACCEPTS as readonly string[]).includes(accept)) continue;
       if (!isSlotReuseAccept(accept)) {
-        errors.push(`${slotLabel}.accepts has "${accept}". Fix: use ${quoteList(SLOT_CONTENT_ACCEPTS)}, "primitive:<id>", or "component:<id>".`);
+        issues.push({
+          ruleId: 'reusable-slot-mismatch',
+          message: `${slotLabel}.accepts has "${accept}". Fix: use ${quoteList(SLOT_CONTENT_ACCEPTS)}, "primitive:<id>", or "component:<id>".`
+        });
       } else if (!context.reusables.has(accept)) {
-        errors.push(`${slotLabel}.accepts names "${accept}", which does not exist. Fix: name a declared primitive or component.`);
+        issues.push({
+          ruleId: 'reusable-slot-mismatch',
+          message: `${slotLabel}.accepts names "${accept}", which does not exist. Fix: name a declared primitive or component.`
+        });
       } else if (accept === `${kind}:${reusable.id}`) {
-        errors.push(`${slotLabel}.accepts names the ${kind} itself. Fix: remove it.`);
+        issues.push({
+          ruleId: 'reusable-slot-mismatch',
+          message: `${slotLabel}.accepts names the ${kind} itself. Fix: remove it.`
+        });
       }
     }
     if (new Set(accepts).size !== accepts.length) {
-      errors.push(`${slotLabel}.accepts repeats an entry. Fix: list each once.`);
+      issues.push({
+        ruleId: 'contract-duplicate-id',
+        message: `${slotLabel}.accepts repeats an entry. Fix: list each once.`
+      });
     }
   });
   if (undescribed.length > 0) {
-    errors.push(`${label}.slots has no description for ${quoteList(undescribed)}. Fix: say in one sentence of ${REUSABLE_LIMITS.valueDescription} characters or fewer what each slot holds.`);
+    issues.push({
+      ruleId: 'contract-missing-value',
+      message: `${label}.slots has no description for ${quoteList(undescribed)}. Fix: say in one sentence of ${REUSABLE_LIMITS.valueDescription} characters or fewer what each slot holds.`
+    });
   }
   const missing = floor.filter(id => !ids.has(id));
   if (missing.length > 0) {
-    errors.push(`${label}.slots is missing the Blueprint slot${missing.length > 1 ? 's' : ''} ${quoteList(missing)}. Fix: declare ${missing.length > 1 ? 'them' : 'it'} and keep ${missing.length > 1 ? 'their markers' : 'its marker'} in the source. ${BASE_PRIMITIVE_LOCK_REASON}`);
+    issues.push({
+      ruleId: 'primitive-locked-field',
+      message: `${label}.slots is missing the Blueprint slot${missing.length > 1 ? 's' : ''} ${quoteList(missing)}. Fix: declare ${missing.length > 1 ? 'them' : 'it'} and keep ${missing.length > 1 ? 'their markers' : 'its marker'} in the source. ${BASE_PRIMITIVE_LOCK_REASON}`
+    });
   }
 
   const source = typeof reusable.prototype?.source === 'string' ? context.bundle.prototypeSourceContents[reusable.prototype.source] : undefined;
@@ -502,12 +711,18 @@ function validateSlots(context: ReusableContext, kind: ReusableKind, label: stri
   const marker = (id: string): string => (id === 'default' ? 'a bare <slot>' : `data-blueprint-slot="${id}"`);
   for (const id of ids) {
     if (!marked.has(id)) {
-      errors.push(`${label}.slots.${id} is not marked in ${reusable.prototype.source}. Fix: mark the element it fills with ${marker(id)}, or remove the slot.`);
+      issues.push({
+        ruleId: 'reusable-slot-mismatch',
+        message: `${label}.slots.${id} is not marked in ${reusable.prototype.source}. Fix: mark the element it fills with ${marker(id)}, or remove the slot.`
+      });
     }
   }
   for (const [id, content] of marked) {
     if (!ids.has(id)) {
-      errors.push(`${reusable.prototype.source} marks slot "${id}", which ${label}.slots does not declare. Fix: declare it in slots or remove ${marker(id)}.`);
+      issues.push({
+        ruleId: 'reusable-slot-mismatch',
+        message: `${reusable.prototype.source} marks slot "${id}", which ${label}.slots does not declare. Fix: declare it in slots or remove ${marker(id)}.`
+      });
       continue;
     }
     const slot = reusable.slots.find(candidate => isRecord(candidate) && candidate.id === id);
@@ -515,25 +730,37 @@ function validateSlots(context: ReusableContext, kind: ReusableKind, label: stri
     if (accepts.length === 0) continue;
     const refused = safeAccepts(content).filter(accept => !accepts.includes(accept));
     if (refused.length > 0) {
-      errors.push(`${label}.slots.${id} default content in ${reusable.prototype.source} is ${quoteList(refused)}, which it does not accept. Fix: add ${quoteList(refused)} to accepts, or change the default content.`);
+      issues.push({
+        ruleId: 'reusable-slot-mismatch',
+        message: `${label}.slots.${id} default content in ${reusable.prototype.source} is ${quoteList(refused)}, which it does not accept. Fix: add ${quoteList(refused)} to accepts, or change the default content.`
+      });
     }
   }
 }
 
 function validatePrototype(context: ReusableContext, label: string, prototype: unknown): void {
-  const { errors } = context;
+  const { issues } = context;
   if (!isRecord(prototype)) {
-    errors.push(`${label}.prototype must be { "source", "styles", "localValueExceptions" }. Fix: point "source" at its HTML and "styles" at its CSS.`);
+    issues.push({
+      ruleId: 'contract-field-type',
+      message: `${label}.prototype must be { "source", "styles", "localValueExceptions" }. Fix: point "source" at its HTML and "styles" at its CSS.`
+    });
     return;
   }
-  checkClosedObject(errors, `${label}.prototype`, prototype, REUSABLE_PROTOTYPE_FIELDS);
+  checkClosedObject(issues, `${label}.prototype`, prototype, REUSABLE_PROTOTYPE_FIELDS);
   if (!Array.isArray(prototype.localValueExceptions)) {
-    errors.push(`${label}.prototype.localValueExceptions must be a list. Fix: write [] when every value comes from tokens.`);
+    issues.push({
+      ruleId: 'contract-field-type',
+      message: `${label}.prototype.localValueExceptions must be a list. Fix: write [] when every value comes from tokens.`
+    });
   }
   const source = typeof prototype.source === 'string' ? context.bundle.prototypeSourceContents[prototype.source] : undefined;
   const stamped = source ? rootAxisAttributes(source) : [];
   if (stamped.length > 0) {
-    errors.push(`${label} root element in ${String(prototype.source)} sets ${quoteList(stamped)}. Fix: remove ${stamped.length > 1 ? 'them' : 'it'}; the compiler stamps each placement's variant, size, and state.`);
+    issues.push({
+      ruleId: 'reusable-root-axis-attribute',
+      message: `${label} root element in ${String(prototype.source)} sets ${quoteList(stamped)}. Fix: remove ${stamped.length > 1 ? 'them' : 'it'}; the compiler stamps each placement's variant, size, and state.`
+    });
   }
 }
 
@@ -560,33 +787,49 @@ function validateForwardedAxes(context: ReusableContext, kind: ReusableKind, lab
       if (missing.length === 0) continue;
       const placed = `${targetKind} "${targetId}"`;
       const line = source.slice(0, tag.start).split('\n').length;
-      context.errors.push(
-        `${label} ${sourceRef}:${line} forwards its ${axis.name} to ${placed} with ${axis.name}="@${axis.name}", and ${placed} does not declare the ${axis.name}${missing.length > 1 ? 's' : ''} ${quoteList(missing)}. ` +
+      context.issues.push({
+        ruleId: 'axis-forwarding',
+        message: `${label} ${sourceRef}:${line} forwards its ${axis.name} to ${placed} with ${axis.name}="@${axis.name}", and ${placed} does not declare the ${axis.name}${missing.length > 1 ? 's' : ''} ${quoteList(missing)}. ` +
         `Fix: add ${quoteList(missing)} to ${axis.key}.values of ${placed}, or remove ${missing.length > 1 ? 'them' : 'it'} from ${axis.key}.values of ${kind} "${reusable.id}".`
-      );
+      });
     }
   }
 }
 
 function validateTokens(context: ReusableContext, label: string, reusable: ReusableDefinition): void {
-  const { errors } = context;
+  const { issues } = context;
   if (!isStringList(reusable.tokenGroupIds) || reusable.tokenGroupIds.length === 0) {
-    errors.push(`${label}.tokenGroupIds is empty. Fix: list the token groups its CSS reads, such as ${quoteList([...context.tokenGroupIds].slice(0, 3))}.`);
+    issues.push({
+      ruleId: 'contract-missing-value',
+      message: `${label}.tokenGroupIds is empty. Fix: list the token groups its CSS reads, such as ${quoteList([...context.tokenGroupIds].slice(0, 3))}.`
+    });
   } else {
     for (const groupId of reusable.tokenGroupIds.filter(id => !context.tokenGroupIds.has(id))) {
-      errors.push(`${label}.tokenGroupIds names "${groupId}", which tokens.json does not declare. Fix: ${context.tokenGroupIds.size > 0 ? `use one of ${quoteList([...context.tokenGroupIds])}` : `add a token group with id "${groupId}" to tokens.json`}.`);
+      issues.push({
+        ruleId: 'contract-reference-missing',
+        message: `${label}.tokenGroupIds names "${groupId}", which tokens.json does not declare. Fix: ${context.tokenGroupIds.size > 0 ? `use one of ${quoteList([...context.tokenGroupIds])}` : `add a token group with id "${groupId}" to tokens.json`}.`
+      });
     }
   }
   if (!isRecord(reusable.tokenRoles)) {
-    errors.push(`${label}.tokenRoles must be an object of token reference to role. Fix: write {} when no token plays a named role.`);
+    issues.push({
+      ruleId: 'contract-field-type',
+      message: `${label}.tokenRoles must be an object of token reference to role. Fix: write {} when no token plays a named role.`
+    });
     return;
   }
   for (const [tokenRef, role] of Object.entries(reusable.tokenRoles)) {
     if (!context.tokenIds.has(tokenRef)) {
-      errors.push(`${label}.tokenRoles names "${tokenRef}", which tokens.json does not declare. Fix: use a "<group>.<token>" reference that exists.`);
+      issues.push({
+        ruleId: 'contract-reference-missing',
+        message: `${label}.tokenRoles names "${tokenRef}", which tokens.json does not declare. Fix: use a "<group>.<token>" reference that exists.`
+      });
     }
     if (typeof role !== 'string' || !role.trim()) {
-      errors.push(`${label}.tokenRoles.${tokenRef} has no role. Fix: name what the token does here, such as "fill" or "label".`);
+      issues.push({
+        ruleId: 'contract-missing-value',
+        message: `${label}.tokenRoles.${tokenRef} has no role. Fix: name what the token does here, such as "fill" or "label".`
+      });
     }
   }
 }

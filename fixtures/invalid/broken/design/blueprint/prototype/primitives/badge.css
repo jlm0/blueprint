@@ -3,8 +3,8 @@
   align-items: center;
   gap: var(--app-space-1);
   box-sizing: border-box;
-  padding: 2px var(--app-space-2);
-  border: 1px solid transparent;
+  padding: calc(var(--app-space-1) / 2) var(--app-space-2);
+  border: var(--app-stroke-width) var(--app-stroke-style) transparent;
   border-radius: var(--app-radius-full);
   color: var(--app-color-on-primary);
   background: var(--app-color-primary);

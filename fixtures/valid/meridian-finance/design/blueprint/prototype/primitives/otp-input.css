@@ -13,7 +13,7 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  border: 1px solid var(--app-color-border-strong);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border-strong);
   border-radius: var(--app-radius-md);
   color: var(--app-color-foreground);
   background: var(--app-color-surface);
@@ -35,7 +35,7 @@
 
 [data-blueprint-primitive="otp-input"][data-blueprint-state="focused"] .otp-input__cell:nth-child(3) {
   border-color: var(--app-color-focus-ring);
-  box-shadow: 0 0 0 1px var(--app-color-focus-ring);
+  box-shadow: 0 0 0 var(--app-stroke-width) var(--app-color-focus-ring);
 }
 
 [data-blueprint-primitive="otp-input"][data-blueprint-state="focused"] .otp-input__cell:nth-child(3)::after {

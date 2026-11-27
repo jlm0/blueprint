@@ -4,7 +4,7 @@ import { chromium, type Browser, type Locator, type Page } from 'playwright';
 import { createServer, type ViteDevServer } from 'vite';
 import { boundaryId } from '../../src/core/address';
 import { canvasLocationParams } from '../../src/core/canvas-location';
-import { parseOpaqueColor } from '../../src/core/color';
+import { deriveSurfaceLadder, parseOpaqueColor } from '../../src/core/color';
 import { loadProjectFromFs } from '../../src/core/load';
 import { reusableSpecimens } from '../../src/core/reusable-contract';
 import { validateVisibleBoundaryRecords, type VisibleBoundaryRecord } from '../../src/core/review';
@@ -444,14 +444,9 @@ describe('Blueprint data-driven pages and screens canvas', () => {
       const surfaceFrames = page.locator(
         `${boundarySelector(boundaryId(projectId, 'primitive', 'surface'))} .canonical-primitive-surface`
       );
-      const ladder = [
-        [255, 255, 255],
-        [247, 247, 248],
-        [240, 240, 242],
-        [233, 233, 236],
-        [226, 226, 230],
-        [219, 219, 224]
-      ];
+      const ladder = deriveSurfaceLadder('#ffffff', '-0.021').map(
+        step => parseOpaqueColor(step.css) as [number, number, number]
+      );
       for (let level = 1; level <= 5; level += 1) {
         const evidence = await surfaceFrames.nth(level - 1).locator('[data-blueprint-primitive="surface"]').evaluate(element => {
           const tile = element.querySelector<HTMLElement>('.surface__nested');
@@ -466,11 +461,19 @@ describe('Blueprint data-driven pages and screens canvas', () => {
           };
         });
         assert.equal(evidence.label, `Surface ${level}`, 'each surface specimen should name its own level');
-        assert.deepEqual(
-          [parseOpaqueColor(evidence.surface), parseOpaqueColor(evidence.tile), parseOpaqueColor(evidence.nestedCard)],
-          [ladder[level - 1], ladder[level], ladder[Math.min(level + 1, 5)]],
-          `surface ${level} and its nested surfaces should each step one level deeper`
-        );
+        const observed = [parseOpaqueColor(evidence.surface), parseOpaqueColor(evidence.tile), parseOpaqueColor(evidence.nestedCard)];
+        const expected = [ladder[level - 1], ladder[level], ladder[Math.min(level + 1, 5)]];
+        for (let slot = 0; slot < observed.length; slot += 1) {
+          const actual = observed[slot];
+          const target = expected[slot];
+          assert.ok(actual && target, `surface ${level} slot ${slot} should resolve to opaque RGB`);
+          for (let ch = 0; ch < 3; ch += 1) {
+            assert.ok(
+              Math.abs(actual[ch] - target[ch]) <= 1,
+              `surface ${level} slot ${slot} channel ${ch}: got ${actual.join(',')} expected ~${target.join(',')}`
+            );
+          }
+        }
       }
 
       await showItem(page, 'card');

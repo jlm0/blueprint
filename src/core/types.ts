@@ -45,7 +45,16 @@ export type {
   ScreenSection
 } from './schemas/screens';
 export type { DesignToken, TokenFile, TokenGroup } from './schemas/tokens';
+export type {
+  ValidationDiagnostic,
+  ValidationIssue,
+  ValidationRuleCategory,
+  ValidationRuleId,
+  ValidationRuleMeta
+} from './validation-rules';
 
+import type { FoundationHygieneAdvisory } from './foundation-hygiene';
+export type { FoundationHygieneAdvisory, FoundationHygieneKind, FoundationHygieneRuleId } from './foundation-hygiene';
 import type { BoundaryKind, TokenUsage } from './schemas/handoff';
 import type { BrandFile } from './schemas/brand';
 import type { StyleEvidence } from './schemas/common';
@@ -56,6 +65,7 @@ import type { PrimitiveFile } from './schemas/primitives';
 import type { ExplorationFile, ScreenHistoryFile } from './schemas/records';
 import type { ScreenFile } from './schemas/screens';
 import type { DesignToken, TokenFile } from './schemas/tokens';
+import type { ValidationDiagnostic, ValidationRuleId } from './validation-rules';
 
 export type ReusableAxisName = 'variant' | 'size' | 'state';
 
@@ -209,10 +219,14 @@ export interface ValidationResult {
   ok: boolean;
   /** Each contract error, then each style error. */
   errors: string[];
+  /** Machine-readable diagnostics aligned 1:1 with `errors`. */
+  diagnostics: ValidationDiagnostic[];
   /** The errors of the file contracts. They stop `serve` and each tool that changes the project, but an `explore` archive stops only on an error that it adds. */
   contractErrors: string[];
   /** The errors of the style rules. They refuse validate, `explore` create and rebase, `promote`, and `restore`, but the canvas shows them as finding marks. */
   styleErrors: string[];
+  /** Non-blocking foundation hygiene advisories for high exception density, unused tokens, and single-use tokens. */
+  hygiene: FoundationHygieneAdvisory[];
 }
 
 export interface QueryResult {
@@ -227,6 +241,8 @@ export interface PrototypeSourceGraphIssue {
   boundaryId: string;
   /** Declared state or review-condition state inspected. */
   state: string;
+  /** Machine-readable rule identifier when compilation failed on a named contract rule. */
+  ruleId?: ValidationRuleId;
   /** Actionable compiler diagnostic. */
   message: string;
 }

@@ -49,7 +49,7 @@
 [data-blueprint-primitive="checkbox"][data-blueprint-state="focus"] .checkbox__box,
 [data-blueprint-primitive="checkbox"]:focus-visible .checkbox__box {
   outline: var(--app-stroke-width-focus) var(--app-stroke-style) var(--app-color-focus-ring);
-  outline-offset: 2px;
+  outline-offset: var(--app-stroke-width-focus);
 }
 
 [data-blueprint-primitive="checkbox"][data-blueprint-state="disabled"],

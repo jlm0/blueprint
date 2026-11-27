@@ -95,7 +95,8 @@ describe('the value repairs of migrate keep the compiled look', () => {
       for (const [file, text] of writes) await writeFile(path.join(project, file), text);
       const repairedCss = writes.get(SHEET)!;
       assert.ok(repairedCss.includes(`linear-gradient(90deg, var(${ink.styleRef}) 0%, var(${line.styleRef}) 100%)`), 'the gradient reads the tokens');
-      assert.ok(repairedCss.includes(`border: 1px solid var(${line.styleRef})`), 'the shorthand reads the token');
+      const stroke = sole('stroke', /^[1-9]\d*px$/)[0];
+      assert.ok(repairedCss.includes(`border: ${stroke ? `var(${stroke.styleRef})` : '1px'} solid var(${line.styleRef})`), 'the shorthand reads the token');
       assert.ok(repairedCss.includes(`padding: var(${space.styleRef}) 7px`), 'the length reads the token');
       assert.ok(writes.get(SOURCE)!.includes(`stop-color="var(${line.styleRef})"`), 'the svg paint reads the token');
 

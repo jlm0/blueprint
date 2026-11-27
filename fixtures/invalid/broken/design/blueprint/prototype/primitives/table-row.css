@@ -4,7 +4,7 @@
   align-items: center;
   box-sizing: border-box;
   min-height: var(--app-size-control-lg);
-  border-bottom: 1px solid var(--app-color-border);
+  border-bottom: var(--app-stroke-width) var(--app-stroke-style-divider) var(--app-color-border);
   color: var(--app-color-foreground);
   background-color: var(--app-color-surface);
   font: var(--app-type-body);
@@ -18,7 +18,7 @@
 }
 
 .table-row__cell--primary {
-  font-weight: 500;
+  font-weight: var(--app-type-weight-medium);
 }
 
 .table-row__cell--numeric {
@@ -27,7 +27,7 @@
 }
 
 .table-row__status {
-  padding: 2px var(--app-space-2);
+  padding: calc(var(--app-space-1) / 2) var(--app-space-2);
   border-radius: var(--app-radius-full);
   color: var(--app-color-on-secondary);
   background: var(--app-color-secondary);
@@ -41,5 +41,5 @@
 
 [data-blueprint-primitive="table-row"][data-blueprint-state="selected"] {
   background-color: var(--app-color-surface-muted);
-  box-shadow: inset 2px 0 0 var(--app-color-primary);
+  box-shadow: inset var(--app-stroke-width-strong) 0 0 var(--app-color-primary);
 }

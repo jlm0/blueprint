@@ -968,13 +968,13 @@ describe('Blueprint MCP and template governance', () => {
 
         const validationOut = path.join(tempDir, 'validation.json');
         const summary = await call(session, 'validate', { project: miraRoot, out: validationOut });
-        const artifact = JSON.parse(await readFile(validationOut, 'utf8')) as { prose: unknown[] };
+        const artifact = JSON.parse(await readFile(validationOut, 'utf8')) as { prose: unknown[]; hygiene: unknown[] };
         assert.deepEqual(artifact, structured(full));
         assert.equal(summary.command, 'validate');
         assert.equal(summary.ok, true);
         assert.equal(summary.out, validationOut);
         assert.equal(summary.bytes, Buffer.byteLength(await readFile(validationOut, 'utf8')));
-        assert.deepEqual(summary.counts, { errors: 0, findings: 0, prose: artifact.prose.length });
+        assert.deepEqual(summary.counts, { errors: 0, findings: 0, prose: artifact.prose.length, hygiene: artifact.hygiene.length });
         assert.equal('errors' in summary, false);
 
         const readinessOut = path.join(tempDir, 'readiness.json');
@@ -1348,7 +1348,7 @@ describe('Blueprint MCP and template governance', () => {
           const workspaceCss = path.join(projectCopy, 'prototype/screens/workspace.css');
           const secondPatch = `await tools.apply_patch("*** Update File: design/blueprint/prototype/screens/workspace.css")`;
           await runCodexHook(tempDir, { ...hookBase, turn_id: 'turn-diff-b', hook_event_name: 'PreToolUse', tool_use_id: 'tool-diff-b', tool_input: secondPatch });
-          await writeFile(workspaceCss, `${await readFile(workspaceCss, 'utf8')}\n[data-blueprint-screen="workspace"] { box-shadow: inset 0 0 0 4px currentColor; }\n`, 'utf8');
+          await writeFile(workspaceCss, `${await readFile(workspaceCss, 'utf8')}\n[data-blueprint-screen="workspace"] { box-shadow: inset 0 0 0 var(--app-stroke-width-focus) currentColor; }\n`, 'utf8');
           await page.waitForFunction(() => document.querySelector('.bp-chrome-changes-label')?.textContent === '1 change: Workspace');
           await page.locator('[data-boundary-id="mira-ai/screen/workspace"].bp-chrome-changed').first().waitFor();
 

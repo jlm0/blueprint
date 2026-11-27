@@ -3,7 +3,7 @@
   align-items: stretch;
   gap: var(--app-space-1);
   box-sizing: border-box;
-  border-bottom: 1px solid var(--app-color-border);
+  border-bottom: var(--app-stroke-width) var(--app-stroke-style-divider) var(--app-color-border);
   font: var(--app-type-body);
 }
 
@@ -16,7 +16,7 @@
   color: var(--app-color-muted);
   background: transparent;
   font: inherit;
-  font-weight: 500;
+  font-weight: var(--app-type-weight-medium);
   text-decoration: none;
   cursor: pointer;
   transition: color var(--app-motion-state);
@@ -38,8 +38,8 @@
 }
 
 .tabs__tab:focus-visible {
-  outline: 2px solid var(--app-color-focus-ring);
-  outline-offset: -2px;
+  outline: var(--app-stroke-width-strong) var(--app-stroke-style) var(--app-color-focus-ring);
+  outline-offset: calc(var(--app-stroke-width-focus) * -1);
 }
 
 [data-blueprint-primitive="tabs"][data-blueprint-state="first-selected"] .tabs__tab:nth-child(1),

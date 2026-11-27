@@ -4,7 +4,7 @@
   gap: var(--app-space-3);
   margin: 0;
   padding: var(--app-space-5);
-  border: 1px solid var(--app-color-border);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: var(--app-radius-xl);
   background: var(--app-color-surface);
 }
@@ -27,24 +27,24 @@
   font: var(--app-type-display);
   font-size: var(--app-text-46);
   font-variant-numeric: tabular-nums lining-nums;
-  letter-spacing: -0.02em;
+  letter-spacing: var(--app-type-tracking-tight);
   white-space: nowrap;
 }
 
 .balance-card__amount b {
-  font-weight: 400;
+  font-weight: var(--app-type-weight-regular);
 }
 
 .balance-card__currency {
-  margin-right: 0.04em;
+  margin-right: var(--app-type-tracking-wide);
   color: var(--app-color-muted);
   font-size: var(--app-text-0-62em);
   align-self: flex-start;
-  line-height: 1.35;
+  line-height: calc(var(--app-type-leading-base) - 0.05);
 }
 
 .balance-card__cents {
-  margin-left: 0.04em;
+  margin-left: var(--app-type-tracking-wide);
   color: var(--app-color-muted);
   font-size: var(--app-text-0-5em);
 }
@@ -52,7 +52,7 @@
 .balance-card__delta {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: calc(var(--app-space-2) + var(--app-space-1) / 2);
   color: var(--app-color-muted);
   font: var(--app-type-caption);
   font-variant-numeric: tabular-nums;
@@ -80,14 +80,14 @@
 
 [data-blueprint-component="balance-card"][data-blueprint-state="hero"] .balance-card__amount {
   font-size: var(--app-text-112);
-  line-height: 0.92;
-  letter-spacing: -0.035em;
+  line-height: calc(var(--app-type-leading-base) - 0.48);
+  letter-spacing: calc(var(--app-type-tracking-tight) * 1.75);
 }
 
 [data-blueprint-component="balance-card"][data-blueprint-state="hero"] .balance-card__currency {
   font-size: var(--app-text-0-42em);
-  line-height: 1.2;
-  margin-right: 0.08em;
+  line-height: calc(var(--app-type-leading-base) - 0.2);
+  margin-right: calc(var(--app-type-tracking-wide) * 2);
 }
 
 [data-blueprint-component="balance-card"][data-blueprint-state="hero"] .balance-card__cents {
@@ -99,7 +99,7 @@
 }
 
 [data-blueprint-component="balance-card"][data-blueprint-size="compact"] {
-  gap: 10px;
+  gap: calc(var(--app-space-2) + var(--app-space-1) / 2);
   padding: 0;
   border: 0;
   background: transparent;
@@ -107,7 +107,7 @@
 
 [data-blueprint-component="balance-card"][data-blueprint-size="compact"] .balance-card__amount {
   font-size: var(--app-text-56);
-  line-height: 1;
+  line-height: calc(var(--app-type-leading-base) - 0.4);
 }
 
 [data-blueprint-component="balance-card"][data-blueprint-variant~="reversed"] .balance-card__label,

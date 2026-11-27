@@ -10,7 +10,8 @@ import {
   quoteList
 } from './contract-checks';
 import { DECLARED_GROUP_FIELDS } from './reusable-contract';
-import type { ProductionRelationshipKind, ScreenDefinition, ScreenFile, ScreenSection } from './types';
+import type { ProductionRelationshipKind, ScreenDefinition, ScreenFile, ScreenSection, ValidationIssue } from './types';
+import { validationMessages } from './validation-rules';
 
 export const SCREEN_FILE_FIELDS = ['schemaVersion', 'projectId', 'pages', 'screens'] as const;
 export const PAGE_FIELDS = DECLARED_GROUP_FIELDS;
@@ -106,104 +107,150 @@ export function pageProseFields(page: Record<string, unknown>): ProseField[] {
 }
 
 /** Checks screens.json against its fixed shape and the prose rules; reference checks stay in validateProject. */
-export function validateScreenContract(errors: string[], screens: ScreenFile): void {
-  checkClosedObject(errors, 'screens.json', screens, SCREEN_FILE_FIELDS);
+export function collectScreenContractIssues(issues: ValidationIssue[], screens: ScreenFile): void {
+  checkClosedObject(issues, 'screens.json', screens, SCREEN_FILE_FIELDS);
   if (!Array.isArray(screens.pages)) {
-    errors.push('screens.pages must be a list. Fix: declare each page as { "id", "name", "description" }.');
+    issues.push({
+      ruleId: 'contract-field-type',
+      location: 'screens.json',
+      message: 'screens.pages must be a list. Fix: declare each page as { "id", "name", "description" }.'
+    });
   } else {
-    screens.pages.forEach((page, index) => validatePage(errors, page, index));
+    screens.pages.forEach((page, index) => validatePage(issues, page, index));
   }
   if (Array.isArray(screens.screens)) {
-    screens.screens.forEach((screen, index) => validateScreenShape(errors, screen, index));
+    screens.screens.forEach((screen, index) => validateScreenShape(issues, screen, index));
   }
 }
 
-function validatePage(errors: string[], page: unknown, index: number): void {
+export function validateScreenContract(errors: string[], screens: ScreenFile): void {
+  const issues: ValidationIssue[] = [];
+  collectScreenContractIssues(issues, screens);
+  errors.push(...validationMessages(issues));
+}
+
+function validatePage(issues: ValidationIssue[], page: unknown, index: number): void {
   const label = isRecord(page) && typeof page.id === 'string' && page.id ? `screens.page.${page.id}` : `screens.pages[${index}]`;
   if (!isRecord(page)) {
-    errors.push(`${label} must be an object. Fix: declare it as { "id", "name", "description" }.`);
+    issues.push({
+      ruleId: 'contract-field-type',
+      location: 'screens.json',
+      message: `${label} must be an object. Fix: declare it as { "id", "name", "description" }.`
+    });
     return;
   }
-  checkClosedObject(errors, label, page, PAGE_FIELDS);
-  checkId(errors, label, page.id);
-  checkName(errors, `${label}.name`, page.name, SCREEN_LIMITS.pageName);
-  checkText(errors, `${label}.description`, page.description, SCREEN_LIMITS.pageDescription, 'say which screens the page holds');
-  for (const field of pageProseFields(page)) checkProse(errors, `${label}.${field.path}`, field.text);
+  checkClosedObject(issues, label, page, PAGE_FIELDS);
+  checkId(issues, label, page.id);
+  checkName(issues, `${label}.name`, page.name, SCREEN_LIMITS.pageName);
+  checkText(issues, `${label}.description`, page.description, SCREEN_LIMITS.pageDescription, 'say which screens the page holds');
+  for (const field of pageProseFields(page)) checkProse(issues, `${label}.${field.path}`, field.text);
 }
 
-function validateScreenShape(errors: string[], item: unknown, index: number): void {
+function validateScreenShape(issues: ValidationIssue[], item: unknown, index: number): void {
   const label = isRecord(item) && typeof item.id === 'string' && item.id ? `screen.${item.id}` : `screens.screens[${index}]`;
   if (!isRecord(item)) {
-    errors.push(`${label} must be an object. Fix: write it in the screen shape that AGENTS.md describes.`);
+    issues.push({
+      ruleId: 'contract-field-type',
+      location: 'screens.json',
+      message: `${label} must be an object. Fix: write it in the screen shape that AGENTS.md describes.`
+    });
     return;
   }
   const withoutFlow = Object.fromEntries(Object.entries(item).filter(([key]) => key !== 'flow'));
-  checkClosedObject(errors, label, withoutFlow, SCREEN_FIELDS, SCREEN_OPTIONAL_FIELDS);
-  checkId(errors, label, item.id);
-  checkName(errors, `${label}.name`, item.name, SCREEN_LIMITS.name);
-  checkText(errors, `${label}.description`, item.description, SCREEN_LIMITS.description, 'say what the screen shows and when it appears');
-  checkLists(errors, label, item);
-  if ('productionRelationship' in item) validateProductionRelationshipShape(errors, `${label}.productionRelationship`, item.productionRelationship);
+  checkClosedObject(issues, label, withoutFlow, SCREEN_FIELDS, SCREEN_OPTIONAL_FIELDS);
+  checkId(issues, label, item.id);
+  checkName(issues, `${label}.name`, item.name, SCREEN_LIMITS.name);
+  checkText(issues, `${label}.description`, item.description, SCREEN_LIMITS.description, 'say what the screen shows and when it appears');
+  checkLists(issues, label, item);
+  if ('productionRelationship' in item) validateProductionRelationshipShape(issues, `${label}.productionRelationship`, item.productionRelationship);
   if (isRecord(item.prototype)) {
-    checkClosedObject(errors, `${label}.prototype`, item.prototype, SCREEN_PROTOTYPE_FIELDS, SCREEN_PROTOTYPE_OPTIONAL_FIELDS);
+    checkClosedObject(issues, `${label}.prototype`, item.prototype, SCREEN_PROTOTYPE_FIELDS, SCREEN_PROTOTYPE_OPTIONAL_FIELDS);
   }
-  for (const field of screenProseFields(item)) checkProse(errors, `${label}.${field.path}`, field.text);
+  for (const field of screenProseFields(item)) checkProse(issues, `${label}.${field.path}`, field.text);
   if (!Array.isArray(item.sections)) return;
-  item.sections.forEach((section, sectionIndex) => validateSectionShape(errors, label, section, sectionIndex));
+  item.sections.forEach((section, sectionIndex) => validateSectionShape(issues, label, section, sectionIndex));
 }
 
-function validateSectionShape(errors: string[], screenLabel: string, item: unknown, index: number): void {
+function validateSectionShape(issues: ValidationIssue[], screenLabel: string, item: unknown, index: number): void {
   const label = isRecord(item) && typeof item.id === 'string' && item.id ? `${screenLabel}.section.${item.id}` : `${screenLabel}.sections[${index}]`;
   if (!isRecord(item)) {
-    errors.push(`${label} must be an object. Fix: write it in the section shape that AGENTS.md describes.`);
+    issues.push({
+      ruleId: 'contract-field-type',
+      location: 'screens.json',
+      message: `${label} must be an object. Fix: write it in the section shape that AGENTS.md describes.`
+    });
     return;
   }
-  checkClosedObject(errors, label, item, SECTION_FIELDS);
-  checkId(errors, label, item.id);
-  checkName(errors, `${label}.name`, item.name, SCREEN_LIMITS.name);
-  checkText(errors, `${label}.description`, item.description, SCREEN_LIMITS.description, 'say what the section holds');
-  checkLists(errors, label, item);
+  checkClosedObject(issues, label, item, SECTION_FIELDS);
+  checkId(issues, label, item.id);
+  checkName(issues, `${label}.name`, item.name, SCREEN_LIMITS.name);
+  checkText(issues, `${label}.description`, item.description, SCREEN_LIMITS.description, 'say what the section holds');
+  checkLists(issues, label, item);
   if (Array.isArray(item.uses)) {
     item.uses.forEach((use, useIndex) => {
       const useLabel = `${label}.uses[${useIndex}]`;
       if (!isRecord(use)) {
-        errors.push(`${useLabel} must be an object. Fix: write it as { "kind", "id", "reason" }.`);
+        issues.push({
+          ruleId: 'contract-field-type',
+          location: 'screens.json',
+          message: `${useLabel} must be an object. Fix: write it as { "kind", "id", "reason" }.`
+        });
         return;
       }
-      checkClosedObject(errors, useLabel, use, SECTION_USE_FIELDS, SECTION_USE_OPTIONAL_FIELDS);
-      checkText(errors, `${useLabel}.reason`, use.reason, SCREEN_LIMITS.reason, 'say what the piece does in this section');
+      checkClosedObject(issues, useLabel, use, SECTION_USE_FIELDS, SECTION_USE_OPTIONAL_FIELDS);
+      checkText(issues, `${useLabel}.reason`, use.reason, SCREEN_LIMITS.reason, 'say what the piece does in this section');
     });
   }
-  for (const field of sectionProseFields(item)) checkProse(errors, `${label}.${field.path}`, field.text);
+  for (const field of sectionProseFields(item)) checkProse(issues, `${label}.${field.path}`, field.text);
 }
 
-function checkLists(errors: string[], label: string, item: Record<string, unknown>): void {
+function checkLists(issues: ValidationIssue[], label: string, item: Record<string, unknown>): void {
   if ('styleRefs' in item && !isStringList(item.styleRefs)) {
-    errors.push(`${label}.styleRefs must be a list of strings. Fix: write it as [] or ["…"].`);
+    issues.push({
+      ruleId: 'contract-field-type',
+      location: 'screens.json',
+      message: `${label}.styleRefs must be a list of strings. Fix: write it as [] or ["…"].`
+    });
   }
   for (const field of ['notes', 'implementationHints'] as const) {
-    if (field in item) checkEntries(errors, `${label}.${field}`, item[field], SCREEN_LIMITS.note);
+    if (field in item) checkEntries(issues, `${label}.${field}`, item[field], SCREEN_LIMITS.note);
   }
   for (const field of ['styleEvidence', 'implementationTargets', 'uses'] as const) {
     if (field in item && !Array.isArray(item[field])) {
-      errors.push(`${label}.${field} must be a list. Fix: write it as [] when there is nothing to record.`);
+      issues.push({
+        ruleId: 'contract-field-type',
+        location: 'screens.json',
+        message: `${label}.${field} must be a list. Fix: write it as [] when there is nothing to record.`
+      });
     }
   }
   if ('prototypeOnly' in item && typeof item.prototypeOnly !== 'boolean') {
-    errors.push(`${label}.prototypeOnly must be true or false. Fix: write false unless it never ships.`);
+    issues.push({
+      ruleId: 'contract-field-type',
+      location: 'screens.json',
+      message: `${label}.prototypeOnly must be true or false. Fix: write false unless it never ships.`
+    });
   }
 }
 
-function validateProductionRelationshipShape(errors: string[], label: string, relationship: unknown): void {
+function validateProductionRelationshipShape(issues: ValidationIssue[], label: string, relationship: unknown): void {
   if (!isRecord(relationship)) {
-    errors.push(`${label} must be an object. Fix: write it as { "kind", "notes" } with the route fields its kind needs, or remove it until the route is decided.`);
+    issues.push({
+      ruleId: 'contract-field-type',
+      location: 'screens.json',
+      message: `${label} must be an object. Fix: write it as { "kind", "notes" } with the route fields its kind needs, or remove it until the route is decided.`
+    });
     return;
   }
-  checkClosedObject(errors, label, relationship, PRODUCTION_RELATIONSHIP_FIELDS, PRODUCTION_RELATIONSHIP_OPTIONAL_FIELDS);
+  checkClosedObject(issues, label, relationship, PRODUCTION_RELATIONSHIP_FIELDS, PRODUCTION_RELATIONSHIP_OPTIONAL_FIELDS);
   if (!PRODUCTION_RELATIONSHIP_KINDS.includes(relationship.kind as ProductionRelationshipKind)) {
-    errors.push(`${label}.kind ${typeof relationship.kind === 'string' ? `"${relationship.kind}"` : 'is missing and'} is not a relationship kind. Fix: set it to one of ${quoteList(PRODUCTION_RELATIONSHIP_KINDS)}.`);
+    issues.push({
+      ruleId: 'contract-value-invalid',
+      location: 'screens.json',
+      message: `${label}.kind ${typeof relationship.kind === 'string' ? `"${relationship.kind}"` : 'is missing and'} is not a relationship kind. Fix: set it to one of ${quoteList(PRODUCTION_RELATIONSHIP_KINDS)}.`
+    });
   }
-  if ('notes' in relationship) checkEntries(errors, `${label}.notes`, relationship.notes, SCREEN_LIMITS.note);
+  if ('notes' in relationship) checkEntries(issues, `${label}.notes`, relationship.notes, SCREEN_LIMITS.note);
 }
 
 function addProse(fields: ProseField[], path: string, text: unknown): void {

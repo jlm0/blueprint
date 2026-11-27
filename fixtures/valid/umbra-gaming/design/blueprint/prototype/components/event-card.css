@@ -3,7 +3,7 @@
   display: grid;
   min-height: 220px;
   overflow: hidden;
-  border: 1px solid var(--app-color-border);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: var(--app-radius-xl);
   isolation: isolate;
   background: var(--app-color-surface);
@@ -32,7 +32,7 @@
   display: grid;
   align-content: space-between;
   gap: var(--app-space-4);
-  padding: 18px;
+  padding: calc(var(--app-space-4) + var(--app-space-1) / 2);
 }
 
 .event-card__top {
@@ -45,22 +45,22 @@
 .event-card__timer {
   color: var(--app-color-foreground);
   font: var(--app-type-label);
-  letter-spacing: 0.04em;
+  letter-spacing: var(--app-type-tracking-wide);
 }
 
 .event-card__copy {
   display: grid;
-  gap: 6px;
+  gap: calc(var(--app-space-1) * 1.5);
   align-self: end;
 }
 
 .event-card__title {
   font-family: var(--app-font-display);
   font-size: var(--app-text-24);
-  font-weight: 700;
-  line-height: 1.02;
-  letter-spacing: -0.03em;
-  text-transform: uppercase;
+  font-weight: var(--app-type-weight-bold);
+  line-height: calc(var(--app-type-leading-base) - 0.48);
+  letter-spacing: var(--app-type-tracking-tight);
+  text-transform: var(--app-type-overline-case);
 }
 
 .event-card__description {
@@ -90,13 +90,13 @@
   grid-template-columns: 1fr auto;
   align-items: end;
   gap: var(--app-space-3) var(--app-space-3);
-  padding: 14px var(--app-space-4) var(--app-space-4);
+  padding: calc(var(--app-space-3) + var(--app-space-1) / 2) var(--app-space-4) var(--app-space-4);
 }
 
 [data-blueprint-component="event-card"][data-blueprint-size="compact"] .event-card__top {
   grid-column: 1 / -1;
   justify-content: flex-start;
-  gap: 10px;
+  gap: calc(var(--app-space-2) + var(--app-space-1) / 2);
 }
 
 [data-blueprint-component="event-card"][data-blueprint-size="compact"] .event-card__title {

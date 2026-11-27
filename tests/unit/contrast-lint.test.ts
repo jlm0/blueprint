@@ -49,10 +49,37 @@ describe('color contrast lint', () => {
       ['--app-color-foreground', '--app-color-foreground', '--app-color-on-destructive']
     );
   });
+
+  it('composites translucent surface fills and surface-opacity over color.background', async () => {
+    const bundle = await loadProjectFromFs(starterRoot);
+    setColor(bundle, 'background', '#0b1020');
+    setColor(bundle, 'surface', '#ffffff');
+    setColor(bundle, 'foreground', '#f8fafc');
+    setColor(bundle, 'muted', '#cbd5e1');
+    setColor(bundle, 'focus-ring', '#38bdf8');
+    setToken(bundle, 'surface', 'opacity', '16%');
+    // Light text over 16% white on dark obsidian (#0b1020 -> ~rgb(46, 50, 64)) keeps strong contrast.
+    assert.deepEqual(lintColorContrast(bundle), []);
+
+    // Increasing surface opacity to 75% pushes composited surface toward white, breaking contrast for #f8fafc.
+    setToken(bundle, 'surface', 'opacity', '75%');
+    const issues = lintColorContrast(bundle);
+    assert.ok(issues.some(issue => issue.foreground.styleRef === '--app-color-foreground' && issue.background.styleRef === '--app-color-surface'));
+    assert.ok(issues.some(issue => issue.background.value.includes('over #0b1020')));
+
+    // Also handles rgba() surface fill directly when canvas background is opaque.
+    setToken(bundle, 'surface', 'opacity', '100%');
+    setColor(bundle, 'surface', 'rgba(255, 255, 255, 0.85)');
+    assert.ok(lintColorContrast(bundle).some(issue => issue.background.styleRef === '--app-color-surface'));
+  });
 });
 
 function setColor(bundle: BlueprintProjectBundle, id: string, value: string): void {
-  const token = bundle.tokens.tokenGroups.find(group => group.id === 'color')?.tokens.find(candidate => candidate.id === id);
-  assert.ok(token, `missing color.${id}`);
+  setToken(bundle, 'color', id, value);
+}
+
+function setToken(bundle: BlueprintProjectBundle, groupId: string, id: string, value: string): void {
+  const token = bundle.tokens.tokenGroups.find(group => group.id === groupId)?.tokens.find(candidate => candidate.id === id);
+  assert.ok(token, `missing ${groupId}.${id}`);
   token.value = value;
 }

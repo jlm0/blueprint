@@ -14,7 +14,7 @@
 .textarea__control {
   display: grid;
   box-sizing: border-box;
-  border: 1px solid var(--app-color-border-strong);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border-strong);
   border-radius: var(--app-radius-md);
   background: var(--app-color-surface);
   transition:
@@ -62,7 +62,7 @@
   display: inline-block;
   width: 1px;
   height: 1.1em;
-  margin-left: 1px;
+  margin-left: var(--app-stroke-width);
   background: var(--app-color-foreground);
   opacity: 0;
   vertical-align: text-bottom;
@@ -88,7 +88,7 @@
 [data-blueprint-primitive="textarea"][data-blueprint-state="focused"] .textarea__control,
 [data-blueprint-primitive="textarea"] .textarea__control:focus-within {
   border-color: var(--app-color-focus-ring);
-  box-shadow: 0 0 0 1px var(--app-color-focus-ring);
+  box-shadow: 0 0 0 var(--app-stroke-width) var(--app-color-focus-ring);
 }
 
 [data-blueprint-primitive="textarea"][data-blueprint-state="focused"] .textarea__caret {
@@ -98,7 +98,7 @@
 
 [data-blueprint-primitive="textarea"][data-blueprint-state="invalid"] .textarea__control {
   border-color: var(--app-color-destructive);
-  box-shadow: 0 0 0 1px var(--app-color-destructive);
+  box-shadow: 0 0 0 var(--app-stroke-width) var(--app-color-destructive);
 }
 
 [data-blueprint-primitive="textarea"][data-blueprint-state="invalid"] .textarea__label,

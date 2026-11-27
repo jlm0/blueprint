@@ -103,7 +103,7 @@
   background: transparent;
   font-family: var(--app-font-sans);
   font-size: var(--app-text-26);
-  font-weight: 400;
+  font-weight: var(--app-type-weight-regular);
   cursor: pointer;
 }
 
@@ -127,8 +127,8 @@
   color: var(--app-color-muted);
   font: var(--app-type-code);
   font-size: var(--app-text-11);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  letter-spacing: calc(var(--app-type-tracking-wide) * 1.25);
+  text-transform: var(--app-type-overline-case);
 }
 
 :where([data-blueprint-screen="transfer-mobile"]) .approve__amount {
@@ -136,8 +136,8 @@
   font: var(--app-type-display);
   font-size: var(--app-text-68);
   font-variant-numeric: tabular-nums lining-nums;
-  line-height: 1;
-  letter-spacing: -0.025em;
+  line-height: calc(var(--app-type-leading-base) - 0.4);
+  letter-spacing: calc(var(--app-type-tracking-tight) * 1.25);
 }
 
 :where([data-blueprint-screen="transfer-mobile"]) .approve__amount span {
@@ -177,14 +177,14 @@
 }
 
 :where([data-blueprint-screen="transfer-mobile"]) .sent__seal-ring {
-  stroke-width: 1;
+  stroke-width: var(--app-stroke-width);
 }
 
 :where([data-blueprint-screen="transfer-mobile"]) .sent > h1 {
   margin: 0;
   font: var(--app-type-display);
   font-size: var(--app-text-46);
-  line-height: 1.02;
+  line-height: calc(var(--app-type-leading-base) - 0.38);
   text-wrap: balance;
 }
 
@@ -200,7 +200,7 @@
   display: grid;
   width: 100%;
   margin: var(--app-space-4) 0 0;
-  border-top: 1px solid var(--app-color-border-strong);
+  border-top: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border-strong);
   text-align: left;
 }
 
@@ -208,7 +208,7 @@
   display: flex;
   justify-content: space-between;
   padding: 14px 0;
-  border-bottom: 1px solid var(--app-color-border);
+  border-bottom: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
 }
 
 :where([data-blueprint-screen="transfer-mobile"]) .sent__facts dt {
@@ -217,7 +217,7 @@
 
 :where([data-blueprint-screen="transfer-mobile"]) .sent__facts dd {
   margin: 0;
-  font-weight: 500;
+  font-weight: var(--app-type-weight-medium);
   font-variant-numeric: tabular-nums;
 }
 

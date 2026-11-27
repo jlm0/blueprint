@@ -29,8 +29,8 @@
   color: var(--app-color-muted);
   font: var(--app-type-code);
   font-size: var(--app-text-11);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  letter-spacing: var(--app-type-tracking-wide);
+  text-transform: var(--app-type-overline-case);
 }
 
 [data-blueprint-component="prompt-card"] .prompt-card__arrow {
@@ -41,7 +41,7 @@
 .prompt-card__title {
   font: var(--app-type-heading);
   font-size: var(--app-text-15);
-  letter-spacing: -0.01em;
+  letter-spacing: calc(var(--app-type-tracking-tight) / 3);
   text-wrap: balance;
 }
 
@@ -54,7 +54,7 @@
 [data-blueprint-component="prompt-card"][data-blueprint-size="compact"] {
   grid-template-columns: 1fr auto;
   min-height: 0;
-  gap: 2px var(--app-space-3);
+  gap: calc(var(--app-space-1) / 2) var(--app-space-3);
   padding: var(--app-space-4);
 }
 

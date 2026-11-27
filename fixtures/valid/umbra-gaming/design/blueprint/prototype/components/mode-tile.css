@@ -5,8 +5,8 @@
   gap: var(--app-space-2);
   min-height: 0;
   overflow: hidden;
-  padding: var(--app-space-4) 18px;
-  border: 1px solid var(--app-color-border);
+  padding: var(--app-space-4) calc(var(--app-space-4) + var(--app-space-1) / 2);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: var(--app-radius-xl);
   color: var(--app-color-foreground);
   background: var(--app-color-surface);
@@ -29,7 +29,7 @@
 .mode-tile__index {
   color: var(--app-color-muted);
   font: var(--app-type-label);
-  letter-spacing: 0.1em;
+  letter-spacing: calc(var(--app-type-tracking-wide) * 2.5);
 }
 
 [data-blueprint-component="mode-tile"]:not([data-blueprint-state="new"]) .mode-tile__flag {
@@ -47,7 +47,7 @@
   height: 32px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.2;
+  stroke-width: calc(var(--app-stroke-width) * 1.2);
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -60,9 +60,9 @@
 .mode-tile__name {
   font-family: var(--app-font-display);
   font-size: var(--app-text-17);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  text-transform: uppercase;
+  font-weight: var(--app-type-weight-bold);
+  letter-spacing: calc(var(--app-type-tracking-wide) * -0.5);
+  text-transform: var(--app-type-overline-case);
 }
 
 .mode-tile__meta {

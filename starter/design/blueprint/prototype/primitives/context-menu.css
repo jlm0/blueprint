@@ -1,10 +1,12 @@
 [data-blueprint-primitive="context-menu"] {
   display: grid;
-  gap: 1px;
+  gap: calc(var(--app-space-1) / 4);
   box-sizing: border-box;
   padding: var(--app-space-1);
+  --blueprint-container-radius: var(--app-radius-lg);
+  --blueprint-container-padding: var(--app-space-1);
   border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
-  border-radius: var(--app-radius-lg);
+  border-radius: var(--blueprint-radius-outer);
   color: var(--app-color-foreground);
   background: color-mix(in srgb, var(--app-color-surface-raised) var(--app-surface-raised-opacity), transparent);
   -webkit-backdrop-filter: var(--app-surface-raised-blur);
@@ -23,7 +25,7 @@
   gap: var(--app-space-2);
   box-sizing: border-box;
   padding: 0 var(--app-space-2) 0 var(--app-space-8);
-  border-radius: var(--app-radius-sm);
+  border-radius: var(--blueprint-radius-inner);
 }
 
 .context-menu__item:hover {

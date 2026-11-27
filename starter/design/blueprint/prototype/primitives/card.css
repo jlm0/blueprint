@@ -30,9 +30,12 @@
   gap: var(--app-space-2);
   box-sizing: border-box;
   padding: var(--app-space-4);
+  --blueprint-default-radius: var(--app-radius-lg);
+  --blueprint-container-padding: var(--app-space-4);
   border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
-  border-radius: var(--app-radius-lg);
+  border-radius: var(--blueprint-radius-outer);
   color: var(--app-color-foreground);
+  box-shadow: var(--app-shadow-sm);
 }
 
 .card__head {
@@ -52,12 +55,10 @@
 }
 
 .card__title {
-  overflow: hidden;
+  overflow-wrap: anywhere;
   font: var(--app-type-heading);
   letter-spacing: var(--app-type-heading-tracking);
   text-transform: var(--app-type-heading-case);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .card__body {
@@ -70,6 +71,7 @@
 
 .card__foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--app-space-3);
@@ -94,6 +96,7 @@
 
 [data-blueprint-primitive="card"][data-blueprint-variant~="flat"] {
   border-color: transparent;
+  box-shadow: none;
 }
 
 [data-blueprint-primitive="card"][data-blueprint-variant~="elevated"] {

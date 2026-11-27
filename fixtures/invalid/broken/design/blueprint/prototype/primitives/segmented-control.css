@@ -17,7 +17,7 @@
   padding: 0 var(--app-space-3);
   border-radius: var(--app-radius-sm);
   color: var(--app-color-muted);
-  font-weight: 500;
+  font-weight: var(--app-type-weight-medium);
   white-space: nowrap;
   cursor: pointer;
   transition:

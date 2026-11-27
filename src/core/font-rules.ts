@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { listCssFontFaces, readFontValue } from './css';
-import type { BlueprintProjectBundle, BrandFile, BrandFont, DesignToken, PrototypeAsset } from './types';
+import type { BlueprintProjectBundle, BrandFile, BrandFont, DesignToken, PrototypeAsset, ValidationIssue } from './types';
+import { validationMessages } from './validation-rules';
 
 const GENERIC_FAMILIES: ReadonlySet<string> = new Set([
   'cursive',
@@ -41,38 +42,96 @@ function isInsideAssetRoot(ref: string, assetRoots: readonly string[]): boolean 
   });
 }
 
-export function validateBrandFonts(errors: string[], brand: BrandFile, assetRoots: readonly string[], fileExists: (ref: string) => boolean): void {
+export function collectBrandFontIssues(
+  issues: ValidationIssue[],
+  brand: BrandFile,
+  assetRoots: readonly string[],
+  fileExists: (ref: string) => boolean
+): void {
   if (!Array.isArray(brand.fonts)) {
-    errors.push('brand.fonts is missing. Fix: run the migrate tool, which fills fonts in brand.json from the font tokens and the @font-face rules.');
+    issues.push({
+      ruleId: 'brand-font-list',
+      location: 'brand.json',
+      message: 'brand.fonts is missing. Fix: run the migrate tool, which fills fonts in brand.json from the font tokens and the @font-face rules.'
+    });
     return;
   }
   const seen = new Set<string>();
   brand.fonts.forEach((font, index) => {
     const label = `brand.fonts[${index}]`;
     if (typeof font?.family !== 'string' || !font.family.trim()) {
-      errors.push(`${label}.family is missing. Fix: set it to the family name that the font tokens use.`);
+      issues.push({
+        ruleId: 'brand-font-list',
+        location: 'brand.json',
+        message: `${label}.family is missing. Fix: set it to the family name that the font tokens use.`
+      });
       return;
     }
     const key = font.family.toLowerCase();
-    if (seen.has(key)) errors.push(`${label}.family "${font.family}" repeats an earlier entry. Fix: delete one of the two entries in brand.json.`);
+    if (seen.has(key)) {
+      issues.push({
+        ruleId: 'brand-font-list',
+        location: 'brand.json',
+        message: `${label}.family "${font.family}" repeats an earlier entry. Fix: delete one of the two entries in brand.json.`
+      });
+    }
     seen.add(key);
     if (font.source !== 'asset' && font.source !== 'system') {
-      errors.push(`${label}.source "${String(font.source)}" is not a font source. Fix: set it to "asset" for a file in the project, or to "system" for a font that the device has.`);
+      issues.push({
+        ruleId: 'brand-font-list',
+        location: 'brand.json',
+        message: `${label}.source "${String(font.source)}" is not a font source. Fix: set it to "asset" for a file in the project, or to "system" for a font that the device has.`
+      });
       return;
     }
     const assets = Array.isArray(font.assets) ? font.assets : [];
-    if (!Array.isArray(font.assets)) errors.push(`${label}.assets is missing. Fix: add assets to this entry, as a list of font files for "asset", or as [] for "system".`);
-    if (font.source === 'system' && assets.length > 0) errors.push(`${label}.assets must be empty for a system font. Fix: set assets to [], or set source to "asset".`);
-    if (font.source === 'asset' && Array.isArray(font.assets) && assets.length === 0) errors.push(`${label}.assets is empty for an asset font. Fix: list the font files of "${font.family}" in assets, or set source to "system".`);
+    if (!Array.isArray(font.assets)) {
+      issues.push({
+        ruleId: 'brand-font-list',
+        location: 'brand.json',
+        message: `${label}.assets is missing. Fix: add assets to this entry, as a list of font files for "asset", or as [] for "system".`
+      });
+    }
+    if (font.source === 'system' && assets.length > 0) {
+      issues.push({
+        ruleId: 'brand-font-list',
+        location: 'brand.json',
+        message: `${label}.assets must be empty for a system font. Fix: set assets to [], or set source to "asset".`
+      });
+    }
+    if (font.source === 'asset' && Array.isArray(font.assets) && assets.length === 0) {
+      issues.push({
+        ruleId: 'brand-font-list',
+        location: 'brand.json',
+        message: `${label}.assets is empty for an asset font. Fix: list the font files of "${font.family}" in assets, or set source to "system".`
+      });
+    }
     for (const asset of assets) {
-      if (!isInsideAssetRoot(asset, assetRoots)) errors.push(`${label}.assets entry "${asset}" is outside prototypeHost.assetRoots. Fix: move the file into one of ${assetRoots.join(', ') || 'the asset roots that you add to manifest.json'}, and set this entry to its new path.`);
-      else if (!fileExists(asset)) errors.push(`${label}.assets entry "${asset}" does not exist. Fix: add the file "${asset}" to the project, or delete this entry.`);
+      if (!isInsideAssetRoot(asset, assetRoots)) {
+        issues.push({
+          ruleId: 'brand-font-list',
+          location: 'brand.json',
+          message: `${label}.assets entry "${asset}" is outside prototypeHost.assetRoots. Fix: move the file into one of ${assetRoots.join(', ') || 'the asset roots that you add to manifest.json'}, and set this entry to its new path.`
+        });
+      } else if (!fileExists(asset)) {
+        issues.push({
+          ruleId: 'brand-font-list',
+          location: 'brand.json',
+          message: `${label}.assets entry "${asset}" does not exist. Fix: add the file "${asset}" to the project, or delete this entry.`
+        });
+      }
     }
   });
 }
 
+export function validateBrandFonts(errors: string[], brand: BrandFile, assetRoots: readonly string[], fileExists: (ref: string) => boolean): void {
+  const issues: ValidationIssue[] = [];
+  collectBrandFontIssues(issues, brand, assetRoots, fileExists);
+  errors.push(...validationMessages(issues));
+}
+
 /** Without brand.json the project declares no fonts yet, so these rules wait for the brand that the person approves. */
-export function validateFontFamilyTokens(errors: string[], bundle: BlueprintProjectBundle<PrototypeAsset>): void {
+export function collectFontFamilyTokenIssues(issues: ValidationIssue[], bundle: BlueprintProjectBundle<PrototypeAsset>): void {
   if (!bundle.brand) return;
   const fonts = fontsByFamily(bundle.brand);
   for (const group of bundle.tokens.tokenGroups) {
@@ -89,36 +148,67 @@ export function validateFontFamilyTokens(errors: string[], bundle: BlueprintProj
         for (const family of namedFamilies(value)) {
           if (fonts.has(family.toLowerCase())) continue;
           const under = query === undefined ? '' : ` under the media query "${query}"`;
-          errors.push(`${at} names the font family "${family}"${under}, which brand.json does not declare. Fix: add { "family": "${family}", "source": "system", "assets": [] } to fonts in brand.json, with source "asset" and its files when the project holds the font.`);
+          issues.push({
+            ruleId: 'font-family-declared',
+            boundary: `tokenGroup.${group.id}`,
+            location: 'tokens.json',
+            message: `${at} names the font family "${family}"${under}, which brand.json does not declare. Fix: add { "family": "${family}", "source": "system", "assets": [] } to fonts in brand.json, with source "asset" and its files when the project holds the font.`
+          });
         }
       }
     }
   }
 }
 
-export function validateFontFaces(errors: string[], bundle: BlueprintProjectBundle<PrototypeAsset>): void {
+export function validateFontFamilyTokens(errors: string[], bundle: BlueprintProjectBundle<PrototypeAsset>): void {
+  const issues: ValidationIssue[] = [];
+  collectFontFamilyTokenIssues(issues, bundle);
+  errors.push(...validationMessages(issues));
+}
+
+export function collectFontFaceIssues(issues: ValidationIssue[], bundle: BlueprintProjectBundle<PrototypeAsset>): void {
   if (!bundle.brand) return;
   const styleRefs = new Set([...bundle.primitives.primitives, ...bundle.components.components, ...bundle.screens.screens].flatMap(item => item.prototype.styles ?? []));
   for (const styleRef of styleRefs) {
     const css = bundle.prototypeSourceContents[styleRef];
-    if (css !== undefined) validateStylesheetFontFaces(errors, bundle.brand, styleRef, css);
+    if (css !== undefined) collectStylesheetFontFaceIssues(issues, bundle.brand, styleRef, css);
   }
 }
 
-export function validateStylesheetFontFaces(errors: string[], brand: BrandFile, styleRef: string, css: string): void {
+export function validateFontFaces(errors: string[], bundle: BlueprintProjectBundle<PrototypeAsset>): void {
+  const issues: ValidationIssue[] = [];
+  collectFontFaceIssues(issues, bundle);
+  errors.push(...validationMessages(issues));
+}
+
+export function collectStylesheetFontFaceIssues(issues: ValidationIssue[], brand: BrandFile, styleRef: string, css: string): void {
   if (!css.toLowerCase().includes('@font-face')) return;
   const fonts = fontsByFamily(brand);
   for (const face of listCssFontFaces(css)) {
     const font = fonts.get(face.family.toLowerCase());
     for (const source of face.otherSources) {
-      errors.push(`${styleRef} @font-face "${face.family}" reads ${source}, which is not a declared asset. Fix: delete ${source} from this rule, and load a file with url().`);
+      issues.push({
+        ruleId: 'font-face-asset',
+        location: styleRef,
+        message: `${styleRef} @font-face "${face.family}" reads ${source}, which is not a declared asset. Fix: delete ${source} from this rule, and load a file with url().`
+      });
     }
     for (const url of face.urls) {
       const asset = resolveStyleUrl(styleRef, url);
       if (font?.source === 'asset' && Array.isArray(font.assets) && font.assets.includes(asset)) continue;
-      errors.push(`${styleRef} @font-face "${face.family}" loads "${asset}", which brand.fonts does not declare. Fix: add "${asset}" to the assets of the "${face.family}" entry in fonts of brand.json, with source "asset".`);
+      issues.push({
+        ruleId: 'font-face-asset',
+        location: styleRef,
+        message: `${styleRef} @font-face "${face.family}" loads "${asset}", which brand.fonts does not declare. Fix: add "${asset}" to the assets of the "${face.family}" entry in fonts of brand.json, with source "asset".`
+      });
     }
   }
+}
+
+export function validateStylesheetFontFaces(errors: string[], brand: BrandFile, styleRef: string, css: string): void {
+  const issues: ValidationIssue[] = [];
+  collectStylesheetFontFaceIssues(issues, brand, styleRef, css);
+  errors.push(...validationMessages(issues));
 }
 
 export function resolveStyleUrl(styleRef: string, url: string): string {

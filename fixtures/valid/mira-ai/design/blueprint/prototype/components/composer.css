@@ -3,7 +3,7 @@
   gap: var(--app-space-3);
   padding: var(--app-space-4) var(--app-space-4) var(--app-space-3);
   border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
-  border-radius: 20px;
+  border-radius: calc(var(--app-radius-xl) + var(--app-radius-lg));
   background: var(--app-color-surface);
   box-shadow: var(--app-shadow-md);
 }
@@ -43,7 +43,7 @@
 [data-blueprint-component="composer"][data-blueprint-state="hero"] {
   gap: var(--app-space-6);
   padding: var(--app-space-5) var(--app-space-5) var(--app-space-4);
-  border-radius: 24px;
+  border-radius: calc(var(--app-radius-xl) * 2);
   box-shadow: var(--app-shadow-lg);
 }
 
@@ -54,7 +54,7 @@
 [data-blueprint-component="composer"][data-blueprint-size="compact"] {
   gap: var(--app-space-2);
   padding: var(--app-space-3) var(--app-space-3) var(--app-space-2) var(--app-space-4);
-  border-radius: 22px;
+  border-radius: calc(var(--app-radius-xl) + var(--app-radius-lg) + var(--app-radius-sm) / 2);
 }
 
 [data-blueprint-component="composer"][data-blueprint-size="compact"] .composer__hint {

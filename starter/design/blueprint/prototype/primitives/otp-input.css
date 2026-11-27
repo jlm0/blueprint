@@ -1,5 +1,6 @@
 [data-blueprint-primitive="otp-input"] {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--app-space-2);
 }
@@ -7,8 +8,9 @@
 .otp-input__cell {
   position: relative;
   display: inline-flex;
-  width: var(--app-size-control-md);
-  height: var(--app-size-control-lg);
+  min-width: max(var(--app-size-control-md), calc(var(--app-type-title-size) * 1.5));
+  min-height: max(var(--app-size-control-lg), calc(var(--app-type-title-size) * 1.6 + var(--app-stroke-width) * 2));
+  padding: 0 var(--app-space-1);
   flex: none;
   align-items: center;
   justify-content: center;
@@ -19,6 +21,7 @@
   background: color-mix(in srgb, var(--app-color-surface) var(--app-surface-opacity), transparent);
   -webkit-backdrop-filter: var(--app-surface-blur);
   backdrop-filter: var(--app-surface-blur);
+  box-shadow: var(--app-shadow-sm);
   font: var(--app-type-title);
   letter-spacing: var(--app-type-title-tracking);
   text-transform: var(--app-type-title-case);

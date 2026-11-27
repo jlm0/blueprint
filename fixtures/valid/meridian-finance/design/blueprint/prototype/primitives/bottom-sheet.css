@@ -7,7 +7,7 @@
   gap: var(--app-space-2);
   box-sizing: border-box;
   padding: var(--app-space-2) var(--app-space-4) var(--app-space-4);
-  border: 1px solid var(--app-color-border);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-bottom: 0;
   border-radius: var(--app-radius-xl) var(--app-radius-xl) 0 0;
   color: var(--app-color-foreground);
@@ -69,8 +69,8 @@
 
 .bottom-sheet__nav-action:focus-visible,
 .bottom-sheet__primary:focus-visible {
-  outline: 2px solid var(--app-color-focus-ring);
-  outline-offset: 2px;
+  outline: var(--app-stroke-width-strong) var(--app-stroke-style) var(--app-color-focus-ring);
+  outline-offset: var(--app-stroke-width-focus);
 }
 
 .bottom-sheet__nav-action svg {
@@ -84,7 +84,7 @@
   justify-self: end;
   padding: 0 var(--app-space-2);
   font: var(--app-type-body);
-  font-weight: 600;
+  font-weight: var(--app-type-weight-semibold);
 }
 
 .bottom-sheet__title,
@@ -112,7 +112,7 @@
   color: var(--app-color-on-primary);
   background-color: var(--app-color-primary);
   font: var(--app-type-body);
-  font-weight: 500;
+  font-weight: var(--app-type-weight-medium);
   cursor: pointer;
 }
 

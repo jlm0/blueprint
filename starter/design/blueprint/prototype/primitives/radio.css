@@ -10,8 +10,8 @@
 
 .radio__box {
   display: inline-flex;
-  width: var(--app-size-icon-sm);
-  height: var(--app-size-icon-sm);
+  width: calc(var(--app-size-icon-sm) + var(--app-stroke-width) * 2);
+  height: calc(var(--app-size-icon-sm) + var(--app-stroke-width) * 2);
   flex: none;
   align-items: center;
   justify-content: center;
@@ -25,8 +25,8 @@
 }
 
 .radio__dot {
-  width: 8px;
-  height: 8px;
+  width: calc(var(--app-size-icon-sm) * 0.5);
+  height: calc(var(--app-size-icon-sm) * 0.5);
   border-radius: var(--app-radius-full);
   background: var(--app-color-primary);
   opacity: 0;
@@ -46,7 +46,7 @@
 [data-blueprint-primitive="radio"][data-blueprint-state="focus"] .radio__box,
 [data-blueprint-primitive="radio"]:focus-visible .radio__box {
   outline: var(--app-stroke-width-focus) var(--app-stroke-style) var(--app-color-focus-ring);
-  outline-offset: 2px;
+  outline-offset: var(--app-stroke-width-focus);
 }
 
 [data-blueprint-primitive="radio"][data-blueprint-state="disabled"],

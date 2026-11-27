@@ -110,7 +110,8 @@ describe('the rules that read token values, on media values', () => {
       foreground: [{ query: DARK, value: '#fafafa' }],
       background: [{ query: DARK, value: '#18181b' }],
       surface: [{ query: DARK, value: '#202024' }],
-      muted: [{ query: DARK, value: '#a1a1aa' }]
+      muted: [{ query: DARK, value: '#a1a1aa' }],
+      'depth-step': [{ query: DARK, value: '0.036' }]
     }, async root => {
       assert.deepEqual(validateProject(await loadProjectFromFs(root)).errors, []);
     });

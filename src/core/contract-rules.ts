@@ -1,8 +1,11 @@
+import type { ValidationRuleId } from './validation-rules';
+
 /** Each rule that a must-fail case in tests/guards/rule-fixtures.test.ts proves, so a rule cannot ship without a case. */
 export const CONTRACT_RULES = [
   'literal-color',
   'named-color',
   'restated-token',
+  'untokenized-value',
   'raw-font-family',
   'raw-font-size',
   'native-control',
@@ -58,7 +61,10 @@ export const CONTRACT_RULES = [
   'base-sheet',
   'variant-canvas',
   'param-value',
-  'token-media'
-] as const;
+  'token-media',
+  'scale-monotonicity',
+  'typography-line-height',
+  'surface-progression'
+] as const satisfies readonly ValidationRuleId[];
 
 export type ContractRule = typeof CONTRACT_RULES[number];

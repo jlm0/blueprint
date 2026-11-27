@@ -1,9 +1,25 @@
-import { collapseCssWhitespace, isCssLengthLiteral, listCssDeclarations, type CssDeclaration } from './css';
+import {
+  collapseCssWhitespace,
+  findUntokenizedStyleValue,
+  isCssLengthLiteral,
+  isPaintingCssProperty,
+  isTokenizedFontSizeValue,
+  listCssDeclarations,
+  type CssDeclaration
+} from './css';
 import type { BlueprintProjectBundle, DesignToken, LocalValueException, PrototypeAsset } from './types';
 
 export const BASE_SHEET_LABEL = 'project.root';
 
-export type LocalStyleRule = 'literal-color' | 'named-color' | 'restated-token' | 'raw-font-family' | 'raw-font-size';
+export type StyleBoundaryScope = 'primitive' | 'component' | 'screen' | 'base';
+
+export type LocalStyleRule =
+  | 'literal-color'
+  | 'named-color'
+  | 'restated-token'
+  | 'untokenized-value'
+  | 'raw-font-family'
+  | 'raw-font-size';
 
 export interface LocalStyleValueIssue {
   rule: LocalStyleRule;
@@ -17,6 +33,8 @@ export interface LocalStyleValueIssue {
   namedColor?: string;
   /** The length in `value` that equals the token that `restated-token` found. */
   restatedLength?: string;
+  /** The untokenized fragment that `untokenized-value` found when narrower than `value`. */
+  untokenizedPart?: string;
   /** The base sheet has no `localValueExceptions`. */
   noExceptions?: true;
 }
@@ -26,6 +44,7 @@ const spacingProperties = new Set([
   'gap',
   'row-gap',
   'column-gap',
+  '--blueprint-container-padding',
   ...['margin', 'padding'].flatMap(base => [
     base,
     ...spacingEdges.flatMap(edge => [`${base}-${edge}`, `${base}-${edge}-start`, `${base}-${edge}-end`])
@@ -33,6 +52,8 @@ const spacingProperties = new Set([
 ]);
 const radiusProperties = new Set([
   'border-radius',
+  '--blueprint-container-radius',
+  '--blueprint-default-radius',
   ...['top', 'bottom', 'start', 'end'].flatMap(block => ['left', 'right', 'start', 'end'].map(inline => `border-${block}-${inline}-radius`))
 ]);
 const strokeProperties = new Set([
@@ -40,6 +61,9 @@ const strokeProperties = new Set([
   'border-width',
   'outline',
   'outline-width',
+  'outline-offset',
+  'column-rule',
+  'column-rule-width',
   'stroke-width',
   'text-decoration-thickness',
   ...spacingEdges.flatMap(edge => [
@@ -51,7 +75,22 @@ const strokeProperties = new Set([
     `border-${edge}-end-width`
   ])
 ]);
+const strokeStyleProperties = new Set([
+  'border-style',
+  'outline-style',
+  'column-rule-style',
+  ...spacingEdges.flatMap(edge => [`${'border'}-${edge}-style`, `border-${edge}-start-style`, `border-${edge}-end-style`])
+]);
 const typographyLengthProperties = new Set(['font-size', 'letter-spacing']);
+const typographyGovernedProperties = new Set([
+  'font',
+  'font-family',
+  'font-size',
+  'font-weight',
+  'line-height',
+  'letter-spacing',
+  'text-transform'
+]);
 const shadowProperties = new Set(['box-shadow', 'text-shadow']);
 export const maskProperties: ReadonlySet<string> = new Set(['mask', 'mask-image', '-webkit-mask', '-webkit-mask-image']);
 export const tokenLengthCategory: Partial<Record<DesignToken['type'], LocalStyleValueIssue['category']>> = {
@@ -63,26 +102,26 @@ export const tokenLengthCategory: Partial<Record<DesignToken['type'], LocalStyle
 };
 
 /**
- * Primitive, component, and screen CSS must take colors and type from token custom properties, and must not
- * restate a token's length as a literal. `localValueExceptions` can excuse a literal color or a restated length,
- * but not raw type. Unique composition lengths stay valid.
+ * Reusable and base CSS must reference tokens or token math expressions for color, spacing, radius, stroke,
+ * shadow, and typography. Screen CSS enforces those rules for visual chrome while permitting non-restated
+ * spacing and structural layout dimensions. `localValueExceptions` can excuse non-font values except on `baseSheet`.
  */
 export function lintLocalStyleValues(bundle: BlueprintProjectBundle<PrototypeAsset>): LocalStyleValueIssue[] {
   const lengthTokens = readLengthTokens(bundle);
   const boundaries = [
-    ...bundle.primitives.primitives.map(primitive => ({ label: `primitive.${primitive.id}`, prototype: primitive.prototype })),
-    ...bundle.components.components.map(component => ({ label: `component.${component.id}`, prototype: component.prototype })),
-    ...bundle.screens.screens.map(screen => ({ label: `screen.${screen.id}`, prototype: screen.prototype }))
+    ...bundle.primitives.primitives.map(primitive => ({ scope: 'primitive' as const, label: `primitive.${primitive.id}`, prototype: primitive.prototype })),
+    ...bundle.components.components.map(component => ({ scope: 'component' as const, label: `component.${component.id}`, prototype: component.prototype })),
+    ...bundle.screens.screens.map(screen => ({ scope: 'screen' as const, label: `screen.${screen.id}`, prototype: screen.prototype }))
   ];
   const { baseSheet } = bundle.manifest;
   const baseCss = typeof baseSheet === 'string' && baseSheet ? bundle.prototypeSourceContents[baseSheet] : undefined;
   return [
-    ...boundaries.flatMap(({ label, prototype }) => (prototype.styles ?? []).flatMap(styleRef => {
+    ...boundaries.flatMap(({ scope, label, prototype }) => (prototype.styles ?? []).flatMap(styleRef => {
       const css = bundle.prototypeSourceContents[styleRef];
-      return css === undefined ? [] : lintStylesheetValues(label, styleRef, css, prototype.localValueExceptions, lengthTokens);
+      return css === undefined ? [] : lintStylesheetValues(label, styleRef, css, prototype.localValueExceptions, lengthTokens, scope);
     })),
     ...(baseSheet && baseCss !== undefined
-      ? lintStylesheetValues(BASE_SHEET_LABEL, baseSheet, baseCss, undefined, lengthTokens).map(issue => ({ ...issue, noExceptions: true as const }))
+      ? lintStylesheetValues(BASE_SHEET_LABEL, baseSheet, baseCss, undefined, lengthTokens, 'base').map(issue => ({ ...issue, noExceptions: true as const }))
       : [])
   ];
 }
@@ -102,12 +141,24 @@ export function readLengthTokens(bundle: BlueprintProjectBundle<PrototypeAsset>)
   return lengthTokens;
 }
 
+export function isGovernedStyleDeclaration(declaration: CssDeclaration, scope: StyleBoundaryScope): boolean {
+  if (declaration.inFontFace) return false;
+  const { property } = declaration;
+  if (isPaintingCssProperty(property) && !maskProperties.has(property)) return true;
+  if (radiusProperties.has(property) || strokeProperties.has(property) || strokeStyleProperties.has(property) || shadowProperties.has(property)) {
+    return true;
+  }
+  if (typographyGovernedProperties.has(property)) return true;
+  return scope !== 'screen' && spacingProperties.has(property);
+}
+
 export function lintStylesheetValues(
   label: string,
   styleRef: string,
   css: string,
   exceptions: LocalValueException[] | undefined,
-  lengthTokens: ReadonlyMap<string, string>
+  lengthTokens: ReadonlyMap<string, string>,
+  scope: StyleBoundaryScope = 'screen'
 ): LocalStyleValueIssue[] {
   const issues: LocalStyleValueIssue[] = [];
   for (const declaration of listCssDeclarations(css)) {
@@ -115,7 +166,7 @@ export function lintStylesheetValues(
     const rawType = rawFontFamilyFinding(declaration) ?? rawFontSizeFinding(declaration);
     const literal = rawType ?? (isExcepted(exceptions, declaration.property, declaration.value)
       ? undefined
-      : namedColorFinding(declaration) ?? literalFinding(declaration, lengthTokens));
+      : namedColorFinding(declaration) ?? literalFinding(declaration, lengthTokens) ?? untokenizedFinding(declaration, scope));
     if (literal) {
       issues.push({ boundary: label, styleRef, property: declaration.property, value: declaration.value, ...literal });
     }
@@ -123,7 +174,7 @@ export function lintStylesheetValues(
   return issues;
 }
 
-type LocalStyleFinding = Pick<LocalStyleValueIssue, 'rule' | 'category' | 'tokenStyleRef' | 'namedColor' | 'restatedLength'>;
+type LocalStyleFinding = Pick<LocalStyleValueIssue, 'rule' | 'category' | 'tokenStyleRef' | 'namedColor' | 'restatedLength' | 'untokenizedPart'>;
 
 function namedColorFinding(declaration: CssDeclaration): LocalStyleFinding | undefined {
   const namedColor = declaration.namedColors[0];
@@ -141,6 +192,11 @@ function literalFinding(declaration: CssDeclaration, lengthTokens: ReadonlyMap<s
   return undefined;
 }
 
+function untokenizedFinding(declaration: CssDeclaration, scope: StyleBoundaryScope): LocalStyleFinding | undefined {
+  const hit = findUntokenizedStyleValue(declaration.property, declaration.value, { strictSpacing: scope !== 'screen' });
+  return hit ? { rule: 'untokenized-value', category: hit.category, untokenizedPart: hit.part } : undefined;
+}
+
 function rawFontFamilyFinding(declaration: CssDeclaration): LocalStyleFinding | undefined {
   if (declaration.property !== 'font-family' || isInheritOrOneVariable(declaration)) return undefined;
   return { rule: 'raw-font-family', category: 'typography' };
@@ -150,7 +206,7 @@ function rawFontFamilyFinding(declaration: CssDeclaration): LocalStyleFinding | 
 function rawFontSizeFinding(declaration: CssDeclaration): LocalStyleFinding | undefined {
   if (declaration.property === 'font' && !isInheritOrOneVariable(declaration)) return { rule: 'raw-font-size', category: 'typography' };
   if (declaration.property !== 'font-size') return undefined;
-  if (isInheritOrOneVariable(declaration) || (declaration.variables.length > 0 && declaration.lengths.length === 0)) return undefined;
+  if (isTokenizedFontSizeValue(declaration.value)) return undefined;
   return { rule: 'raw-font-size', category: 'typography' };
 }
 

@@ -24,19 +24,19 @@
   color: var(--app-color-muted);
   font: var(--app-type-code);
   font-size: var(--app-text-11);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  letter-spacing: var(--app-type-tracking-wide);
+  text-transform: var(--app-type-overline-case);
 }
 
 .insight-chart__title {
   font: var(--app-type-heading);
-  letter-spacing: -0.01em;
+  letter-spacing: calc(var(--app-type-tracking-tight) / 3);
 }
 
 .insight-chart__plot {
   position: relative;
   height: 188px;
-  padding-left: 36px;
+  padding-left: calc(var(--app-space-8) + var(--app-space-1));
 }
 
 .insight-chart__grid {
@@ -74,7 +74,7 @@
   display: grid;
   height: 100%;
   grid-template-columns: repeat(6, 1fr);
-  gap: 14px;
+  gap: calc(var(--app-space-3) + var(--app-space-1) / 2);
   padding: 0 var(--app-space-2);
 }
 
@@ -83,7 +83,7 @@
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  padding-bottom: 22px;
+  padding-bottom: calc(var(--app-space-5) + var(--app-space-1) / 2);
 }
 
 .insight-chart__bar::before {
@@ -120,7 +120,7 @@
 
 .insight-chart__bar--flag b {
   color: var(--app-color-accent);
-  font-weight: 600;
+  font-weight: var(--app-type-display-weight);
 }
 
 .insight-chart__note {
@@ -136,7 +136,7 @@
   width: 8px;
   height: 8px;
   flex: none;
-  border-radius: 2px;
+  border-radius: calc(var(--app-radius-sm) / 2);
   background: var(--app-color-accent);
 }
 
@@ -151,11 +151,11 @@
 
 [data-blueprint-component="insight-chart"][data-blueprint-size="compact"] .insight-chart__plot {
   height: 148px;
-  padding-left: 30px;
+  padding-left: calc(var(--app-space-8) - var(--app-space-1) / 2);
 }
 
 [data-blueprint-component="insight-chart"][data-blueprint-size="compact"] .insight-chart__bars {
-  gap: 10px;
+  gap: calc(var(--app-space-2) + var(--app-space-1) / 2);
   padding: 0 var(--app-space-1);
 }
 
@@ -210,9 +210,9 @@
 [data-blueprint-component="insight-chart"][data-blueprint-variant~="prose-note"] .insight-chart__note {
   color: color-mix(in srgb, var(--app-color-foreground) 86%, var(--app-color-surface));
   font-size: var(--app-text-15);
-  line-height: 1.7;
+  line-height: calc(var(--app-type-body-line-height) + 0.2);
 }
 
 [data-blueprint-component="insight-chart"][data-blueprint-variant~="prose-note"][data-blueprint-size="compact"] .insight-chart__note {
-  line-height: 1.6;
+  line-height: calc(var(--app-type-body-line-height) + 0.1);
 }

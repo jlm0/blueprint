@@ -3,8 +3,8 @@
   display: grid;
   grid-template-rows: auto auto 1fr auto;
   gap: var(--app-space-4);
-  padding: 22px;
-  border: 1px solid var(--app-color-border);
+  padding: calc(var(--app-space-5) + var(--app-space-1) / 2);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: var(--app-radius-xl);
   background: var(--app-color-surface);
 }
@@ -19,8 +19,8 @@
 .edition-card__kicker {
   color: var(--app-color-muted);
   font: var(--app-type-label);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  letter-spacing: calc(var(--app-type-tracking-wide) * 3.5);
+  text-transform: var(--app-type-overline-case);
 }
 
 [data-blueprint-component="edition-card"]:not([data-blueprint-state="featured"]) .edition-card__flag {
@@ -30,16 +30,16 @@
 .edition-card__price {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: calc(var(--app-space-2) + var(--app-space-1) / 2);
   margin: 0;
 }
 
 .edition-card__price > b {
   font-family: var(--app-font-display);
   font-size: var(--app-text-36);
-  font-weight: 800;
-  line-height: 1;
-  letter-spacing: -0.04em;
+  font-weight: var(--app-type-weight-heavy);
+  line-height: calc(var(--app-type-leading-base) - 0.5);
+  letter-spacing: calc(var(--app-type-tracking-wide) * -1);
 }
 
 .edition-card__price > span {
@@ -54,7 +54,7 @@
   gap: var(--app-space-2);
   margin: 0;
   padding: var(--app-space-4) 0 0;
-  border-top: 1px solid var(--app-color-border);
+  border-top: var(--app-stroke-width) var(--app-stroke-style-divider) var(--app-color-border);
   list-style: none;
 }
 
@@ -62,7 +62,7 @@
   display: grid;
   grid-template-columns: 14px 1fr;
   align-items: baseline;
-  gap: 10px;
+  gap: calc(var(--app-space-2) + var(--app-space-1) / 2);
   color: color-mix(in srgb, var(--app-color-foreground) 82%, transparent);
   font: var(--app-type-body);
 }
@@ -70,7 +70,7 @@
 .edition-card__perks li::before {
   width: 6px;
   height: 6px;
-  margin-top: 2px;
+  margin-top: calc(var(--app-space-1) / 2);
   transform: rotate(45deg);
   background: var(--app-color-border-strong);
   content: '';
@@ -82,7 +82,7 @@
 
 .edition-card__cta-label {
   font-style: normal;
-  font-weight: 600;
+  font-weight: var(--app-type-weight-semibold);
 }
 
 [data-blueprint-component="edition-card"]:not([data-blueprint-state="featured"]) .edition-card__cta--loud {
@@ -94,7 +94,7 @@
   background:
     radial-gradient(120% 70% at 100% 0%, color-mix(in srgb, var(--app-color-primary) 16%, transparent), transparent 60%),
     var(--app-color-surface-2);
-  box-shadow: 0 30px 80px -30px var(--app-color-glow);
+  box-shadow: 0 calc(var(--app-space-8) - var(--app-space-1) / 2) calc(var(--app-space-10) * 2) calc((var(--app-space-8) - var(--app-space-1) / 2) * -1) var(--app-color-glow);
 }
 
 [data-blueprint-component="edition-card"][data-blueprint-state="featured"] .edition-card__kicker {

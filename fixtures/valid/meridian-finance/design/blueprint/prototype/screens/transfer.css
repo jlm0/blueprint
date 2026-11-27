@@ -19,7 +19,7 @@
   align-items: center;
   height: 64px;
   padding: 0 var(--app-space-8);
-  border-bottom: 1px solid var(--app-color-border);
+  border-bottom: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
 }
 
 :where([data-blueprint-screen="transfer"]) .send__brand {
@@ -67,7 +67,7 @@
   width: 22px;
   height: 22px;
   place-items: center;
-  border: 1px solid var(--app-color-border-strong);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border-strong);
   border-radius: var(--app-radius-full);
   font: var(--app-type-code);
   font-size: var(--app-text-10-5);
@@ -128,15 +128,15 @@
   color: var(--app-color-muted);
   font: var(--app-type-code);
   font-size: var(--app-text-11);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  letter-spacing: calc(var(--app-type-tracking-wide) * 1.5);
+  text-transform: var(--app-type-overline-case);
 }
 
 :where([data-blueprint-screen="transfer"]) .send__intro h1 {
   margin: 0;
   font: var(--app-type-display);
   font-size: var(--app-text-52);
-  letter-spacing: -0.02em;
+  letter-spacing: var(--app-type-tracking-tight);
 }
 
 :where([data-blueprint-screen="transfer"]) .field {
@@ -160,7 +160,7 @@
   align-items: center;
   gap: 14px;
   padding: 14px var(--app-space-4);
-  border: 1px solid var(--app-color-border);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: var(--app-radius-lg);
   background: var(--app-color-surface);
 }
@@ -263,20 +263,20 @@
   color: var(--app-color-muted);
   font: var(--app-type-display);
   font-size: var(--app-text-30);
-  line-height: 1.25;
-  letter-spacing: -0.01em;
+  line-height: calc(var(--app-type-leading-base) - 0.15);
+  letter-spacing: calc(var(--app-type-tracking-tight) / 2);
 }
 
 :where([data-blueprint-screen="transfer"]) .review__sentence b {
   color: var(--app-color-foreground);
-  font-weight: 400;
+  font-weight: var(--app-type-weight-regular);
 }
 
 :where([data-blueprint-screen="transfer"]) .review__code {
   display: grid;
   gap: 14px;
   padding: var(--app-space-6);
-  border: 1px solid var(--app-color-border);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: var(--app-radius-xl);
   background: var(--app-color-surface);
 }
@@ -319,7 +319,7 @@
 }
 
 :where([data-blueprint-screen="transfer"]) .done__seal-ring {
-  stroke-width: 1;
+  stroke-width: var(--app-stroke-width);
 }
 
 :where([data-blueprint-screen="transfer"]) .done > h1 {
@@ -327,7 +327,7 @@
   margin: 0;
   font: var(--app-type-display);
   font-size: var(--app-text-56);
-  letter-spacing: -0.02em;
+  letter-spacing: var(--app-type-tracking-tight);
   text-wrap: balance;
 }
 
@@ -342,7 +342,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   width: 100%;
   margin: var(--app-space-4) 0 0;
-  border-top: 1px solid var(--app-color-border-strong);
+  border-top: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border-strong);
   text-align: left;
 }
 
@@ -350,7 +350,7 @@
   display: grid;
   gap: var(--app-space-1);
   padding: 14px 0;
-  border-bottom: 1px solid var(--app-color-border);
+  border-bottom: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
 }
 
 :where([data-blueprint-screen="transfer"]) .done__receipt div:nth-child(odd) {
@@ -359,7 +359,7 @@
 
 :where([data-blueprint-screen="transfer"]) .done__receipt div:nth-child(even) {
   padding-left: var(--app-space-6);
-  border-left: 1px solid var(--app-color-border);
+  border-left: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
 }
 
 :where([data-blueprint-screen="transfer"]) .done__receipt dt {
@@ -369,7 +369,7 @@
 
 :where([data-blueprint-screen="transfer"]) .done__receipt dd {
   margin: 0;
-  font-weight: 500;
+  font-weight: var(--app-type-weight-medium);
   font-variant-numeric: tabular-nums;
 }
 
@@ -395,7 +395,7 @@
   display: grid;
   margin: 0;
   padding: 0;
-  border-top: 1px solid var(--app-color-border);
+  border-top: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   list-style: none;
 }
 
@@ -404,7 +404,7 @@
   align-items: center;
   gap: var(--app-space-3);
   padding: var(--app-space-3) 0;
-  border-bottom: 1px solid var(--app-color-border);
+  border-bottom: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
 }
 
 :where([data-blueprint-screen="transfer"]) .approvals__who {
@@ -413,7 +413,7 @@
 }
 
 :where([data-blueprint-screen="transfer"]) .approvals__who > b {
-  font-weight: 550;
+  font-weight: calc(var(--app-type-weight-medium) + 50);
 }
 
 :where([data-blueprint-screen="transfer"]) .approvals__who > small {

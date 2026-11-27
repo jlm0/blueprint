@@ -2,9 +2,9 @@
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 14px;
-  padding: var(--app-space-3) 14px var(--app-space-3) var(--app-space-3);
-  border: 1px solid var(--app-color-border);
+  gap: calc(var(--app-space-3) + var(--app-space-1) / 2);
+  padding: var(--app-space-3) calc(var(--app-space-3) + var(--app-space-1) / 2) var(--app-space-3) var(--app-space-3);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: var(--app-radius-lg);
   background: var(--app-color-surface);
 }
@@ -24,21 +24,21 @@
   height: 20px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.7;
+  stroke-width: calc(var(--app-stroke-width) * 1.7);
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
 .challenge-row__body {
   display: grid;
-  gap: 7px;
+  gap: calc(var(--app-space-2) - var(--app-space-1) / 4);
   min-width: 0;
 }
 
 .challenge-row__title {
   overflow: hidden;
   font: var(--app-type-body);
-  font-weight: 550;
+  font-weight: calc(var(--app-type-weight-medium) + 50);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -47,7 +47,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 10px;
+  gap: calc(var(--app-space-2) + var(--app-space-1) / 2);
 }
 
 .challenge-row__count {
@@ -80,15 +80,15 @@
   justify-items: end;
   color: var(--app-color-foreground);
   font: var(--app-type-code);
-  font-weight: 600;
-  line-height: 1.1;
+  font-weight: var(--app-type-weight-semibold);
+  line-height: calc(var(--app-type-leading-base) - 0.4);
 }
 
 .challenge-row__reward small {
   color: var(--app-color-muted);
   font: var(--app-type-label);
   font-size: var(--app-text-9);
-  letter-spacing: 0.12em;
+  letter-spacing: calc(var(--app-type-tracking-wide) * 3);
 }
 
 [data-blueprint-component="challenge-row"][data-blueprint-state="started"] .challenge-row__bar {

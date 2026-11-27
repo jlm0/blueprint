@@ -35,8 +35,8 @@
   gap: 10px;
   color: var(--app-color-foreground);
   font-size: var(--app-text-17);
-  font-weight: 650;
-  letter-spacing: -0.03em;
+  font-weight: calc(var(--app-type-display-weight) + 50);
+  letter-spacing: var(--app-type-tracking-tight);
   text-decoration: none;
 }
 
@@ -119,8 +119,8 @@
 
 :where([data-blueprint-screen="workspace"]) .thread--active {
   background: var(--app-color-surface);
-  box-shadow: 0 0 0 1px var(--app-color-border), var(--app-shadow-sm);
-  font-weight: 500;
+  box-shadow: 0 0 0 var(--app-stroke-width) var(--app-color-border), var(--app-shadow-sm);
+  font-weight: var(--app-type-label-weight);
 }
 
 :where([data-blueprint-screen="workspace"]) .rail__foot {
@@ -143,7 +143,7 @@
 }
 
 :where([data-blueprint-screen="workspace"]) .account__name b {
-  font-weight: 600;
+  font-weight: var(--app-type-display-weight);
 }
 
 :where([data-blueprint-screen="workspace"]) .account__name small {
@@ -186,7 +186,7 @@
   margin: 0;
   color: var(--app-color-foreground);
   font: var(--app-type-body);
-  font-weight: 600;
+  font-weight: var(--app-type-display-weight);
 }
 
 :where([data-blueprint-screen="workspace"]) .stage__actions {
@@ -218,9 +218,9 @@
   color: var(--app-color-muted);
   font: var(--app-type-code);
   font-size: var(--app-text-11);
-  letter-spacing: 0.04em;
+  letter-spacing: var(--app-type-tracking-wide);
   text-align: center;
-  text-transform: uppercase;
+  text-transform: var(--app-type-overline-case);
 }
 
 :where([data-blueprint-screen="workspace"]) .ask {
@@ -262,10 +262,10 @@
   max-width: 520px;
   margin: 0;
   padding: var(--app-space-3) 18px;
-  border-radius: 20px 20px var(--app-radius-sm) 20px;
+  border-radius: calc(var(--app-radius-xl) + var(--app-radius-lg)) calc(var(--app-radius-xl) + var(--app-radius-lg)) var(--app-radius-sm) calc(var(--app-radius-xl) + var(--app-radius-lg));
   background: var(--app-color-surface-muted);
   font-size: var(--app-text-15);
-  line-height: 1.55;
+  line-height: calc(var(--app-type-body-line-height) + 0.05);
 }
 
 :where([data-blueprint-screen="workspace"]) .answer {
@@ -285,7 +285,7 @@
 }
 
 :where([data-blueprint-screen="workspace"]) .answer__meta > b {
-  font-weight: 600;
+  font-weight: var(--app-type-display-weight);
 }
 
 :where([data-blueprint-screen="workspace"]) .reasoned {
@@ -308,7 +308,7 @@
   margin: var(--app-space-2) 0 0;
   font: var(--app-type-display);
   font-size: var(--app-text-28);
-  letter-spacing: -0.03em;
+  letter-spacing: var(--app-type-tracking-tight);
   text-wrap: balance;
 }
 
@@ -316,12 +316,12 @@
   margin: 0;
   color: color-mix(in srgb, var(--app-color-foreground) 86%, var(--app-color-surface));
   font-size: var(--app-text-15);
-  line-height: 1.7;
+  line-height: calc(var(--app-type-body-line-height) + 0.2);
 }
 
 :where([data-blueprint-screen="workspace"]) .answer > :where(p) > strong {
   color: var(--app-color-foreground);
-  font-weight: 600;
+  font-weight: var(--app-type-display-weight);
 }
 
 :where([data-blueprint-screen="workspace"] .answer > p) > sup {
@@ -336,7 +336,7 @@
   background: var(--app-color-surface-muted);
   font: var(--app-type-code);
   font-size: var(--app-text-10);
-  line-height: 1;
+  line-height: calc(var(--app-type-display-line-height) - 0.2);
   vertical-align: 2px;
 }
 
@@ -365,18 +365,18 @@
 
 :where([data-blueprint-screen="workspace"]) .findings__copy {
   color: var(--app-color-muted);
-  line-height: 1.55;
+  line-height: calc(var(--app-type-body-line-height) + 0.05);
 }
 
 :where([data-blueprint-screen="workspace"]) .findings__copy b {
   color: var(--app-color-foreground);
-  font-weight: 600;
+  font-weight: var(--app-type-display-weight);
 }
 
 :where([data-blueprint-screen="workspace"]) .findings__metric {
   font: var(--app-type-code);
   font-size: var(--app-text-14);
-  font-weight: 600;
+  font-weight: var(--app-type-display-weight);
   font-variant-numeric: tabular-nums;
 }
 
@@ -491,13 +491,13 @@
   color: var(--app-color-muted);
   font: var(--app-type-code);
   font-size: var(--app-text-11);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  letter-spacing: var(--app-type-tracking-wide);
+  text-transform: var(--app-type-overline-case);
 }
 
 :where([data-blueprint-screen="workspace"]) .artifact__title {
   font: var(--app-type-heading);
-  letter-spacing: -0.01em;
+  letter-spacing: calc(var(--app-type-tracking-tight) / 3);
   text-wrap: balance;
 }
 
@@ -548,7 +548,7 @@
 [data-blueprint-screen="workspace"][data-blueprint-state="empty"] .thread--active {
   background: transparent;
   box-shadow: none;
-  font-weight: 400;
+  font-weight: var(--app-type-body-weight);
 }
 
 [data-blueprint-screen="workspace"][data-blueprint-state="empty"] .thread-view {
@@ -579,7 +579,7 @@
   height: 7px;
   border-radius: var(--app-radius-full);
   background: var(--app-color-success);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-color-success) 18%, transparent);
+  box-shadow: 0 0 0 var(--app-stroke-width-accent) color-mix(in srgb, var(--app-color-success) 18%, transparent);
 }
 
 :where([data-blueprint-screen="workspace"]) .welcome__title {
@@ -587,8 +587,8 @@
   margin: calc(var(--app-space-4) * -1) 0 var(--app-space-2);
   font: var(--app-type-display);
   font-size: var(--app-text-52);
-  line-height: 1.04;
-  letter-spacing: -0.045em;
+  line-height: calc(var(--app-type-display-line-height) - 0.16);
+  letter-spacing: calc(var(--app-type-tracking-tight) * 1.5);
   text-wrap: balance;
 }
 
@@ -658,9 +658,9 @@
 }
 
 :where([data-blueprint-screen="workspace"]) .plan__check--active {
-  border: 1.5px solid var(--app-color-accent);
+  border: calc(var(--app-stroke-width) * 1.5) var(--app-stroke-style) var(--app-color-accent);
   background: var(--app-color-surface);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-color-accent) 16%, transparent);
+  box-shadow: 0 0 0 var(--app-stroke-width-accent) color-mix(in srgb, var(--app-color-accent) 16%, transparent);
 }
 
 :where([data-blueprint-screen="workspace"]) .plan > :where(ol) > :where(li) > small {

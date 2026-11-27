@@ -111,8 +111,10 @@
   box-sizing: border-box;
   width: 100%;
   padding: var(--app-space-3);
+  --blueprint-default-radius: var(--app-radius-lg);
+  --blueprint-container-padding: var(--app-space-3);
   border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
-  border-radius: var(--app-radius-lg);
+  border-radius: var(--blueprint-radius-outer);
   color: var(--app-color-foreground);
 }
 
@@ -130,7 +132,7 @@
   align-items: center;
   justify-content: center;
   border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
-  border-radius: var(--app-radius-md);
+  border-radius: var(--blueprint-radius-outer);
 }
 
 [data-blueprint-primitive="surface"][data-blueprint-variant~="1"] .surface__level::after {

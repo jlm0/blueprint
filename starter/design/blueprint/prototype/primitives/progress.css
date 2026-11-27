@@ -28,8 +28,10 @@
 .progress__track {
   position: relative;
   display: block;
-  height: 6px;
+  box-sizing: border-box;
+  height: calc(var(--app-space-1) * 1.5 + var(--app-stroke-width) * 2);
   overflow: hidden;
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border-strong);
   border-radius: var(--app-radius-full);
   background: var(--app-color-border);
 }

@@ -29,8 +29,10 @@
   box-sizing: border-box;
   overflow: hidden;
   border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
-  border-radius: var(--app-radius-lg);
+  --blueprint-default-radius: var(--app-radius-lg);
+  border-radius: var(--blueprint-radius-outer);
   color: var(--app-color-foreground);
+  box-shadow: var(--app-shadow-sm);
   font: var(--app-type-body);
   letter-spacing: var(--app-type-body-tracking);
   text-transform: var(--app-type-body-case);
@@ -111,7 +113,7 @@
 
 .list__badge {
   margin-left: auto;
-  padding: 2px var(--app-space-2);
+  padding: calc(var(--app-space-1) / 2) var(--app-space-2);
   border-radius: var(--app-radius-full);
   color: var(--app-color-on-secondary);
   background: var(--app-color-secondary);
@@ -126,6 +128,7 @@
   background-color: transparent;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+  box-shadow: none;
 }
 
 [data-blueprint-primitive="list"][data-blueprint-variant~="plain"] .list__row {

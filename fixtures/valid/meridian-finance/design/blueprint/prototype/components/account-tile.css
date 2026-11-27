@@ -2,9 +2,9 @@
   position: relative;
   display: grid;
   align-content: start;
-  gap: 2px;
-  padding: var(--app-space-4) var(--app-space-4) 14px;
-  border: 1px solid var(--app-color-border);
+  gap: calc(var(--app-space-1) / 2);
+  padding: var(--app-space-4) var(--app-space-4) calc(var(--app-space-3) + var(--app-space-1) / 2);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: var(--app-radius-lg);
   color: var(--app-color-foreground);
   background: var(--app-color-surface);
@@ -45,9 +45,9 @@
 .account-tile__balance {
   font: var(--app-type-body);
   font-size: var(--app-text-17);
-  font-weight: 500;
+  font-weight: var(--app-type-weight-medium);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
+  letter-spacing: calc(var(--app-type-tracking-tight) / 2);
 }
 
 .account-tile__meta {
@@ -67,7 +67,7 @@
 
 [data-blueprint-component="account-tile"][data-blueprint-state="selected"] {
   border-color: var(--app-color-accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-color-accent) 14%, transparent);
+  box-shadow: 0 0 0 var(--app-stroke-width-accent) color-mix(in srgb, var(--app-color-accent) 14%, transparent);
 }
 
 [data-blueprint-component="account-tile"][data-blueprint-state="selected"] .account-tile__check {
@@ -75,12 +75,12 @@
 }
 
 [data-blueprint-component="account-tile"][data-blueprint-state="selected"] .account-tile__number {
-  margin-right: 26px;
+  margin-right: calc(var(--app-space-6) + var(--app-space-1) / 2);
 }
 
 [data-blueprint-component="account-tile"][data-blueprint-size="compact"] {
   min-width: 0;
-  padding: 14px;
+  padding: calc(var(--app-space-3) + var(--app-space-1) / 2);
 }
 
 [data-blueprint-component="account-tile"][data-blueprint-size="compact"] .account-tile__top {
@@ -101,9 +101,9 @@
     "name balance"
     "top meta";
   gap: 0 var(--app-space-3);
-  padding: 10px var(--app-space-4);
+  padding: calc(var(--app-space-2) + var(--app-space-1) / 2) var(--app-space-4);
   border: 0;
-  border-bottom: 1px solid var(--app-color-border);
+  border-bottom: var(--app-stroke-width) var(--app-stroke-style-divider) var(--app-color-border);
   border-radius: 0;
   background: transparent;
 }
@@ -115,7 +115,7 @@
 [data-blueprint-component="account-tile"][data-blueprint-variant~="list-row"] .account-tile__top {
   grid-area: top;
   justify-content: flex-start;
-  gap: 6px;
+  gap: calc(var(--app-space-1) * 1.5);
 }
 
 [data-blueprint-component="account-tile"][data-blueprint-variant~="list-row"] .account-tile__name {

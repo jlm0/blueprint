@@ -1,6 +1,7 @@
 import * as z from 'zod/v4';
 import { toolArgumentFix } from '../core/schemas/issues';
 import { TOKEN_TYPES } from '../core/token-contract';
+import { VALIDATION_RULE_IDS, type ValidationRuleId } from '../core/validation-rules';
 
 const nonEmptyString = z.string().min(1);
 const projectPathSchema = nonEmptyString.describe('Path to one app-owned design/blueprint project. Relative paths resolve from the MCP server process working directory.');
@@ -280,10 +281,23 @@ export const restoreInputSchema = z
   })
   .strict();
 
+const validationRuleIdSchema = z.enum(VALIDATION_RULE_IDS as [ValidationRuleId, ...ValidationRuleId[]]);
+
+export const validationDiagnosticSchema = z
+  .object({
+    ruleId: validationRuleIdSchema,
+    category: z.enum(['contract', 'style']),
+    message: z.string(),
+    boundary: z.string().optional(),
+    location: z.string().optional()
+  })
+  .strict();
+
 export const validationResultSchema = z
   .object({
     ok: z.boolean(),
-    errors: z.array(z.string())
+    errors: z.array(z.string()),
+    diagnostics: z.array(validationDiagnosticSchema)
   })
   .strict();
 
@@ -336,7 +350,16 @@ const designFindingSchema = z
     boundaryId: z.string(),
     kind: boundaryKindSchema,
     localId: z.string(),
-    rule: z.enum(['local-value', 'native-control', 'section-marker', 'contrast', 'primitive-set']),
+    rule: z.enum([
+      'local-value',
+      'native-control',
+      'section-marker',
+      'contrast',
+      'primitive-set',
+      'scale-monotonicity',
+      'typography-line-height',
+      'surface-progression'
+    ]),
     location: z.string(),
     message: z.string()
   })
@@ -354,17 +377,36 @@ const proseAdvisorySchema = z
   })
   .strict();
 
+const foundationHygieneAdvisorySchema = z
+  .object({
+    boundaryId: z.string(),
+    kind: z.enum(['primitive', 'component', 'screen', 'token-group']),
+    localId: z.string(),
+    rule: z.enum(['high-exception-density', 'unused-token', 'single-use-token']),
+    location: z.string(),
+    subject: z.string(),
+    count: z.number().int().nonnegative(),
+    total: z.number().int().nonnegative().optional(),
+    ratio: z.number().nonnegative().optional(),
+    message: z.string()
+  })
+  .strict();
+
 const validationOutputBaseSchema = z.object({
   command: z.literal('validate'),
   project: z.string(),
   projectId: z.string(),
   ok: z.boolean(),
   errors: z.array(z.string()),
+  diagnostics: z.array(validationDiagnosticSchema),
   findings: z.array(designFindingSchema).describe(
     'Design findings the canvas marks on boundaries, each fixable in the source named by location. Validation in each mode rejects each one, except a section-marker finding, which only strict validation rejects.'
   ),
   prose: z.array(proseAdvisorySchema).describe(
     'Wording advisories on the prose an app writes for its primitives, components, token groups, pages, screens, and sections. They never fail validation. Rewrite each one, unless the wording is deliberate, such as "selected" used as an adjective.'
+  ),
+  hygiene: z.array(foundationHygieneAdvisorySchema).describe(
+    'Advisories on high exception density, unused tokens, and single-use tokens. They never fail validation. Review each advisory to keep foundations clean.'
   )
 });
 

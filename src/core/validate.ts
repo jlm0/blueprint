@@ -5,6 +5,7 @@ import type {
   BrandMark,
   ExplorationDefinition,
   ExplorationPrototypeSource,
+  FoundationHygieneAdvisory,
   FramePreset,
   ImplementationTarget,
   PrototypeSource,
@@ -19,6 +20,8 @@ import type {
   StyleEvidence,
   ValidationMode,
   PrototypeSourceGraphIssue,
+  ValidationDiagnostic,
+  ValidationIssue,
   ValidationOptions,
   TokenGroup,
   ValidationResult
@@ -27,33 +30,45 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { BASE_PRIMITIVE_CONTRACT, BASE_PRIMITIVE_LOCK_REASON, primitiveOutsideSetMessage, primitivesOutsideSet } from './base-primitives';
 import { axisIds } from './reusable-contract';
-import { validateReusables } from './reusable-validate';
-import { validateScreenContract } from './screen-contract';
-import { schemaVersionErrors } from './schema-version';
-import { validateTokenContract } from './token-contract';
-import { hasApprovedInspoDirection, validateInspoContract } from './inspo-contract';
+import { collectReusableIssues } from './reusable-validate';
+import { collectScreenContractIssues } from './screen-contract';
+import { schemaVersionIssues } from './schema-version';
+import { collectTokenContractIssues } from './token-contract';
+import { hasApprovedInspoDirection, collectInspoContractIssues } from './inspo-contract';
 import { lintHandBuiltControls } from './control-lint';
 import { handBuiltControlError, handBuiltControlMessage, localStyleValueError, localStyleValueMessage, unmarkedSectionIds } from './findings';
 import { lintLocalStyleValues, type LocalStyleValueIssue } from './style-lint';
 import { collectStyleRuleIssues, styleRuleMessage } from './style-rules';
-import { validateBrandFonts, validateFontFaces, validateFontFamilyTokens } from './font-rules';
+import { collectBrandFontIssues, collectFontFaceIssues, collectFontFamilyTokenIssues } from './font-rules';
 import { contrastMessage, contrastRatio, lintColorContrast } from './contrast-lint';
+import { foundationCraftMessage, lintFoundationCraft } from './foundation-lint';
+import { collectFoundationHygiene } from './foundation-hygiene';
 import { BRAND_MARK_ROLES, brandMarkHandoffIssues, brandMarkSourceIssues } from './brand-lint';
 import { parseOpaqueColor } from './color';
-import { collectNamingErrors } from './naming-rules';
+import { collectNamingIssues } from './naming-rules';
 import { screenRoutePath, screenVersionGroupKey } from './screen-naming';
-import { collectCandidateRuleErrors } from './candidate-rules';
+import { collectCandidateRuleIssues } from './candidate-rules';
 import { computeExplorationBaselineDigest } from './exploration';
 import { storageRecordSegment } from './storage-records';
 import { checkVariantList, variantListIds, variantListMessage } from './variant-list';
+import { validationMessages } from './validation-rules';
 
 const supportedHandoffContractVersion = '1.0.0';
 
 export type SourceGraphIssues = () => PrototypeSourceGraphIssue[];
 
-export function validationResult(contractErrors: string[], styleErrors: string[]): ValidationResult {
-  const errors = [...contractErrors, ...styleErrors];
-  return { ok: errors.length === 0, errors, contractErrors, styleErrors };
+export function validationResult(
+  contractIssues: ValidationIssue[],
+  styleIssues: ValidationIssue[],
+  hygiene: FoundationHygieneAdvisory[] = []
+): ValidationResult {
+  const contractErrors = validationMessages(contractIssues);
+  const styleErrors = validationMessages(styleIssues);
+  const diagnostics: ValidationDiagnostic[] = [
+    ...contractIssues.map(issue => ({ ...issue, category: 'contract' as const })),
+    ...styleIssues.map(issue => ({ ...issue, category: 'style' as const }))
+  ];
+  return { ok: diagnostics.length === 0, errors: [...contractErrors, ...styleErrors], contractErrors, styleErrors, diagnostics, hygiene };
 }
 
 export function validateProjectWithSourceGraph(
@@ -61,66 +76,99 @@ export function validateProjectWithSourceGraph(
   options: ValidationOptions,
   sourceGraphIssues: SourceGraphIssues
 ): ValidationResult {
-  const schemaErrors = schemaVersionErrors(bundle);
-  if (schemaErrors.length > 0) {
-    return validationResult(schemaErrors, []);
+  const schemaIssues = schemaVersionIssues(bundle);
+  if (schemaIssues.length > 0) {
+    return validationResult(schemaIssues, []);
   }
-  const errors: string[] = [];
+  const issues: ValidationIssue[] = [];
   const projectId = bundle.manifest.project?.id;
 
-  requireString(errors, 'manifest.project.id', projectId);
-  requireString(errors, 'manifest.project.name', bundle.manifest.project?.name);
-  requireString(errors, 'manifest.project.sourceRoot', bundle.manifest.project?.sourceRoot);
-  requireString(errors, 'manifest.defaultBoardId', bundle.manifest.defaultBoardId);
+  requireString(issues, 'manifest.project.id', projectId);
+  requireString(issues, 'manifest.project.name', bundle.manifest.project?.name);
+  requireString(issues, 'manifest.project.sourceRoot', bundle.manifest.project?.sourceRoot);
+  requireString(issues, 'manifest.defaultBoardId', bundle.manifest.defaultBoardId);
 
   if (bundle.tokens.projectId !== projectId) {
-    errors.push(`tokens.projectId "${bundle.tokens.projectId}" must match manifest project id "${projectId}". Fix: set projectId in tokens.json to "${projectId}".`);
+    issues.push({
+      ruleId: 'contract-project-id-mismatch',
+      location: 'tokens.json',
+      message: `tokens.projectId "${bundle.tokens.projectId}" must match manifest project id "${projectId}". Fix: set projectId in tokens.json to "${projectId}".`
+    });
   }
 
   if (bundle.primitives.projectId !== projectId) {
-    errors.push(`primitives.projectId "${bundle.primitives.projectId}" must match manifest project id "${projectId}". Fix: set projectId in primitives.json to "${projectId}".`);
+    issues.push({
+      ruleId: 'contract-project-id-mismatch',
+      location: 'primitives.json',
+      message: `primitives.projectId "${bundle.primitives.projectId}" must match manifest project id "${projectId}". Fix: set projectId in primitives.json to "${projectId}".`
+    });
   }
 
   if (bundle.components.projectId !== projectId) {
-    errors.push(`components.projectId "${bundle.components.projectId}" must match manifest project id "${projectId}". Fix: set projectId in components.json to "${projectId}".`);
+    issues.push({
+      ruleId: 'contract-project-id-mismatch',
+      location: 'components.json',
+      message: `components.projectId "${bundle.components.projectId}" must match manifest project id "${projectId}". Fix: set projectId in components.json to "${projectId}".`
+    });
   }
 
   if (bundle.screens.projectId !== projectId) {
-    errors.push(`screens.projectId "${bundle.screens.projectId}" must match manifest project id "${projectId}". Fix: set projectId in screens.json to "${projectId}".`);
+    issues.push({
+      ruleId: 'contract-project-id-mismatch',
+      location: 'screens.json',
+      message: `screens.projectId "${bundle.screens.projectId}" must match manifest project id "${projectId}". Fix: set projectId in screens.json to "${projectId}".`
+    });
   }
 
   if (bundle.explorations.projectId !== projectId) {
-    errors.push(`explorations.projectId "${bundle.explorations.projectId}" must match manifest project id "${projectId}". Fix: set projectId in each file under explorations/ to "${projectId}".`);
+    issues.push({
+      ruleId: 'contract-project-id-mismatch',
+      location: 'explorations/',
+      message: `explorations.projectId "${bundle.explorations.projectId}" must match manifest project id "${projectId}". Fix: set projectId in each file under explorations/ to "${projectId}".`
+    });
   }
 
   if (bundle.history.projectId !== projectId) {
-    errors.push(`history.projectId "${bundle.history.projectId}" must match manifest project id "${projectId}". Fix: set projectId in each file under history/ to "${projectId}".`);
+    issues.push({
+      ruleId: 'contract-project-id-mismatch',
+      location: 'history/',
+      message: `history.projectId "${bundle.history.projectId}" must match manifest project id "${projectId}". Fix: set projectId in each file under history/ to "${projectId}".`
+    });
   }
 
-  const boardIds = collectIds(errors, 'manifest.boards', bundle.manifest.boards, board => validateBoard(errors, board));
+  const boardIds = collectIds(issues, 'manifest.boards', bundle.manifest.boards, board => validateBoard(issues, board));
   if (!boardIds.has(bundle.manifest.defaultBoardId)) {
-    errors.push(`manifest.defaultBoardId "${bundle.manifest.defaultBoardId}" does not match a board id. Fix: set defaultBoardId in manifest.json to one of these board ids: ${[...boardIds].join(', ') || 'none, so add a board first'}.`);
+    issues.push({
+      ruleId: 'contract-reference-missing',
+      location: 'manifest.json',
+      message: `manifest.defaultBoardId "${bundle.manifest.defaultBoardId}" does not match a board id. Fix: set defaultBoardId in manifest.json to one of these board ids: ${[...boardIds].join(', ') || 'none, so add a board first'}.`
+    });
   }
 
-  const framePresetIds = collectIds(errors, 'manifest.framePresets', bundle.manifest.framePresets, framePreset => validateFramePreset(errors, framePreset));
-  validateTokenContract(errors, bundle.tokens);
-  const tokenGroupIds = collectIds(errors, 'tokens.tokenGroups', bundle.tokens.tokenGroups, group => validateTokenGroup(errors, group));
-  const primitiveIds = collectIds(errors, 'primitives.primitives', bundle.primitives.primitives, () => {});
+  const framePresetIds = collectIds(issues, 'manifest.framePresets', bundle.manifest.framePresets, framePreset => validateFramePreset(issues, framePreset));
+  collectTokenContractIssues(issues, bundle.tokens);
+  const tokenGroupIds = collectIds(issues, 'tokens.tokenGroups', bundle.tokens.tokenGroups, group => validateTokenGroup(issues, group));
+  const primitiveIds = collectIds(issues, 'primitives.primitives', bundle.primitives.primitives, () => {});
   const tokenIds = collectTokenIds(bundle.tokens.tokenGroups);
-  const componentIds = collectIds(errors, 'components.components', bundle.components.components, () => {});
-  validateReusables(errors, bundle, tokenGroupIds, tokenIds);
+  const componentIds = collectIds(issues, 'components.components', bundle.components.components, () => {});
+  collectReusableIssues(issues, bundle, tokenGroupIds, tokenIds);
 
-  validateScreenContract(errors, bundle.screens);
-  const pageIds = collectIds(errors, 'screens.pages', Array.isArray(bundle.screens.pages) ? bundle.screens.pages : [], () => {});
-  const screenIds = collectIds(errors, 'screens.screens', bundle.screens.screens, screen => {
-    validateScreen(errors, screen, framePresetIds, primitiveIds, componentIds);
+  collectScreenContractIssues(issues, bundle.screens);
+  const pageIds = collectIds(issues, 'screens.pages', Array.isArray(bundle.screens.pages) ? bundle.screens.pages : [], () => {});
+  const screenIds = collectIds(issues, 'screens.screens', bundle.screens.screens, screen => {
+    validateScreen(issues, screen, framePresetIds, primitiveIds, componentIds);
     if (screen.page && !pageIds.has(screen.page)) {
-      errors.push(`screen.${screen.id}.page "${screen.page}" is not declared. Fix: add it to screens.pages, or set page to a declared id${pageIds.size ? `: ${[...pageIds].map(id => `"${id}"`).join(', ')}` : ''}.`);
+      issues.push({
+        ruleId: 'contract-reference-missing',
+        boundary: `screen.${screen.id}`,
+        location: 'screens.json',
+        message: `screen.${screen.id}.page "${screen.page}" is not declared. Fix: add it to screens.pages, or set page to a declared id${pageIds.size ? `: ${[...pageIds].map(id => `"${id}"`).join(', ')}` : ''}.`
+      });
     }
   });
-  validateScreenVersions(errors, bundle.screens.screens);
-  validateExplorations(errors, bundle, screenIds, framePresetIds);
-  validateScreenHistory(errors, bundle, screenIds, framePresetIds, primitiveIds, componentIds);
+  validateScreenVersions(issues, bundle.screens.screens);
+  validateExplorations(issues, bundle, screenIds, framePresetIds);
+  validateScreenHistory(issues, bundle, screenIds, framePresetIds, primitiveIds, componentIds);
   const sectionIds = new Set(
     bundle.screens.screens.flatMap(screen => (screen.sections ?? []).map(section => `${screen.id}/${section.id}`))
   );
@@ -128,7 +176,7 @@ export function validateProjectWithSourceGraph(
   for (const screen of bundle.screens.screens) {
     for (const section of screen.sections ?? []) {
       for (const dependency of section.uses ?? []) {
-        validateDependency(errors, `screens.${screen.id}.sections.${section.id}.uses`, dependency, {
+        validateDependency(issues, `screens.${screen.id}.sections.${section.id}.uses`, dependency, {
           tokenGroupIds,
           primitiveIds,
           componentIds,
@@ -138,24 +186,33 @@ export function validateProjectWithSourceGraph(
       }
     }
   }
-  validateBindingVariants(errors, bundle);
+  validateBindingVariants(issues, bundle);
 
-  validatePrototypeHost(errors, bundle.manifest.prototypeHost);
-  validateBaseSheet(errors, bundle, options.fileExists ?? existsSync);
-  validateInspo(errors, bundle);
-  validateBrand(errors, bundle, options.mode ?? 'baseline', options.fileExists ?? existsSync);
-  validateBasePrimitiveContract(errors, bundle, options.mode ?? 'baseline');
-  validatePrototypeContracts(errors, bundle, tokenIds, framePresetIds, options.fileExists ?? existsSync);
-  if (designRulesCanRead(bundle)) validateFontFaces(errors, bundle);
-  const styleErrors = collectDesignRuleErrors(bundle);
-  if (designRulesCanRead(bundle)) styleErrors.push(...collectCandidateRuleErrors(bundle, new Set([...errors, ...styleErrors]), options.onCandidateFileLint));
-  recordPrototypeSourceGraphValidation(errors, sourceGraphIssues());
+  validatePrototypeHost(issues, bundle.manifest.prototypeHost);
+  validateBaseSheet(issues, bundle, options.fileExists ?? existsSync);
+  validateInspo(issues, bundle);
+  validateBrand(issues, bundle, options.mode ?? 'baseline', options.fileExists ?? existsSync);
+  validateBasePrimitiveContract(issues, bundle, options.mode ?? 'baseline');
+  validatePrototypeContracts(issues, bundle, tokenIds, framePresetIds, options.fileExists ?? existsSync);
+  if (designRulesCanRead(bundle)) collectFontFaceIssues(issues, bundle);
+  const styleIssues = collectDesignRuleIssues(bundle);
+  if (designRulesCanRead(bundle)) {
+    styleIssues.push(
+      ...collectCandidateRuleIssues(
+        bundle,
+        new Set([...validationMessages(issues), ...validationMessages(styleIssues)]),
+        options.onCandidateFileLint
+      )
+    );
+  }
+  recordPrototypeSourceGraphValidation(issues, sourceGraphIssues());
 
   if ((options.mode ?? 'baseline') === 'strict') {
-    validateStrictHandoffReadiness(errors, bundle);
+    validateStrictHandoffReadiness(issues, bundle);
   }
 
-  return validationResult(errors, styleErrors);
+  const hygiene = designRulesCanRead(bundle) ? collectFoundationHygiene(bundle) : [];
+  return validationResult(issues, styleIssues, hygiene);
 }
 
 function designRulesCanRead(bundle: BlueprintProjectBundle): boolean {
@@ -164,37 +221,76 @@ function designRulesCanRead(bundle: BlueprintProjectBundle): boolean {
 }
 
 /** The findings that the canvas marks, with the rules that keep each stylesheet in its boundary. */
-function collectDesignRuleErrors(bundle: BlueprintProjectBundle): string[] {
-  const errors: string[] = [];
+function collectDesignRuleIssues(bundle: BlueprintProjectBundle): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
   for (const id of primitivesOutsideSet(bundle.primitives.primitives.map(primitive => primitive.id))) {
-    errors.push(primitiveOutsideSetMessage(id, BASE_PRIMITIVE_LOCK_REASON));
+    issues.push({
+      ruleId: 'primitive-set',
+      boundary: `primitive.${id}`,
+      location: 'primitives.json',
+      message: primitiveOutsideSetMessage(id, BASE_PRIMITIVE_LOCK_REASON)
+    });
   }
-  if (!designRulesCanRead(bundle)) return errors;
+  if (!designRulesCanRead(bundle)) return issues;
   const reported = new Set<string>();
   const reportOnce = (issue: LocalStyleValueIssue): void => {
     const key = `${issue.styleRef}\n${issue.property}\n${issue.value}`;
     if (reported.has(key)) return;
     reported.add(key);
-    errors.push(localStyleValueError(issue));
+    issues.push({
+      ruleId: issue.rule,
+      boundary: issue.boundary,
+      location: issue.styleRef,
+      message: localStyleValueError(issue)
+    });
   };
   lintLocalStyleValues(bundle).forEach(reportOnce);
   for (const issue of lintHandBuiltControls(bundle)) {
-    errors.push(handBuiltControlError(issue));
+    issues.push({
+      ruleId: 'native-control',
+      boundary: issue.boundary,
+      location: `${issue.sourceRef}:${issue.line}`,
+      message: handBuiltControlError(issue)
+    });
   }
   for (const issue of lintColorContrast(bundle)) {
-    errors.push(`token-group.${issue.groupId} ${contrastMessage(issue)}`);
+    issues.push({
+      ruleId: 'contrast',
+      boundary: `token-group.${issue.groupId}`,
+      location: 'tokens.json',
+      message: `token-group.${issue.groupId} ${contrastMessage(issue)}`
+    });
   }
-  for (const issue of collectStyleRuleIssues(bundle)) errors.push(styleRuleMessage(issue));
-  validateFontFamilyTokens(errors, bundle);
-  errors.push(...collectNamingErrors(bundle));
-  return errors;
+  for (const issue of lintFoundationCraft(bundle)) {
+    issues.push({
+      ruleId: issue.ruleId,
+      boundary: `token-group.${issue.groupId}`,
+      location: 'tokens.json',
+      message: `token-group.${issue.groupId} ${foundationCraftMessage(issue)}`
+    });
+  }
+  for (const issue of collectStyleRuleIssues(bundle)) {
+    issues.push({
+      ruleId: issue.rule,
+      boundary: issue.boundary,
+      location: issue.location,
+      message: styleRuleMessage(issue)
+    });
+  }
+  collectFontFamilyTokenIssues(issues, bundle);
+  issues.push(...collectNamingIssues(bundle));
+  return issues;
 }
 
-function validateInspo(errors: string[], bundle: BlueprintProjectBundle): void {
+function validateInspo(issues: ValidationIssue[], bundle: BlueprintProjectBundle): void {
   if (!bundle.inspo) return;
-  validateInspoContract(errors, bundle.inspo, bundle.manifest.project?.id);
+  collectInspoContractIssues(issues, bundle.inspo, bundle.manifest.project?.id);
   if (bundle.brand && !hasApprovedInspoDirection(bundle.inspo)) {
-    errors.push('brand.json exists, but inspo.json has no approved direction. Fix: propose directions from the inspo notes and set status "approved" after the person agrees.');
+    issues.push({
+      ruleId: 'brand-inspo-unapproved',
+      location: 'inspo.json',
+      message: 'brand.json exists, but inspo.json has no approved direction. Fix: propose directions from the inspo notes and set status "approved" after the person agrees.'
+    });
   }
 }
 
@@ -367,6 +463,14 @@ export function createReadinessReportWithSourceGraph(
       message: contrastMessage(issue)
     });
   }
+  for (const issue of lintFoundationCraft(bundle)) {
+    items.push({
+      path: `tokenGroup.${issue.groupId}.${issue.pathSuffix}`,
+      severity: 'blocker',
+      source: 'declared',
+      message: foundationCraftMessage(issue)
+    });
+  }
 
   const blockers = items.filter(item => item.severity === 'blocker');
   let tier: ReadinessReport['tier'] = 'ready';
@@ -387,9 +491,13 @@ export function createReadinessReportWithSourceGraph(
   };
 }
 
-function recordPrototypeSourceGraphValidation(errors: string[], issues: PrototypeSourceGraphIssue[]): void {
-  for (const issue of issues) {
-    errors.push(`Prototype source graph ${issue.boundaryId} state "${issue.state}" cannot compile: ${issue.message}`);
+function recordPrototypeSourceGraphValidation(issues: ValidationIssue[], sourceIssues: PrototypeSourceGraphIssue[]): void {
+  for (const issue of sourceIssues) {
+    issues.push({
+      ruleId: issue.ruleId ?? 'prototype-source-graph',
+      boundary: issue.boundaryId,
+      message: `Prototype source graph ${issue.boundaryId} state "${issue.state}" cannot compile: ${issue.message}`
+    });
   }
 }
 
@@ -540,160 +648,223 @@ function evidenceMessage(item: StyleEvidence, fallback: string): string {
   return message && message.length > 0 ? message : fallback;
 }
 
-function validateBoard(errors: string[], board: BoardDefinition): void {
-  requireString(errors, 'board.id', board.id);
-  requireString(errors, `board.${board.id}.kind`, board.kind);
-  requireString(errors, `board.${board.id}.name`, board.name);
+function validateBoard(issues: ValidationIssue[], board: BoardDefinition): void {
+  requireString(issues, 'board.id', board.id);
+  requireString(issues, `board.${board.id}.kind`, board.kind);
+  requireString(issues, `board.${board.id}.name`, board.name);
 }
 
-function validateFramePreset(errors: string[], framePreset: FramePreset): void {
-  requireString(errors, 'framePreset.id', framePreset.id);
-  requireString(errors, `framePreset.${framePreset.id}.name`, framePreset.name);
+function validateFramePreset(issues: ValidationIssue[], framePreset: FramePreset): void {
+  requireString(issues, 'framePreset.id', framePreset.id);
+  requireString(issues, `framePreset.${framePreset.id}.name`, framePreset.name);
   if (framePreset.type !== 'mobile' && framePreset.type !== 'desktop') {
-    errors.push(`framePreset.${framePreset.id}.type must be "mobile" or "desktop". Fix: set framePreset.${framePreset.id}.type to "mobile" or "desktop" in manifest.json.`);
+    issues.push({
+      ruleId: 'contract-value-invalid',
+      location: 'manifest.json',
+      message: `framePreset.${framePreset.id}.type must be "mobile" or "desktop". Fix: set framePreset.${framePreset.id}.type to "mobile" or "desktop" in manifest.json.`
+    });
   }
-  requireNumber(errors, `framePreset.${framePreset.id}.width`, framePreset.width);
-  requireNumber(errors, `framePreset.${framePreset.id}.height`, framePreset.height);
-  requirePositiveNumber(errors, `framePreset.${framePreset.id}.width`, framePreset.width);
-  requirePositiveNumber(errors, `framePreset.${framePreset.id}.height`, framePreset.height);
-  requireObject(errors, `framePreset.${framePreset.id}.safeArea`, framePreset.safeArea);
-  requireNumber(errors, `framePreset.${framePreset.id}.safeArea.top`, framePreset.safeArea?.top);
-  requireNumber(errors, `framePreset.${framePreset.id}.safeArea.right`, framePreset.safeArea?.right);
-  requireNumber(errors, `framePreset.${framePreset.id}.safeArea.bottom`, framePreset.safeArea?.bottom);
-  requireNumber(errors, `framePreset.${framePreset.id}.safeArea.left`, framePreset.safeArea?.left);
+  requireNumber(issues, `framePreset.${framePreset.id}.width`, framePreset.width);
+  requireNumber(issues, `framePreset.${framePreset.id}.height`, framePreset.height);
+  requirePositiveNumber(issues, `framePreset.${framePreset.id}.width`, framePreset.width);
+  requirePositiveNumber(issues, `framePreset.${framePreset.id}.height`, framePreset.height);
+  requireObject(issues, `framePreset.${framePreset.id}.safeArea`, framePreset.safeArea);
+  requireNumber(issues, `framePreset.${framePreset.id}.safeArea.top`, framePreset.safeArea?.top);
+  requireNumber(issues, `framePreset.${framePreset.id}.safeArea.right`, framePreset.safeArea?.right);
+  requireNumber(issues, `framePreset.${framePreset.id}.safeArea.bottom`, framePreset.safeArea?.bottom);
+  requireNumber(issues, `framePreset.${framePreset.id}.safeArea.left`, framePreset.safeArea?.left);
 }
 
-function validateTokenGroup(errors: string[], group: TokenGroup): void {
+function validateTokenGroup(issues: ValidationIssue[], group: TokenGroup): void {
   if (!Array.isArray(group.tokens)) {
-    errors.push(`tokenGroup.${group.id}.tokens must be a list. Fix: write each token as { "id", "name", "type", "value", "description", "styleRef" }.`);
+    issues.push({
+      ruleId: 'contract-field-type',
+      boundary: `token-group.${group.id}`,
+      location: 'tokens.json',
+      message: `tokenGroup.${group.id}.tokens must be a list. Fix: write each token as { "id", "name", "type", "value", "description", "styleRef" }.`
+    });
     return;
   }
   const tokenIds = new Set<string>();
   for (const token of group.tokens) {
     if (tokenIds.has(token?.id)) {
-      errors.push(`tokenGroup.${group.id}.token.${token.id} is declared twice. Fix: keep one token per id in the group.`);
+      issues.push({
+        ruleId: 'contract-duplicate-id',
+        boundary: `token-group.${group.id}`,
+        location: 'tokens.json',
+        message: `tokenGroup.${group.id}.token.${token.id} is declared twice. Fix: keep one token per id in the group.`
+      });
     }
     tokenIds.add(token?.id);
   }
 }
 
-function validateBrand(errors: string[], bundle: BlueprintProjectBundle, mode: ValidationMode, fileExists: (filePath: string) => boolean): void {
+function validateBrand(issues: ValidationIssue[], bundle: BlueprintProjectBundle, mode: ValidationMode, fileExists: (filePath: string) => boolean): void {
   const brand = bundle.brand;
   if (!brand) {
     if (mode === 'strict') {
-      errors.push('brand.json is required for a strict handoff: declare the brand name, marks, and usage. Fix: add brand.json with schemaVersion, projectId, name, marks, and fonts.');
+      issues.push({
+        ruleId: 'brand-required',
+        location: 'brand.json',
+        message: 'brand.json is required for a strict handoff: declare the brand name, marks, and usage. Fix: add brand.json with schemaVersion, projectId, name, marks, and fonts.'
+      });
     }
     return;
   }
   if (brand.projectId !== bundle.manifest.project.id) {
-    errors.push(`brand.projectId "${brand.projectId}" must match manifest project id "${bundle.manifest.project.id}". Fix: set projectId in brand.json to "${bundle.manifest.project.id}".`);
+    issues.push({
+      ruleId: 'contract-project-id-mismatch',
+      location: 'brand.json',
+      message: `brand.projectId "${brand.projectId}" must match manifest project id "${bundle.manifest.project.id}". Fix: set projectId in brand.json to "${bundle.manifest.project.id}".`
+    });
   }
-  requireString(errors, 'brand.name', brand.name);
+  requireString(issues, 'brand.name', brand.name);
   if (brand.tagline !== undefined) {
-    requireString(errors, 'brand.tagline', brand.tagline);
+    requireString(issues, 'brand.tagline', brand.tagline);
   }
   for (const [index, trait] of (brand.personality ?? []).entries()) {
-    requireString(errors, `brand.personality.${index}.name`, trait.name);
-    requireString(errors, `brand.personality.${index}.description`, trait.description);
+    requireString(issues, `brand.personality.${index}.name`, trait.name);
+    requireString(issues, `brand.personality.${index}.description`, trait.description);
   }
   if (brand.voice) {
-    requireString(errors, 'brand.voice.summary', brand.voice.summary);
-    requireStringList(errors, 'brand.voice.do', brand.voice.do);
-    requireStringList(errors, 'brand.voice.dont', brand.voice.dont);
+    requireString(issues, 'brand.voice.summary', brand.voice.summary);
+    requireStringList(issues, 'brand.voice.do', brand.voice.do);
+    requireStringList(issues, 'brand.voice.dont', brand.voice.dont);
   }
   if (brand.usage) {
-    requireStringList(errors, 'brand.usage.do', brand.usage.do);
-    requireStringList(errors, 'brand.usage.dont', brand.usage.dont);
+    requireStringList(issues, 'brand.usage.do', brand.usage.do);
+    requireStringList(issues, 'brand.usage.dont', brand.usage.dont);
   }
   const colors = new Map(bundle.tokens.tokenGroups.flatMap(group => (group.tokens ?? [])
     .filter(token => token.type === 'color')
     .map(token => [`${group.id}.${token.id}`, token.value] as const)));
-  collectIds(errors, 'brand.marks', brand.marks, mark => validateBrandMark(errors, bundle, mark, colors, mode));
+  collectIds(issues, 'brand.marks', brand.marks, mark => validateBrandMark(issues, bundle, mark, colors, mode));
   if (mode === 'strict' && (brand.marks ?? []).length === 0) {
-    errors.push('brand.marks must declare at least one mark for a strict handoff. Fix: add one mark to marks in brand.json.');
+    issues.push({
+      ruleId: 'brand-required',
+      location: 'brand.json',
+      message: 'brand.marks must declare at least one mark for a strict handoff. Fix: add one mark to marks in brand.json.'
+    });
   }
-  validateBrandFonts(errors, brand, bundle.manifest.prototypeHost?.assetRoots ?? [], ref => fileExists(path.resolve(bundle.sourceRoot, ref)));
+  collectBrandFontIssues(issues, brand, bundle.manifest.prototypeHost?.assetRoots ?? [], ref => fileExists(path.resolve(bundle.sourceRoot, ref)));
 }
 
 function validateBrandMark(
-  errors: string[],
+  issues: ValidationIssue[],
   bundle: BlueprintProjectBundle,
   mark: BrandMark,
   colors: Map<string, string>,
   mode: ValidationMode
 ): void {
   const label = `brand.mark.${mark.id}`;
-  requireString(errors, 'brand.mark.id', mark.id);
-  requireString(errors, `${label}.name`, mark.name);
-  requireString(errors, `${label}.description`, mark.description);
+  requireString(issues, 'brand.mark.id', mark.id);
+  requireString(issues, `${label}.name`, mark.name);
+  requireString(issues, `${label}.description`, mark.description);
   if (!BRAND_MARK_ROLES.includes(mark.role)) {
-    errors.push(`${label}.role must be one of ${BRAND_MARK_ROLES.map(role => `"${role}"`).join(', ')}. Fix: set ${label}.role to one of those values.`);
+    issues.push({
+      ruleId: 'contract-value-invalid',
+      location: 'brand.json',
+      message: `${label}.role must be one of ${BRAND_MARK_ROLES.map(role => `"${role}"`).join(', ')}. Fix: set ${label}.role to one of those values.`
+    });
   }
-  requireString(errors, `${label}.source`, mark.source);
+  requireString(issues, `${label}.source`, mark.source);
   if (typeof mark.source === 'string' && mark.source.length > 0) {
     const svg = bundle.prototypeSourceContents[mark.source];
     if (!mark.source.endsWith('.svg')) {
-      errors.push(`${label}.source must be an .svg file. Fix: set ${label}.source to the path of an .svg file in the project.`);
+      issues.push({
+        ruleId: 'contract-value-invalid',
+        location: 'brand.json',
+        message: `${label}.source must be an .svg file. Fix: set ${label}.source to the path of an .svg file in the project.`
+      });
     } else if (svg === undefined) {
-      errors.push(`${label}.source "${mark.source}" does not exist or could not be loaded. Fix: add the file "${mark.source}" to the project, or set ${label}.source to a file that exists.`);
+      issues.push({
+        ruleId: 'prototype-file-missing',
+        location: mark.source,
+        message: `${label}.source "${mark.source}" does not exist or could not be loaded. Fix: add the file "${mark.source}" to the project, or set ${label}.source to a file that exists.`
+      });
     } else {
-      const issues = [...brandMarkSourceIssues(svg), ...(mode === 'strict' ? brandMarkHandoffIssues(svg) : [])];
-      errors.push(...issues.map(issue => `${label}.source ${issue}`));
+      for (const issue of brandMarkSourceIssues(svg)) {
+        issues.push({ ruleId: 'brand-mark-source', location: mark.source, message: `${label}.source ${issue}` });
+      }
+      if (mode === 'strict') {
+        for (const issue of brandMarkHandoffIssues(svg)) {
+          issues.push({ ruleId: 'brand-mark-handoff', location: mark.source, message: `${label}.source ${issue}` });
+        }
+      }
     }
   }
 
-  collectIds(errors, `${label}.variants`, mark.variants, variant => {
-    requireString(errors, `${label}.variant.id`, variant.id);
-    requireString(errors, `${label}.variant.${variant.id}.name`, variant.name);
+  collectIds(issues, `${label}.variants`, mark.variants, variant => {
+    requireString(issues, `${label}.variant.id`, variant.id);
+    requireString(issues, `${label}.variant.${variant.id}.name`, variant.name);
     for (const role of ['background', 'foreground', 'accent'] as const) {
       const ref = variant[role];
       if (role === 'accent' && ref === undefined) continue;
       if (typeof ref !== 'string' || !colors.has(ref)) {
-        errors.push(`${label}.variant.${variant.id}.${role} "${ref}" must reference a declared color token, such as "color.background". Fix: set ${role} of this variant in brand.json to a color token in tokens.json, written as group.token.`);
+        issues.push({
+          ruleId: 'contract-reference-missing',
+          location: 'brand.json',
+          message: `${label}.variant.${variant.id}.${role} "${ref}" must reference a declared color token, such as "color.background". Fix: set ${role} of this variant in brand.json to a color token in tokens.json, written as group.token.`
+        });
       }
     }
     if (mode !== 'strict') return;
-    const background = parseOpaqueColor(colors.get(variant.background) ?? '');
+    const styleRefValues = new Map(
+      bundle.tokens.tokenGroups.flatMap(group => (group.tokens ?? []).map(token => [token.styleRef, token.value] as const))
+    );
+    const lookup = (name: string): string | undefined => styleRefValues.get(name);
+    const background = parseOpaqueColor(colors.get(variant.background) ?? '', lookup);
     for (const role of ['foreground', 'accent'] as const) {
       const ref = variant[role];
-      const ink = ref ? parseOpaqueColor(colors.get(ref) ?? '') : undefined;
+      const ink = ref ? parseOpaqueColor(colors.get(ref) ?? '', lookup) : undefined;
       const ratio = ink && background ? contrastRatio(ink, background) : undefined;
       if (ratio !== undefined && ratio < 3) {
-        errors.push(`${label}.variant.${variant.id}.${role} ${ref} on ${variant.background} has contrast ${Math.floor(ratio * 100) / 100}:1; a mark needs at least 3:1. Fix: in brand.json, set ${role} or background of variant "${variant.id}" of ${label} to color tokens whose contrast reaches 3:1.`);
+        issues.push({
+          ruleId: 'brand-mark-contrast',
+          location: 'brand.json',
+          message: `${label}.variant.${variant.id}.${role} ${ref} on ${variant.background} has contrast ${Math.floor(ratio * 100) / 100}:1; a mark needs at least 3:1. Fix: in brand.json, set ${role} or background of variant "${variant.id}" of ${label} to color tokens whose contrast reaches 3:1.`
+        });
       }
     }
   });
   if (Array.isArray(mark.variants) && mark.variants.length === 0) {
-    errors.push(`${label}.variants must declare at least one approved treatment. Fix: add one variant with id, name, background, and foreground to ${label}.variants.`);
+    issues.push({
+      ruleId: 'contract-missing-value',
+      location: 'brand.json',
+      message: `${label}.variants must declare at least one approved treatment. Fix: add one variant with id, name, background, and foreground to ${label}.variants.`
+    });
   }
 
-  requireObject(errors, `${label}.clearSpace`, mark.clearSpace);
+  requireObject(issues, `${label}.clearSpace`, mark.clearSpace);
   if (mark.clearSpace) {
-    requirePositiveNumber(errors, `${label}.clearSpace.ratio`, mark.clearSpace.ratio);
-    requireAxis(errors, `${label}.clearSpace.basis`, mark.clearSpace.basis);
+    requirePositiveNumber(issues, `${label}.clearSpace.ratio`, mark.clearSpace.ratio);
+    requireAxis(issues, `${label}.clearSpace.basis`, mark.clearSpace.basis);
   }
-  requireObject(errors, `${label}.minimumSize`, mark.minimumSize);
+  requireObject(issues, `${label}.minimumSize`, mark.minimumSize);
   if (mark.minimumSize) {
-    requirePositiveNumber(errors, `${label}.minimumSize.px`, mark.minimumSize.px);
-    requireAxis(errors, `${label}.minimumSize.axis`, mark.minimumSize.axis);
+    requirePositiveNumber(issues, `${label}.minimumSize.px`, mark.minimumSize.px);
+    requireAxis(issues, `${label}.minimumSize.axis`, mark.minimumSize.axis);
   }
 }
 
-function requireStringList(errors: string[], label: string, value: unknown): void {
-  requireArray(errors, label, value);
+function requireStringList(issues: ValidationIssue[], label: string, value: unknown): void {
+  requireArray(issues, label, value);
   for (const [index, item] of (Array.isArray(value) ? value : []).entries()) {
-    requireString(errors, `${label}.${index}`, item);
+    requireString(issues, `${label}.${index}`, item);
   }
 }
 
-function requireAxis(errors: string[], label: string, value: unknown): void {
+function requireAxis(issues: ValidationIssue[], label: string, value: unknown): void {
   if (value !== 'height' && value !== 'width') {
-    errors.push(`${label} must be "height" or "width". Fix: set ${label} to "height" or "width".`);
+    issues.push({
+      ruleId: 'contract-value-invalid',
+      message: `${label} must be "height" or "width". Fix: set ${label} to "height" or "width".`
+    });
   }
 }
 
 function validateScreen(
-  errors: string[],
+  issues: ValidationIssue[],
   screen: SavedScreen,
   framePresetIds: Set<string>,
   primitiveIds: Set<string>,
@@ -701,45 +872,73 @@ function validateScreen(
   historySnapshot = false
 ): void {
   if (historySnapshot) {
-    requireString(errors, 'screen.id', screen.id);
-    requireString(errors, `screen.${screen.id}.name`, screen.name);
-    requireArray(errors, `screen.${screen.id}.sections`, screen.sections);
+    requireString(issues, 'screen.id', screen.id);
+    requireString(issues, `screen.${screen.id}.name`, screen.name);
+    requireArray(issues, `screen.${screen.id}.sections`, screen.sections);
   }
   if (screen.version !== undefined && (!Number.isSafeInteger(screen.version) || screen.version < 1)) {
-    errors.push(`screen.${screen.id}.version must be a positive integer. Fix: set it to 1 or higher, or remove it when the route and name are unique.`);
+    issues.push({
+      ruleId: 'contract-value-invalid',
+      boundary: `screen.${screen.id}`,
+      location: 'screens.json',
+      message: `screen.${screen.id}.version must be a positive integer. Fix: set it to 1 or higher, or remove it when the route and name are unique.`
+    });
   }
   if (!historySnapshot) {
     if (typeof screen.page !== 'string' || !screen.page) {
-      errors.push(`screen.${screen.id}.page is missing. Fix: set it to the id of a page in screens.pages.`);
+      issues.push({
+        ruleId: 'contract-missing-value',
+        boundary: `screen.${screen.id}`,
+        location: 'screens.json',
+        message: `screen.${screen.id}.page is missing. Fix: set it to the id of a page in screens.pages.`
+      });
     }
     if ('flow' in screen) {
-      errors.push(`screen.${screen.id}.flow was replaced by page. Fix: run the migrate tool, which declares a page for each flow, or declare the page in screens.pages and set page to its id.`);
+      issues.push({
+        ruleId: 'screen-legacy-flow',
+        boundary: `screen.${screen.id}`,
+        location: 'screens.json',
+        message: `screen.${screen.id}.flow was replaced by page. Fix: run the migrate tool, which declares a page for each flow, or declare the page in screens.pages and set page to its id.`
+      });
     }
   }
 
   if (!framePresetIds.has(screen.framePresetId)) {
-    errors.push(`screen.${screen.id}.framePresetId references missing frame preset "${String(screen.framePresetId)}". Fix: set it to a frame preset id in manifest.framePresets: ${[...framePresetIds].map(id => `"${id}"`).join(', ')}.`);
+    issues.push({
+      ruleId: 'contract-reference-missing',
+      boundary: `screen.${screen.id}`,
+      location: 'screens.json',
+      message: `screen.${screen.id}.framePresetId references missing frame preset "${String(screen.framePresetId)}". Fix: set it to a frame preset id in manifest.framePresets: ${[...framePresetIds].map(id => `"${id}"`).join(', ')}.`
+    });
   }
 
-  collectIds(errors, `screen.${screen.id}.sections`, Array.isArray(screen.sections) ? screen.sections : [], section => {
+  collectIds(issues, `screen.${screen.id}.sections`, Array.isArray(screen.sections) ? screen.sections : [], section => {
     if (historySnapshot) {
-      requireString(errors, `screen.${screen.id}.section.id`, section.id);
-      requireString(errors, `screen.${screen.id}.section.${section.id}.name`, section.name);
-      requireArray(errors, `screen.${screen.id}.section.${section.id}.uses`, section.uses);
+      requireString(issues, `screen.${screen.id}.section.id`, section.id);
+      requireString(issues, `screen.${screen.id}.section.${section.id}.name`, section.name);
+      requireArray(issues, `screen.${screen.id}.section.${section.id}.uses`, section.uses);
     }
 
     for (const dependency of historySnapshot && Array.isArray(section.uses) ? section.uses : []) {
       if (dependency.kind === 'primitive' && !primitiveIds.has(dependency.id)) {
-        errors.push(`screen.${screen.id}.section.${section.id}.uses references missing primitive "${dependency.id}". Fix: use a primitive id from primitives.json, or remove the use.`);
+        issues.push({
+          ruleId: 'contract-reference-missing',
+          boundary: `screen.${screen.id}`,
+          message: `screen.${screen.id}.section.${section.id}.uses references missing primitive "${dependency.id}". Fix: use a primitive id from primitives.json, or remove the use.`
+        });
       }
       if (dependency.kind === 'component' && !componentIds.has(dependency.id)) {
-        errors.push(`screen.${screen.id}.section.${section.id}.uses references missing component "${dependency.id}". Fix: use a component id from components.json, or remove the use.`);
+        issues.push({
+          ruleId: 'contract-reference-missing',
+          boundary: `screen.${screen.id}`,
+          message: `screen.${screen.id}.section.${section.id}.uses references missing component "${dependency.id}". Fix: use a component id from components.json, or remove the use.`
+        });
       }
     }
   });
 }
 
-function validateScreenVersions(errors: string[], screens: ScreenDefinition[]): void {
+function validateScreenVersions(issues: ValidationIssue[], screens: ScreenDefinition[]): void {
   const groups = new Map<string, ScreenDefinition[]>();
   for (const screen of screens ?? []) {
     const key = screenVersionGroupKey(screen);
@@ -756,16 +955,23 @@ function validateScreenVersions(errors: string[], screens: ScreenDefinition[]): 
 
     if (group.length === 1) {
       if (first.version !== undefined) {
-        errors.push(`screen.${first.id}.version must be omitted because ${identity} has only one screen. Fix: remove version from screen "${first.id}" in screens.json.`);
+        issues.push({
+          ruleId: 'screen-version-sequence',
+          boundary: `screen.${first.id}`,
+          location: 'screens.json',
+          message: `screen.${first.id}.version must be omitted because ${identity} has only one screen. Fix: remove version from screen "${first.id}" in screens.json.`
+        });
       }
       continue;
     }
 
     const unversioned = group.filter(screen => screen.version === undefined);
     if (unversioned.length > 0) {
-      errors.push(
-        `Screens sharing ${identity} must each declare a unique consecutive version starting at 1; missing on ${unversioned.map(screen => `"${screen.id}"`).join(', ')}. Fix: set version on each of these screens in screens.json, counting from 1.`
-      );
+      issues.push({
+        ruleId: 'screen-version-sequence',
+        location: 'screens.json',
+        message: `Screens sharing ${identity} must each declare a unique consecutive version starting at 1; missing on ${unversioned.map(screen => `"${screen.id}"`).join(', ')}. Fix: set version on each of these screens in screens.json, counting from 1.`
+      });
       continue;
     }
 
@@ -778,27 +984,29 @@ function validateScreenVersions(errors: string[], screens: ScreenDefinition[]): 
     }
     const expected = Array.from({ length: group.length }, (_, index) => index + 1);
     if (versions.some((version, index) => version !== expected[index])) {
-      errors.push(
-        `Screens sharing ${identity} must use unique consecutive versions ${expected.join(', ')}; received ${versions.join(', ')}. Fix: set the versions of these screens in screens.json to ${expected.join(', ')}.`
-      );
+      issues.push({
+        ruleId: 'screen-version-sequence',
+        location: 'screens.json',
+        message: `Screens sharing ${identity} must use unique consecutive versions ${expected.join(', ')}; received ${versions.join(', ')}. Fix: set the versions of these screens in screens.json to ${expected.join(', ')}.`
+      });
     }
   }
 }
 
 function validateScreenHistory(
-  errors: string[],
+  issues: ValidationIssue[],
   bundle: BlueprintProjectBundle,
   screenIds: Set<string>,
   framePresetIds: Set<string>,
   primitiveIds: Set<string>,
   componentIds: Set<string>
 ): void {
-  requireArray(errors, 'history.entries', bundle.history.entries);
+  requireArray(issues, 'history.entries', bundle.history.entries);
   const versionsByScreen = new Map<string, number[]>();
   const keys = new Set<string>();
   for (const entry of bundle.history.entries ?? []) {
     validateScreenHistoryEntry(
-      errors,
+      issues,
       bundle,
       entry,
       screenIds,
@@ -808,7 +1016,11 @@ function validateScreenHistory(
     );
     const key = `${entry.screenId}\u0000${entry.version}`;
     if (keys.has(key)) {
-      errors.push(`History for screen "${entry.screenId}" contains duplicate V${entry.version}. Fix: keep one record of this version, and delete the other from history/.`);
+      issues.push({
+        ruleId: 'history-version-sequence',
+        location: 'history/',
+        message: `History for screen "${entry.screenId}" contains duplicate V${entry.version}. Fix: keep one record of this version, and delete the other from history/.`
+      });
     }
     keys.add(key);
     versionsByScreen.set(entry.screenId, [...(versionsByScreen.get(entry.screenId) ?? []), entry.version]);
@@ -817,15 +1029,17 @@ function validateScreenHistory(
     const ordered = [...versions].sort((left, right) => left - right);
     const expected = Array.from({ length: ordered.length }, (_, index) => index + 1);
     if (ordered.some((version, index) => version !== expected[index])) {
-      errors.push(
-        `History for screen "${screenId}" must use consecutive immutable versions ${expected.join(', ')}; received ${ordered.join(', ')}. Fix: restore the missing records under history/ from git, so that the versions run ${expected.join(', ')}.`
-      );
+      issues.push({
+        ruleId: 'history-version-sequence',
+        location: 'history/',
+        message: `History for screen "${screenId}" must use consecutive immutable versions ${expected.join(', ')}; received ${ordered.join(', ')}. Fix: restore the missing records under history/ from git, so that the versions run ${expected.join(', ')}.`
+      });
     }
   }
 }
 
 function validateScreenHistoryEntry(
-  errors: string[],
+  issues: ValidationIssue[],
   bundle: BlueprintProjectBundle,
   entry: ScreenHistoryEntry,
   screenIds: Set<string>,
@@ -834,79 +1048,131 @@ function validateScreenHistoryEntry(
   componentIds: Set<string>
 ): void {
   const label = `history.${entry.screenId}.v${entry.version}`;
-  requireString(errors, `${label}.screenId`, entry.screenId);
+  requireString(issues, `${label}.screenId`, entry.screenId);
   if (!Number.isSafeInteger(entry.version) || entry.version < 1) {
-    errors.push(`${label}.version must be a positive integer. Fix: set version in this history record to a whole number of 1 or more.`);
+    issues.push({
+      ruleId: 'contract-value-invalid',
+      location: 'history/',
+      message: `${label}.version must be a positive integer. Fix: set version in this history record to a whole number of 1 or more.`
+    });
   }
-  requireString(errors, `${label}.state`, entry.state);
-  requireString(errors, `${label}.framePresetId`, entry.framePresetId);
+  requireString(issues, `${label}.state`, entry.state);
+  requireString(issues, `${label}.framePresetId`, entry.framePresetId);
   if (!screenIds.has(entry.screenId)) {
-    errors.push(`${label} references missing canonical screen "${entry.screenId}". Fix: restore screen "${entry.screenId}" in screens.json, or delete this history record.`);
+    issues.push({
+      ruleId: 'contract-reference-missing',
+      location: 'history/',
+      message: `${label} references missing canonical screen "${entry.screenId}". Fix: restore screen "${entry.screenId}" in screens.json, or delete this history record.`
+    });
   }
   if (!framePresetIds.has(entry.framePresetId)) {
-    errors.push(`${label} references missing frame preset "${entry.framePresetId}". Fix: add "${entry.framePresetId}" to framePresets in manifest.json, or set framePresetId in this record to a declared preset.`);
+    issues.push({
+      ruleId: 'contract-reference-missing',
+      location: 'history/',
+      message: `${label} references missing frame preset "${entry.framePresetId}". Fix: add "${entry.framePresetId}" to framePresets in manifest.json, or set framePresetId in this record to a declared preset.`
+    });
   }
-  requireObject(errors, `${label}.screen`, entry.screen);
+  requireObject(issues, `${label}.screen`, entry.screen);
   if (entry.screen?.id !== entry.screenId) {
-    errors.push(`${label}.screen.id must match canonical screen "${entry.screenId}". Fix: set screen.id in this history record to "${entry.screenId}".`);
+    issues.push({
+      ruleId: 'history-record-integrity',
+      location: 'history/',
+      message: `${label}.screen.id must match canonical screen "${entry.screenId}". Fix: set screen.id in this history record to "${entry.screenId}".`
+    });
   }
   if (entry.screen) {
-    validateScreen(errors, entry.screen, framePresetIds, primitiveIds, componentIds, true);
+    validateScreen(issues, entry.screen, framePresetIds, primitiveIds, componentIds, true);
   }
   const prototype = entry.screen?.prototype;
   if (!prototype) {
-    errors.push(`${label}.screen must retain a governed prototype source. Fix: restore this history record from git.`);
+    issues.push({
+      ruleId: 'history-record-integrity',
+      location: 'history/',
+      message: `${label}.screen must retain a governed prototype source. Fix: restore this history record from git.`
+    });
     return;
   }
   const hasReviewPair = prototype.reviewConditions?.some(condition => (
     condition.state === entry.state && condition.framePresetId === entry.framePresetId
   ));
   if (!hasReviewPair) {
-    errors.push(`${label} state and frame preset must remain a declared historical review condition. Fix: add this state and frame preset to screen.prototype.reviewConditions in this record, or restore the record from git.`);
+    issues.push({
+      ruleId: 'history-record-integrity',
+      location: 'history/',
+      message: `${label} state and frame preset must remain a declared historical review condition. Fix: add this state and frame preset to screen.prototype.reviewConditions in this record, or restore the record from git.`
+    });
   }
   const ownedMarker = `.history-${storageRecordSegment(entry.screenId)}-v${entry.version}`;
   for (const sourceRef of [prototype.source, ...(prototype.styles ?? [])]) {
     const extension = path.posix.extname(sourceRef.replace(/\\/g, '/'));
     const withoutExtension = extension ? sourceRef.slice(0, -extension.length) : sourceRef;
     if (!isSafeRelativeRef(sourceRef) || !withoutExtension.endsWith(ownedMarker)) {
-      errors.push(`${label} source "${sourceRef}" must carry immutable marker "${ownedMarker}". Fix: rename the file so that its name ends with "${ownedMarker}" before the extension, and update this ref.`);
+      issues.push({
+        ruleId: 'history-record-integrity',
+        location: sourceRef,
+        message: `${label} source "${sourceRef}" must carry immutable marker "${ownedMarker}". Fix: rename the file so that its name ends with "${ownedMarker}" before the extension, and update this ref.`
+      });
       continue;
     }
     const content = bundle.prototypeSourceContents[sourceRef];
     if (typeof content !== 'string' || content.length === 0) {
-      errors.push(`${label} source "${sourceRef}" is missing or empty. Fix: restore "${sourceRef}" from git.`);
+      issues.push({
+        ruleId: 'prototype-file-missing',
+        location: sourceRef,
+        message: `${label} source "${sourceRef}" is missing or empty. Fix: restore "${sourceRef}" from git.`
+      });
     }
   }
   for (const assetRef of prototype.assetRefs ?? []) {
     if (!isSafeRelativeRef(assetRef) || !isControlledAssetRef(bundle, assetRef)) {
-      errors.push(`${label} asset "${assetRef}" must stay inside a declared prototypeHost.assetRoots directory. ${assetRootsFix(bundle, assetRef)}`);
+      issues.push({
+        ruleId: 'prototype-path-unsafe',
+        location: assetRef,
+        message: `${label} asset "${assetRef}" must stay inside a declared prototypeHost.assetRoots directory. ${assetRootsFix(bundle, assetRef)}`
+      });
     } else if (!(assetRef in bundle.prototypeAssetContents)) {
-      errors.push(`${label} asset "${assetRef}" is missing. Fix: restore "${assetRef}" from git, or remove it from assetRefs in this record.`);
+      issues.push({
+        ruleId: 'prototype-file-missing',
+        location: assetRef,
+        message: `${label} asset "${assetRef}" is missing. Fix: restore "${assetRef}" from git, or remove it from assetRefs in this record.`
+      });
     }
   }
   if (entry.replacedBy?.type === 'exploration-candidate') {
     const replacement = entry.replacedBy;
     const exploration = bundle.explorations.explorations.find(candidate => candidate.id === replacement.explorationId);
     if (!exploration?.candidates.some(candidate => candidate.id === replacement.candidateId)) {
-      errors.push(`${label}.replacedBy must reference a saved exploration candidate. Fix: set replacedBy.explorationId and replacedBy.candidateId in this record to a saved candidate, or restore the record from git.`);
+      issues.push({
+        ruleId: 'history-record-integrity',
+        location: 'history/',
+        message: `${label}.replacedBy must reference a saved exploration candidate. Fix: set replacedBy.explorationId and replacedBy.candidateId in this record to a saved candidate, or restore the record from git.`
+      });
     }
   } else if (entry.replacedBy?.type === 'history-restore') {
     if (!Number.isSafeInteger(entry.replacedBy.version) || entry.replacedBy.version < 1) {
-      errors.push(`${label}.replacedBy.version must be a positive integer. Fix: set replacedBy.version in this record to a whole number of 1 or more.`);
+      issues.push({
+        ruleId: 'history-record-integrity',
+        location: 'history/',
+        message: `${label}.replacedBy.version must be a positive integer. Fix: set replacedBy.version in this record to a whole number of 1 or more.`
+      });
     }
   } else {
-    errors.push(`${label}.replacedBy must describe an exploration candidate or history restoration. Fix: set replacedBy.type in this record to "exploration-candidate" or "history-restore", with the fields of that type.`);
+    issues.push({
+      ruleId: 'history-record-integrity',
+      location: 'history/',
+      message: `${label}.replacedBy must describe an exploration candidate or history restoration. Fix: set replacedBy.type in this record to "exploration-candidate" or "history-restore", with the fields of that type.`
+    });
   }
 }
 
 function validateExplorations(
-  errors: string[],
+  issues: ValidationIssue[],
   bundle: BlueprintProjectBundle,
   screenIds: Set<string>,
   framePresetIds: Set<string>
 ): void {
-  collectIds(errors, 'explorations.explorations', bundle.explorations.explorations, exploration => {
-    validateExploration(errors, bundle, exploration, screenIds, framePresetIds);
+  collectIds(issues, 'explorations.explorations', bundle.explorations.explorations, exploration => {
+    validateExploration(issues, bundle, exploration, screenIds, framePresetIds);
   });
   const activeTargets = new Map<string, string>();
   for (const exploration of bundle.explorations.explorations ?? []) {
@@ -920,9 +1186,12 @@ function validateExplorations(
     ].join('\u0000');
     const existing = activeTargets.get(targetKey);
     if (existing) {
-      errors.push(
-        `Active explorations "${existing}" and "${exploration.id}" target the same canonical screen, state, and frame preset. Fix: archive or promote one of these explorations.`
-      );
+      issues.push({
+        ruleId: 'exploration-duplicate-target',
+        boundary: `exploration.${exploration.id}`,
+        location: 'explorations/',
+        message: `Active explorations "${existing}" and "${exploration.id}" target the same canonical screen, state, and frame preset. Fix: archive or promote one of these explorations.`
+      });
     } else {
       activeTargets.set(targetKey, exploration.id);
     }
@@ -930,43 +1199,73 @@ function validateExplorations(
 }
 
 function validateExploration(
-  errors: string[],
+  issues: ValidationIssue[],
   bundle: BlueprintProjectBundle,
   exploration: ExplorationDefinition,
   screenIds: Set<string>,
   framePresetIds: Set<string>
 ): void {
   const label = `exploration.${exploration.id}`;
-  requireString(errors, 'exploration.id', exploration.id);
+  requireString(issues, 'exploration.id', exploration.id);
   if (!isSafeExplorationId(exploration.id)) {
-    errors.push(`${label}.id must use 1-64 lowercase letters, numbers, or internal hyphens. Fix: rename this exploration in that form, such as "option-a", and rename its record file to match.`);
+    issues.push({
+      ruleId: 'contract-value-invalid',
+      boundary: label,
+      location: 'explorations/',
+      message: `${label}.id must use 1-64 lowercase letters, numbers, or internal hyphens. Fix: rename this exploration in that form, such as "option-a", and rename its record file to match.`
+    });
   }
-  requireSafeHumanLabel(errors, `${label}.title`, exploration.title);
-  requireSafeHumanLabel(errors, `${label}.intent`, exploration.intent);
+  requireSafeHumanLabel(issues, `${label}.title`, exploration.title);
+  requireSafeHumanLabel(issues, `${label}.intent`, exploration.intent);
   if (!['active', 'archived', 'promoted'].includes(String(exploration.lifecycle))) {
-    errors.push(`${label}.lifecycle must be "active", "archived", or "promoted". Fix: set ${label}.lifecycle to "active", "archived", or "promoted".`);
+    issues.push({
+      ruleId: 'contract-value-invalid',
+      boundary: label,
+      location: 'explorations/',
+      message: `${label}.lifecycle must be "active", "archived", or "promoted". Fix: set ${label}.lifecycle to "active", "archived", or "promoted".`
+    });
   }
-  requireObject(errors, `${label}.target`, exploration.target);
-  requireString(errors, `${label}.target.screenId`, exploration.target?.screenId);
-  requireString(errors, `${label}.target.state`, exploration.target?.state);
-  requireString(errors, `${label}.target.framePresetId`, exploration.target?.framePresetId);
-  requireString(errors, `${label}.target.baseDigest`, exploration.target?.baseDigest);
+  requireObject(issues, `${label}.target`, exploration.target);
+  requireString(issues, `${label}.target.screenId`, exploration.target?.screenId);
+  requireString(issues, `${label}.target.state`, exploration.target?.state);
+  requireString(issues, `${label}.target.framePresetId`, exploration.target?.framePresetId);
+  requireString(issues, `${label}.target.baseDigest`, exploration.target?.baseDigest);
   if (!/^[a-f0-9]{64}$/.test(exploration.target?.baseDigest ?? '')) {
-    errors.push(`${label}.target.baseDigest must be a lowercase SHA-256 digest. Fix: restore this exploration record from git, because Blueprint writes this digest.`);
+    issues.push({
+      ruleId: 'contract-value-invalid',
+      boundary: label,
+      location: 'explorations/',
+      message: `${label}.target.baseDigest must be a lowercase SHA-256 digest. Fix: restore this exploration record from git, because Blueprint writes this digest.`
+    });
   }
   if (!screenIds.has(exploration.target?.screenId)) {
-    errors.push(`${label}.target references missing canonical screen "${exploration.target?.screenId}". Fix: restore screen "${exploration.target?.screenId}" in screens.json, or delete this exploration record and its prototype files.`);
+    issues.push({
+      ruleId: 'contract-reference-missing',
+      boundary: label,
+      location: 'explorations/',
+      message: `${label}.target references missing canonical screen "${exploration.target?.screenId}". Fix: restore screen "${exploration.target?.screenId}" in screens.json, or delete this exploration record and its prototype files.`
+    });
   }
   if (!framePresetIds.has(exploration.target?.framePresetId)) {
-    errors.push(`${label}.target references missing frame preset "${exploration.target?.framePresetId}". Fix: add "${exploration.target?.framePresetId}" to framePresets in manifest.json, or delete this exploration record and its prototype files.`);
+    issues.push({
+      ruleId: 'contract-reference-missing',
+      boundary: label,
+      location: 'explorations/',
+      message: `${label}.target references missing frame preset "${exploration.target?.framePresetId}". Fix: add "${exploration.target?.framePresetId}" to framePresets in manifest.json, or delete this exploration record and its prototype files.`
+    });
   }
 
   const baseline = exploration.target?.baseline;
-  requireObject(errors, `${label}.target.baseline`, baseline);
-  requireObject(errors, `${label}.target.baseline.screen`, baseline?.screen);
-  requireObject(errors, `${label}.target.baseline.prototype`, baseline?.prototype);
+  requireObject(issues, `${label}.target.baseline`, baseline);
+  requireObject(issues, `${label}.target.baseline.screen`, baseline?.screen);
+  requireObject(issues, `${label}.target.baseline.prototype`, baseline?.prototype);
   if (baseline?.screen?.id !== exploration.target?.screenId) {
-    errors.push(`${label}.target.baseline.screen.id must match target screen "${exploration.target?.screenId}". Fix: set target.baseline.screen.id in this record to "${exploration.target?.screenId}".`);
+    issues.push({
+      ruleId: 'exploration-baseline-stale',
+      boundary: label,
+      location: 'explorations/',
+      message: `${label}.target.baseline.screen.id must match target screen "${exploration.target?.screenId}". Fix: set target.baseline.screen.id in this record to "${exploration.target?.screenId}".`
+    });
   }
   const baselineScreenPrototype = baseline?.screen?.prototype;
   const hasReviewPair = baselineScreenPrototype?.reviewConditions?.some(condition => (
@@ -974,49 +1273,87 @@ function validateExploration(
     condition.framePresetId === exploration.target?.framePresetId
   ));
   if (!hasReviewPair) {
-    errors.push(
-      `${label}.target state "${exploration.target?.state}" and frame preset "${exploration.target?.framePresetId}" are not a declared baseline review condition. Fix: restore this exploration record from git, or delete it and create a new exploration.`
-    );
+    issues.push({
+      ruleId: 'exploration-baseline-stale',
+      boundary: label,
+      location: 'explorations/',
+      message: `${label}.target state "${exploration.target?.state}" and frame preset "${exploration.target?.framePresetId}" are not a declared baseline review condition. Fix: restore this exploration record from git, or delete it and create a new exploration.`
+    });
   }
   if (baselineScreenPrototype && !(baselineScreenPrototype.states ?? []).includes(exploration.target?.state)) {
-    errors.push(`${label}.target state "${exploration.target?.state}" is not declared by the baseline prototype. Fix: restore this exploration record from git, or delete it and create a new exploration.`);
+    issues.push({
+      ruleId: 'exploration-baseline-stale',
+      boundary: label,
+      location: 'explorations/',
+      message: `${label}.target state "${exploration.target?.state}" is not declared by the baseline prototype. Fix: restore this exploration record from git, or delete it and create a new exploration.`
+    });
   }
   if (baseline?.prototype) {
-    validateExplorationPrototype(errors, bundle, exploration, 'baseline', baseline.prototype);
+    validateExplorationPrototype(issues, bundle, exploration, 'baseline', baseline.prototype);
   }
   try {
     const digest = computeExplorationBaselineDigest(bundle, exploration.id);
     if (digest !== exploration.target?.baseDigest) {
-      errors.push(`${label}.target.baseDigest is stale for the persisted baseline sources. Fix: restore the baseline files of this exploration from git, or delete it and create a new exploration.`);
+      issues.push({
+        ruleId: 'exploration-baseline-stale',
+        boundary: label,
+        location: 'explorations/',
+        message: `${label}.target.baseDigest is stale for the persisted baseline sources. Fix: restore the baseline files of this exploration from git, or delete it and create a new exploration.`
+      });
     }
   } catch (error) {
-    errors.push(`${label}.target baseline cannot be digested: ${error instanceof Error ? error.message : String(error)}`);
+    issues.push({
+      ruleId: 'exploration-baseline-stale',
+      boundary: label,
+      location: 'explorations/',
+      message: `${label}.target baseline cannot be digested: ${error instanceof Error ? error.message : String(error)}`
+    });
   }
 
-  requireArray(errors, `${label}.candidates`, exploration.candidates);
+  requireArray(issues, `${label}.candidates`, exploration.candidates);
   if (!Array.isArray(exploration.candidates) || exploration.candidates.length < 2 || exploration.candidates.length > 5) {
-    errors.push(`${label}.candidates must contain between 2 and 5 candidates. Fix: change the candidates list in this record so that it holds 2 to 5 candidates.`);
+    issues.push({
+      ruleId: 'exploration-candidate-count',
+      boundary: label,
+      location: 'explorations/',
+      message: `${label}.candidates must contain between 2 and 5 candidates. Fix: change the candidates list in this record so that it holds 2 to 5 candidates.`
+    });
   }
   const candidateIds = new Set<string>();
   const candidateLabels = new Set<string>();
   for (const candidate of exploration.candidates ?? []) {
-    requireString(errors, `${label}.candidate.id`, candidate.id);
+    requireString(issues, `${label}.candidate.id`, candidate.id);
     if (!isSafeExplorationId(candidate.id)) {
-      errors.push(`${label}.candidate id "${candidate.id}" must use 1-64 lowercase letters, numbers, or internal hyphens. Fix: rename this candidate in that form, such as "option-a".`);
+      issues.push({
+        ruleId: 'contract-value-invalid',
+        boundary: label,
+        location: 'explorations/',
+        message: `${label}.candidate id "${candidate.id}" must use 1-64 lowercase letters, numbers, or internal hyphens. Fix: rename this candidate in that form, such as "option-a".`
+      });
     }
     if (candidateIds.has(candidate.id)) {
-      errors.push(`${label} has duplicate candidate id "${candidate.id}". Fix: give each candidate in this exploration its own id.`);
+      issues.push({
+        ruleId: 'contract-duplicate-id',
+        boundary: label,
+        location: 'explorations/',
+        message: `${label} has duplicate candidate id "${candidate.id}". Fix: give each candidate in this exploration its own id.`
+      });
     }
     candidateIds.add(candidate.id);
-    requireSafeHumanLabel(errors, `${label}.candidate.${candidate.id}.label`, candidate.label);
+    requireSafeHumanLabel(issues, `${label}.candidate.${candidate.id}.label`, candidate.label);
     const normalizedLabel = candidate.label?.trim().toLocaleLowerCase();
     if (candidateLabels.has(normalizedLabel)) {
-      errors.push(`${label} has duplicate candidate label "${candidate.label}". Fix: give each candidate in this exploration its own label.`);
+      issues.push({
+        ruleId: 'contract-duplicate-id',
+        boundary: label,
+        location: 'explorations/',
+        message: `${label} has duplicate candidate label "${candidate.label}". Fix: give each candidate in this exploration its own label.`
+      });
     }
     candidateLabels.add(normalizedLabel);
-    requireObject(errors, `${label}.candidate.${candidate.id}.prototype`, candidate.prototype);
+    requireObject(issues, `${label}.candidate.${candidate.id}.prototype`, candidate.prototype);
     if (candidate.prototype) {
-      validateExplorationPrototype(errors, bundle, exploration, candidate.id, candidate.prototype);
+      validateExplorationPrototype(issues, bundle, exploration, candidate.id, candidate.prototype);
     }
   }
 
@@ -1024,51 +1361,90 @@ function validateExploration(
   const promotedScreen = exploration.promotedScreenId;
   if (exploration.lifecycle === 'promoted') {
     if (!selected || !candidateIds.has(selected)) {
-      errors.push(`${label}.selectedCandidateId must reference a candidate when lifecycle is "promoted". Fix: set selectedCandidateId in this record to one of these ids: ${[...candidateIds].join(', ')}.`);
+      issues.push({
+        ruleId: 'exploration-lifecycle-mismatch',
+        boundary: label,
+        location: 'explorations/',
+        message: `${label}.selectedCandidateId must reference a candidate when lifecycle is "promoted". Fix: set selectedCandidateId in this record to one of these ids: ${[...candidateIds].join(', ')}.`
+      });
     }
     if (!promotedScreen || !screenIds.has(promotedScreen)) {
-      errors.push(`${label}.promotedScreenId must reference a canonical screen when lifecycle is "promoted". Fix: set promotedScreenId in this record to the id of the screen that this exploration became.`);
+      issues.push({
+        ruleId: 'exploration-lifecycle-mismatch',
+        boundary: label,
+        location: 'explorations/',
+        message: `${label}.promotedScreenId must reference a canonical screen when lifecycle is "promoted". Fix: set promotedScreenId in this record to the id of the screen that this exploration became.`
+      });
     }
   } else if (selected !== undefined || promotedScreen !== undefined) {
-    errors.push(`${label} may declare selectedCandidateId and promotedScreenId only when lifecycle is "promoted". Fix: remove both fields from this record, or set lifecycle to "promoted".`);
+    issues.push({
+      ruleId: 'exploration-lifecycle-mismatch',
+      boundary: label,
+      location: 'explorations/',
+      message: `${label} may declare selectedCandidateId and promotedScreenId only when lifecycle is "promoted". Fix: remove both fields from this record, or set lifecycle to "promoted".`
+    });
   }
 }
 
 function validateExplorationPrototype(
-  errors: string[],
+  issues: ValidationIssue[],
   bundle: BlueprintProjectBundle,
   exploration: ExplorationDefinition,
   ownerId: string,
   prototype: ExplorationPrototypeSource
 ): void {
   const label = `exploration.${exploration.id}.${ownerId}.prototype`;
-  requireString(errors, `${label}.source`, prototype.source);
-  requireArray(errors, `${label}.styles`, prototype.styles);
-  requireArray(errors, `${label}.assetRefs`, prototype.assetRefs);
+  requireString(issues, `${label}.source`, prototype.source);
+  requireArray(issues, `${label}.styles`, prototype.styles);
+  requireArray(issues, `${label}.assetRefs`, prototype.assetRefs);
   const textRefs = [prototype.source, ...(prototype.styles ?? [])];
   for (const sourceRef of textRefs) {
     if (!isSafeRelativeRef(sourceRef)) {
-      errors.push(`${label} source "${sourceRef}" escapes or points outside the Blueprint source root. Fix: set it to a relative path inside the project, with no ".." segment.`);
+      issues.push({
+        ruleId: 'prototype-path-unsafe',
+        location: sourceRef,
+        message: `${label} source "${sourceRef}" escapes or points outside the Blueprint source root. Fix: set it to a relative path inside the project, with no ".." segment.`
+      });
       continue;
     }
     if (!hasExplorationSourceMarker(sourceRef, exploration.id, ownerId)) {
-      errors.push(`${label} source "${sourceRef}" is not owned by this screen-local exploration entry. Fix: move the file under ${explorationSourceRoot(exploration.id, ownerId)}, and update this ref.`);
+      issues.push({
+        ruleId: 'exploration-source-ownership',
+        location: sourceRef,
+        message: `${label} source "${sourceRef}" is not owned by this screen-local exploration entry. Fix: move the file under ${explorationSourceRoot(exploration.id, ownerId)}, and update this ref.`
+      });
     }
     const content = bundle.prototypeSourceContents[sourceRef];
     if (typeof content !== 'string' || content.length === 0) {
-      errors.push(`${label} source "${sourceRef}" is missing or empty. Fix: restore "${sourceRef}" from git, or write its content.`);
+      issues.push({
+        ruleId: 'prototype-file-missing',
+        location: sourceRef,
+        message: `${label} source "${sourceRef}" is missing or empty. Fix: restore "${sourceRef}" from git, or write its content.`
+      });
     }
   }
   for (const assetRef of prototype.assetRefs ?? []) {
     if (!isSafeRelativeRef(assetRef)) {
-      errors.push(`${label} asset "${assetRef}" escapes or points outside the Blueprint source root. Fix: set it to a relative path inside the project, with no ".." segment.`);
+      issues.push({
+        ruleId: 'prototype-path-unsafe',
+        location: assetRef,
+        message: `${label} asset "${assetRef}" escapes or points outside the Blueprint source root. Fix: set it to a relative path inside the project, with no ".." segment.`
+      });
       continue;
     }
     if (!isControlledAssetRef(bundle, assetRef)) {
-      errors.push(`${label} asset "${assetRef}" must stay inside a declared prototypeHost.assetRoots directory. ${assetRootsFix(bundle, assetRef)}`);
+      issues.push({
+        ruleId: 'prototype-path-unsafe',
+        location: assetRef,
+        message: `${label} asset "${assetRef}" must stay inside a declared prototypeHost.assetRoots directory. ${assetRootsFix(bundle, assetRef)}`
+      });
     }
     if (!(assetRef in bundle.prototypeAssetContents)) {
-      errors.push(`${label} asset "${assetRef}" is missing. Fix: restore "${assetRef}" from git, or remove it from assetRefs in this record.`);
+      issues.push({
+        ruleId: 'prototype-file-missing',
+        location: assetRef,
+        message: `${label} asset "${assetRef}" is missing. Fix: restore "${assetRef}" from git, or remove it from assetRefs in this record.`
+      });
     }
   }
 }
@@ -1093,15 +1469,18 @@ function isSafeExplorationId(value: string): boolean {
   return /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/.test(value);
 }
 
-function requireSafeHumanLabel(errors: string[], label: string, value: unknown): void {
-  requireString(errors, label, value);
+function requireSafeHumanLabel(issues: ValidationIssue[], label: string, value: unknown): void {
+  requireString(issues, label, value);
   if (typeof value === 'string' && (value.length > 160 || /[\u0000-\u001f\u007f]/.test(value))) {
-    errors.push(`${label} must be at most 160 characters and contain no control characters. Fix: rewrite ${label} as one line of 160 characters or fewer.`);
+    issues.push({
+      ruleId: 'contract-text-length',
+      message: `${label} must be at most 160 characters and contain no control characters. Fix: rewrite ${label} as one line of 160 characters or fewer.`
+    });
   }
 }
 
 function validateDependency(
-  errors: string[],
+  issues: ValidationIssue[],
   path: string,
   dependency: BoundaryDependency,
   known: {
@@ -1121,15 +1500,23 @@ function validateDependency(
   } as const;
 
   if (!(dependency.kind in map)) {
-    errors.push(`${path} has unsupported dependency kind "${String(dependency.kind)}". Fix: set kind to one of ${Object.keys(map).map(kind => `"${kind}"`).join(', ')}.`);
+    issues.push({
+      ruleId: 'contract-value-invalid',
+      location: 'screens.json',
+      message: `${path} has unsupported dependency kind "${String(dependency.kind)}". Fix: set kind to one of ${Object.keys(map).map(kind => `"${kind}"`).join(', ')}.`
+    });
     return;
   }
   if (!map[dependency.kind].has(dependency.id)) {
-    errors.push(`${path} references missing ${dependency.kind} "${String(dependency.id)}". Fix: use the id of a ${dependency.kind} the project declares, or remove the use.`);
+    issues.push({
+      ruleId: 'contract-reference-missing',
+      location: 'screens.json',
+      message: `${path} references missing ${dependency.kind} "${String(dependency.id)}". Fix: use the id of a ${dependency.kind} the project declares, or remove the use.`
+    });
   }
 }
 
-function validateBindingVariants(errors: string[], bundle: BlueprintProjectBundle): void {
+function validateBindingVariants(issues: ValidationIssue[], bundle: BlueprintProjectBundle): void {
   const reusables = new Map<string, ReusableDefinition>([
     ...bundle.primitives.primitives.map(primitive => [`primitive:${primitive.id}`, primitive] as const),
     ...bundle.components.components.map(component => [`component:${component.id}`, component] as const)
@@ -1144,24 +1531,34 @@ function validateBindingVariants(errors: string[], bundle: BlueprintProjectBundl
         const issue = checkVariantList(variant, declared);
         if (!issue) continue;
         const message = variantListMessage(issue, variant, declared, { placed: `${use.kind} "${use.id}"`, written: list => `"variant": "${list}"` });
-        errors.push(`screen.${screen.id}.section.${section.id}.uses.${use.kind}.${use.id}.binding: ${message}`);
+        issues.push({
+          ruleId: 'variant-list',
+          boundary: `screen.${screen.id}`,
+          location: 'screens.json',
+          message: `screen.${screen.id}.section.${section.id}.uses.${use.kind}.${use.id}.binding: ${message}`
+        });
       }
     }
   }
 }
 
-function validateBasePrimitiveContract(errors: string[], bundle: BlueprintProjectBundle, mode: ValidationMode): void {
+function validateBasePrimitiveContract(issues: ValidationIssue[], bundle: BlueprintProjectBundle, mode: ValidationMode): void {
   const primitivesById = new Map(bundle.primitives.primitives.map(primitive => [primitive.id, primitive]));
   for (const base of BASE_PRIMITIVE_CONTRACT) {
     const primitive = primitivesById.get(base.id);
     if (!primitive && (base.enforcement !== 'strict' || mode === 'strict')) {
-      errors.push(`primitives is missing locked base primitive "${base.id}". Fix: restore it from the Blueprint starter's primitives.json and its prototype files. ${BASE_PRIMITIVE_LOCK_REASON}`);
+      issues.push({
+        ruleId: 'primitive-missing',
+        boundary: `primitive.${base.id}`,
+        location: 'primitives.json',
+        message: `primitives is missing locked base primitive "${base.id}". Fix: restore it from the Blueprint starter's primitives.json and its prototype files. ${BASE_PRIMITIVE_LOCK_REASON}`
+      });
     }
   }
 }
 
 function validatePrototypeContracts(
-  errors: string[],
+  issues: ValidationIssue[],
   bundle: BlueprintProjectBundle,
   tokenIds: Set<string>,
   framePresetIds: Set<string>,
@@ -1172,79 +1569,107 @@ function validatePrototypeContracts(
       if (!reusable.prototype || typeof reusable.prototype !== 'object') {
         continue;
       }
-      validatePrototypeSource(errors, bundle, fileExists, `${kind}.${reusable.id}.prototype`, reusable.prototype);
+      validatePrototypeSource(issues, bundle, fileExists, `${kind}.${reusable.id}.prototype`, reusable.prototype);
     }
   }
 
   for (const screen of bundle.screens.screens) {
     if (!screen.prototype) {
-      errors.push(`screen.${screen.id}.prototype must declare a browser-native HTML/CSS source. Fix: add prototype with source, styles, states, assetRefs, and reviewConditions to this screen in screens.json.`);
+      issues.push({
+        ruleId: 'contract-missing-value',
+        boundary: `screen.${screen.id}`,
+        location: 'screens.json',
+        message: `screen.${screen.id}.prototype must declare a browser-native HTML/CSS source. Fix: add prototype with source, styles, states, assetRefs, and reviewConditions to this screen in screens.json.`
+      });
       continue;
     }
-    validatePrototypeSource(errors, bundle, fileExists, `screen.${screen.id}.prototype`, screen.prototype);
-    requireArray(errors, `screen.${screen.id}.prototype.assetRefs`, screen.prototype.assetRefs);
-    requireArray(errors, `screen.${screen.id}.prototype.reviewConditions`, screen.prototype.reviewConditions);
+    validatePrototypeSource(issues, bundle, fileExists, `screen.${screen.id}.prototype`, screen.prototype);
+    requireArray(issues, `screen.${screen.id}.prototype.assetRefs`, screen.prototype.assetRefs);
+    requireArray(issues, `screen.${screen.id}.prototype.reviewConditions`, screen.prototype.reviewConditions);
     for (const assetRef of screen.prototype.assetRefs ?? []) {
-      validatePrototypeFileRef(errors, bundle, fileExists, `screen.${screen.id}.prototype.assetRef`, assetRef);
+      validatePrototypeFileRef(issues, bundle, fileExists, `screen.${screen.id}.prototype.assetRef`, assetRef);
       if (!isControlledAssetRef(bundle, assetRef)) {
-        errors.push(`screen.${screen.id}.prototype asset "${assetRef}" must stay inside a declared prototypeHost.assetRoots directory. ${assetRootsFix(bundle, assetRef)}`);
+        issues.push({
+          ruleId: 'prototype-path-unsafe',
+          boundary: `screen.${screen.id}`,
+          location: assetRef,
+          message: `screen.${screen.id}.prototype asset "${assetRef}" must stay inside a declared prototypeHost.assetRoots directory. ${assetRootsFix(bundle, assetRef)}`
+        });
       }
     }
-    collectIds(errors, `screen.${screen.id}.prototype.reviewConditions`, screen.prototype.reviewConditions, condition => {
-      requireString(errors, `screen.${screen.id}.prototype.reviewCondition.id`, condition.id);
-      requireString(errors, `screen.${screen.id}.prototype.reviewCondition.${condition.id}.framePresetId`, condition.framePresetId);
-      requireString(errors, `screen.${screen.id}.prototype.reviewCondition.${condition.id}.state`, condition.state);
+    collectIds(issues, `screen.${screen.id}.prototype.reviewConditions`, screen.prototype.reviewConditions, condition => {
+      requireString(issues, `screen.${screen.id}.prototype.reviewCondition.id`, condition.id);
+      requireString(issues, `screen.${screen.id}.prototype.reviewCondition.${condition.id}.framePresetId`, condition.framePresetId);
+      requireString(issues, `screen.${screen.id}.prototype.reviewCondition.${condition.id}.state`, condition.state);
       if (!framePresetIds.has(condition.framePresetId)) {
-        errors.push(`screen.${screen.id}.prototype.reviewCondition.${condition.id} references missing frame preset "${condition.framePresetId}". Fix: set framePresetId of this review condition to one of these presets: ${[...framePresetIds].join(', ')}.`);
+        issues.push({
+          ruleId: 'contract-reference-missing',
+          boundary: `screen.${screen.id}`,
+          location: 'screens.json',
+          message: `screen.${screen.id}.prototype.reviewCondition.${condition.id} references missing frame preset "${condition.framePresetId}". Fix: set framePresetId of this review condition to one of these presets: ${[...framePresetIds].join(', ')}.`
+        });
       }
       if (!screen.prototype?.states.includes(condition.state)) {
-        errors.push(`screen.${screen.id}.prototype.reviewCondition.${condition.id} references undeclared state "${condition.state}". Fix: add "${condition.state}" to prototype.states of this screen, or set state of this review condition to one of ${screen.prototype?.states.join(', ')}.`);
+        issues.push({
+          ruleId: 'contract-reference-missing',
+          boundary: `screen.${screen.id}`,
+          location: 'screens.json',
+          message: `screen.${screen.id}.prototype.reviewCondition.${condition.id} references undeclared state "${condition.state}". Fix: add "${condition.state}" to prototype.states of this screen, or set state of this review condition to one of ${screen.prototype?.states.join(', ')}.`
+        });
       }
     });
     const declaredUses = screen.sections.flatMap(section => section.uses);
-    validateRenderedUses(errors, `screen.${screen.id}.prototype.renderedUses`, declaredUses, screen.prototype.renderedUses);
+    validateRenderedUses(issues, `screen.${screen.id}.prototype.renderedUses`, declaredUses, screen.prototype.renderedUses);
   }
 }
 
 function validatePrototypeSource(
-  errors: string[],
+  issues: ValidationIssue[],
   bundle: BlueprintProjectBundle,
   fileExists: (filePath: string) => boolean,
   label: string,
   prototype: Pick<PrototypeSource, 'source' | 'styles' | 'localValueExceptions'> & { states?: string[] }
 ): void {
-  requireString(errors, `${label}.source`, prototype.source);
-  requireArray(errors, `${label}.styles`, prototype.styles);
+  requireString(issues, `${label}.source`, prototype.source);
+  requireArray(issues, `${label}.styles`, prototype.styles);
   if (label.startsWith('screen.')) {
-    requireArray(errors, `${label}.states`, prototype.states);
+    requireArray(issues, `${label}.states`, prototype.states);
   }
-  validatePrototypeFileRef(errors, bundle, fileExists, `${label}.source`, prototype.source);
+  validatePrototypeFileRef(issues, bundle, fileExists, `${label}.source`, prototype.source);
   for (const styleRef of prototype.styles ?? []) {
-    validatePrototypeFileRef(errors, bundle, fileExists, `${label}.style`, styleRef);
+    validatePrototypeFileRef(issues, bundle, fileExists, `${label}.style`, styleRef);
   }
   if (prototype.localValueExceptions) {
-    requireArray(errors, `${label}.localValueExceptions`, prototype.localValueExceptions);
+    requireArray(issues, `${label}.localValueExceptions`, prototype.localValueExceptions);
     for (const exception of prototype.localValueExceptions) {
-      requireString(errors, `${label}.localValueException.property`, exception.property);
-      requireString(errors, `${label}.localValueException.value`, exception.value);
-      requireString(errors, `${label}.localValueException.reason`, exception.reason);
+      requireString(issues, `${label}.localValueException.property`, exception.property);
+      requireString(issues, `${label}.localValueException.value`, exception.value);
+      requireString(issues, `${label}.localValueException.reason`, exception.reason);
     }
   }
 }
 
 function validatePrototypeFileRef(
-  errors: string[],
+  issues: ValidationIssue[],
   bundle: BlueprintProjectBundle,
   fileExists: (filePath: string) => boolean,
   label: string,
   sourceRef: string
 ): void {
   if (!isSafeRelativeRef(sourceRef)) {
-    errors.push(`${label} "${sourceRef}" escapes or points outside the Blueprint source root. Fix: set it to a relative path inside the project, with no ".." segment.`);
+    issues.push({
+      ruleId: 'prototype-path-unsafe',
+      location: sourceRef,
+      message: `${label} "${sourceRef}" escapes or points outside the Blueprint source root. Fix: set it to a relative path inside the project, with no ".." segment.`
+    });
     return;
   }
   if (!fileExists(path.resolve(bundle.sourceRoot, sourceRef))) {
-    errors.push(`${label} "${sourceRef}" does not exist. Fix: add the file "${sourceRef}" to the project, or change this ref to a file that exists.`);
+    issues.push({
+      ruleId: 'prototype-file-missing',
+      location: sourceRef,
+      message: `${label} "${sourceRef}" does not exist. Fix: add the file "${sourceRef}" to the project, or change this ref to a file that exists.`
+    });
   }
 }
 
@@ -1265,7 +1690,7 @@ function isControlledAssetRef(bundle: BlueprintProjectBundle, assetRef: string):
 }
 
 function validateRenderedUses(
-  errors: string[],
+  issues: ValidationIssue[],
   label: string,
   declaredUses: BoundaryDependency[],
   renderedUses: PrototypeSource['renderedUses']
@@ -1279,39 +1704,63 @@ function validateRenderedUses(
     .sort();
   const rendered = renderedUses.map(dependency => `${dependency.kind}:${dependency.id}`).sort();
   if (JSON.stringify(declared) !== JSON.stringify(rendered)) {
-    errors.push(`${label} must exactly match declared reusable dependencies. Declared ${JSON.stringify(declared)}; rendered ${JSON.stringify(rendered)}. Fix: change renderedUses or the declared uses so that both lists hold the same entries.`);
+    issues.push({
+      ruleId: 'prototype-rendered-uses-mismatch',
+      location: 'screens.json',
+      message: `${label} must exactly match declared reusable dependencies. Declared ${JSON.stringify(declared)}; rendered ${JSON.stringify(rendered)}. Fix: change renderedUses or the declared uses so that both lists hold the same entries.`
+    });
   }
 }
 
-function validatePrototypeHost(errors: string[], prototypeHost: BlueprintProjectBundle['manifest']['prototypeHost'] | undefined): void {
+function validatePrototypeHost(issues: ValidationIssue[], prototypeHost: BlueprintProjectBundle['manifest']['prototypeHost'] | undefined): void {
   if (typeof prototypeHost !== 'object' || prototypeHost === null) {
-    errors.push('manifest.prototypeHost must declare assetRoots, network "deny", and scripts "none". Fix: set prototypeHost in manifest.json to { "assetRoots": ["prototype/assets"], "network": "deny", "scripts": "none" }.');
+    issues.push({
+      ruleId: 'prototype-host-policy',
+      location: 'manifest.json',
+      message: 'manifest.prototypeHost must declare assetRoots, network "deny", and scripts "none". Fix: set prototypeHost in manifest.json to { "assetRoots": ["prototype/assets"], "network": "deny", "scripts": "none" }.'
+    });
     return;
   }
-  requireArray(errors, 'manifest.prototypeHost.assetRoots', prototypeHost.assetRoots);
+  requireArray(issues, 'manifest.prototypeHost.assetRoots', prototypeHost.assetRoots);
   if (prototypeHost.network !== 'deny') {
-    errors.push('manifest.prototypeHost.network must be "deny". Fix: set prototypeHost.network in manifest.json to "deny".');
+    issues.push({
+      ruleId: 'prototype-host-policy',
+      location: 'manifest.json',
+      message: 'manifest.prototypeHost.network must be "deny". Fix: set prototypeHost.network in manifest.json to "deny".'
+    });
   }
   if (prototypeHost.scripts !== 'none') {
-    errors.push('manifest.prototypeHost.scripts must be "none". Fix: set prototypeHost.scripts in manifest.json to "none".');
+    issues.push({
+      ruleId: 'prototype-host-policy',
+      location: 'manifest.json',
+      message: 'manifest.prototypeHost.scripts must be "none". Fix: set prototypeHost.scripts in manifest.json to "none".'
+    });
   }
 }
 
-function validateBaseSheet(errors: string[], bundle: BlueprintProjectBundle, fileExists: (filePath: string) => boolean): void {
+function validateBaseSheet(issues: ValidationIssue[], bundle: BlueprintProjectBundle, fileExists: (filePath: string) => boolean): void {
   const ref = bundle.manifest.baseSheet;
   if (ref === undefined || ref === '') return;
   if (typeof ref !== 'string' || !ref.startsWith('prototype/') || !ref.endsWith('.css')) {
-    errors.push(`manifest.baseSheet "${String(ref)}" is not a .css file under prototype/. Fix: set baseSheet to a path such as "prototype/base.css", or to "" for no base sheet.`);
+    issues.push({
+      ruleId: 'base-sheet',
+      location: 'manifest.json',
+      message: `manifest.baseSheet "${String(ref)}" is not a .css file under prototype/. Fix: set baseSheet to a path such as "prototype/base.css", or to "" for no base sheet.`
+    });
     return;
   }
-  validatePrototypeFileRef(errors, bundle, fileExists, 'manifest.baseSheet', ref);
+  validatePrototypeFileRef(issues, bundle, fileExists, 'manifest.baseSheet', ref);
   const owners = [
     ...bundle.primitives.primitives.map(item => ({ label: `primitive.${item.id}`, styles: item.prototype?.styles })),
     ...bundle.components.components.map(item => ({ label: `component.${item.id}`, styles: item.prototype?.styles })),
     ...bundle.screens.screens.map(item => ({ label: `screen.${item.id}`, styles: item.prototype?.styles }))
   ].filter(owner => Array.isArray(owner.styles) && owner.styles.includes(ref)).map(owner => owner.label);
   if (owners.length > 0) {
-    errors.push(`manifest.baseSheet "${ref}" is also a stylesheet of ${owners.join(', ')}. Fix: list the base sheet only in manifest.json, and delete it from prototype.styles of ${owners.join(', ')}.`);
+    issues.push({
+      ruleId: 'base-sheet',
+      location: ref,
+      message: `manifest.baseSheet "${ref}" is also a stylesheet of ${owners.join(', ')}. Fix: list the base sheet only in manifest.json, and delete it from prototype.styles of ${owners.join(', ')}.`
+    });
   }
 }
 
@@ -1332,12 +1781,20 @@ function collectTokenIds(groups: TokenGroup[]): Set<string> {
   return tokenIds;
 }
 
-function validateStrictHandoffReadiness(errors: string[], bundle: BlueprintProjectBundle): void {
+function validateStrictHandoffReadiness(issues: ValidationIssue[], bundle: BlueprintProjectBundle): void {
   if (bundle.manifest.handoffContractVersion !== supportedHandoffContractVersion) {
     if (!bundle.manifest.handoffContractVersion) {
-      errors.push(`manifest.handoffContractVersion must be "${supportedHandoffContractVersion}" for strict handoff readiness. Fix: set handoffContractVersion in manifest.json to "${supportedHandoffContractVersion}".`);
+      issues.push({
+        ruleId: 'handoff-contract-version',
+        location: 'manifest.json',
+        message: `manifest.handoffContractVersion must be "${supportedHandoffContractVersion}" for strict handoff readiness. Fix: set handoffContractVersion in manifest.json to "${supportedHandoffContractVersion}".`
+      });
     } else {
-      errors.push(`Unsupported handoff contract version "${bundle.manifest.handoffContractVersion}". Expected "${supportedHandoffContractVersion}". Fix: set handoffContractVersion in manifest.json to "${supportedHandoffContractVersion}".`);
+      issues.push({
+        ruleId: 'handoff-contract-version',
+        location: 'manifest.json',
+        message: `Unsupported handoff contract version "${bundle.manifest.handoffContractVersion}". Expected "${supportedHandoffContractVersion}". Fix: set handoffContractVersion in manifest.json to "${supportedHandoffContractVersion}".`
+      });
     }
   }
 
@@ -1346,8 +1803,8 @@ function validateStrictHandoffReadiness(errors: string[], bundle: BlueprintProje
       continue;
     }
 
-    validateImplementationTargets(errors, `primitive.${primitive.id}.implementationTargets`, primitive.implementationTargets);
-    validateStyleEvidence(errors, `primitive.${primitive.id}.styleEvidence`, primitive.styleRefs, primitive.styleEvidence);
+    validateImplementationTargets(issues, `primitive.${primitive.id}.implementationTargets`, primitive.implementationTargets);
+    validateStyleEvidence(issues, `primitive.${primitive.id}.styleEvidence`, primitive.styleRefs, primitive.styleEvidence);
   }
 
   for (const component of bundle.components.components ?? []) {
@@ -1355,8 +1812,8 @@ function validateStrictHandoffReadiness(errors: string[], bundle: BlueprintProje
       continue;
     }
 
-    validateImplementationTargets(errors, `component.${component.id}.implementationTargets`, component.implementationTargets);
-    validateStyleEvidence(errors, `component.${component.id}.styleEvidence`, component.styleRefs, component.styleEvidence);
+    validateImplementationTargets(issues, `component.${component.id}.implementationTargets`, component.implementationTargets);
+    validateStyleEvidence(issues, `component.${component.id}.styleEvidence`, component.styleRefs, component.styleEvidence);
   }
 
   for (const screen of bundle.screens.screens ?? []) {
@@ -1364,74 +1821,95 @@ function validateStrictHandoffReadiness(errors: string[], bundle: BlueprintProje
       continue;
     }
 
-    validateProductionRelationship(errors, `screen.${screen.id}.productionRelationship`, screen.productionRelationship);
-    validateImplementationTargets(errors, `screen.${screen.id}.implementationTargets`, screen.implementationTargets);
-    validateStyleEvidence(errors, `screen.${screen.id}.styleEvidence`, screen.styleRefs, screen.styleEvidence);
+    validateProductionRelationship(issues, `screen.${screen.id}.productionRelationship`, screen.productionRelationship);
+    validateImplementationTargets(issues, `screen.${screen.id}.implementationTargets`, screen.implementationTargets);
+    validateStyleEvidence(issues, `screen.${screen.id}.styleEvidence`, screen.styleRefs, screen.styleEvidence);
 
     for (const section of screen.sections ?? []) {
       if (section.prototypeOnly) {
         continue;
       }
 
-      validateImplementationTargets(errors, `screen.${screen.id}.section.${section.id}.implementationTargets`, section.implementationTargets);
-      validateStyleEvidence(errors, `screen.${screen.id}.section.${section.id}.styleEvidence`, section.styleRefs, section.styleEvidence);
-      validateCompositionBindings(errors, screen, section);
+      validateImplementationTargets(issues, `screen.${screen.id}.section.${section.id}.implementationTargets`, section.implementationTargets);
+      validateStyleEvidence(issues, `screen.${screen.id}.section.${section.id}.styleEvidence`, section.styleRefs, section.styleEvidence);
+      validateCompositionBindings(issues, screen, section);
     }
     for (const sectionId of unmarkedSectionIds(bundle, screen)) {
-      errors.push(`screen.${screen.id}.section.${sectionId} needs a data-blueprint-section="${sectionId}" marker in its prototype source for strict handoff readiness. Fix: add data-blueprint-section="${sectionId}" to the root element of this section in ${screen.prototype.source}.`);
+      issues.push({
+        ruleId: 'handoff-section-marker',
+        boundary: `screen.${screen.id}`,
+        location: screen.prototype.source,
+        message: `screen.${screen.id}.section.${sectionId} needs a data-blueprint-section="${sectionId}" marker in its prototype source for strict handoff readiness. Fix: add data-blueprint-section="${sectionId}" to the root element of this section in ${screen.prototype.source}.`
+      });
     }
   }
 }
 
-function validateProductionRelationship(errors: string[], label: string, relationship: ProductionRelationship | undefined): void {
+function validateProductionRelationship(issues: ValidationIssue[], label: string, relationship: ProductionRelationship | undefined): void {
   if (!relationship) {
-    errors.push(`${label} is required for strict handoff readiness. Fix: add ${label} with kind and notes, or set prototypeOnly to true on this screen.`);
+    issues.push({
+      ruleId: 'handoff-production-relationship',
+      location: 'screens.json',
+      message: `${label} is required for strict handoff readiness. Fix: add ${label} with kind and notes, or set prototypeOnly to true on this screen.`
+    });
     return;
   }
 
-  requireString(errors, `${label}.kind`, relationship.kind);
+  requireString(issues, `${label}.kind`, relationship.kind);
   if (relationship.kind === 'new-route' || relationship.kind === 'existing-route') {
-    requireString(errors, `${label}.routePath`, relationship.routePath);
+    requireString(issues, `${label}.routePath`, relationship.routePath);
   }
   if (
     (relationship.kind === 'state-of-existing-screen' || relationship.kind === 'variant-of-existing-screen') &&
     !relationship.targetScreenId
   ) {
-    errors.push(`${label}.targetScreenId is required for ${relationship.kind}. Fix: set ${label}.targetScreenId to the id of the existing screen.`);
+    issues.push({
+      ruleId: 'handoff-production-relationship',
+      location: 'screens.json',
+      message: `${label}.targetScreenId is required for ${relationship.kind}. Fix: set ${label}.targetScreenId to the id of the existing screen.`
+    });
   }
 }
 
 function validateImplementationTargets(
-  errors: string[],
+  issues: ValidationIssue[],
   label: string,
   targets: ImplementationTarget[] | undefined
 ): void {
   if (!Array.isArray(targets) || targets.length === 0) {
-    errors.push(`${label} must include at least one target for strict handoff readiness. Fix: ${implementationTargetFix(label)}`);
+    issues.push({
+      ruleId: 'handoff-implementation-target',
+      location: boundaryFile(label),
+      message: `${label} must include at least one target for strict handoff readiness. Fix: ${implementationTargetFix(label)}`
+    });
     return;
   }
 
   targets.forEach((target, index) => {
     const item = `${label}.${index}`;
-    requireString(errors, `${item}.platform`, target.platform);
-    requireString(errors, `${item}.framework`, target.framework);
-    requireString(errors, `${item}.candidatePath`, target.candidatePath);
-    requireString(errors, `${item}.symbolName`, target.symbolName);
-    requireString(errors, `${item}.operationIntent`, target.operationIntent);
-    requireObject(errors, `${item}.propMapping`, target.propMapping);
-    requireObject(errors, `${item}.stateMapping`, target.stateMapping);
-    requireString(errors, `${item}.tokenAdapter`, target.tokenAdapter);
-    requireArray(errors, `${item}.testPaths`, target.testPaths);
-    requireArray(errors, `${item}.storyPaths`, target.storyPaths);
-    requireArray(errors, `${item}.unresolvedDecisions`, target.unresolvedDecisions);
+    requireString(issues, `${item}.platform`, target.platform);
+    requireString(issues, `${item}.framework`, target.framework);
+    requireString(issues, `${item}.candidatePath`, target.candidatePath);
+    requireString(issues, `${item}.symbolName`, target.symbolName);
+    requireString(issues, `${item}.operationIntent`, target.operationIntent);
+    requireObject(issues, `${item}.propMapping`, target.propMapping);
+    requireObject(issues, `${item}.stateMapping`, target.stateMapping);
+    requireString(issues, `${item}.tokenAdapter`, target.tokenAdapter);
+    requireArray(issues, `${item}.testPaths`, target.testPaths);
+    requireArray(issues, `${item}.storyPaths`, target.storyPaths);
+    requireArray(issues, `${item}.unresolvedDecisions`, target.unresolvedDecisions);
     if ((target.unresolvedDecisions ?? []).length > 0) {
-      errors.push(`${item}.unresolvedDecisions must be empty for strict handoff readiness. Fix: settle each decision with the person, record the result in this target, and set ${item}.unresolvedDecisions to [].`);
+      issues.push({
+        ruleId: 'handoff-implementation-target',
+        location: boundaryFile(label),
+        message: `${item}.unresolvedDecisions must be empty for strict handoff readiness. Fix: settle each decision with the person, record the result in this target, and set ${item}.unresolvedDecisions to [].`
+      });
     }
   });
 }
 
 function validateStyleEvidence(
-  errors: string[],
+  issues: ValidationIssue[],
   label: string,
   styleRefs: string[] | undefined,
   evidence: StyleEvidence[] | undefined
@@ -1442,7 +1920,11 @@ function validateStyleEvidence(
   }
 
   if (!Array.isArray(evidence)) {
-    errors.push(`${label} must include explicit evidence for ${refs.length} style refs. Fix: write ${label} as a list with one entry for each of these style refs: ${refs.join(', ')}.`);
+    issues.push({
+      ruleId: 'handoff-style-evidence',
+      location: boundaryFile(label),
+      message: `${label} must include explicit evidence for ${refs.length} style refs. Fix: write ${label} as a list with one entry for each of these style refs: ${refs.join(', ')}.`
+    });
     return;
   }
 
@@ -1450,33 +1932,50 @@ function validateStyleEvidence(
   for (const styleRef of refs) {
     const item = byRef.get(styleRef);
     if (!item) {
-      errors.push(`${label} is missing evidence for style ref "${styleRef}". Fix: ${styleEvidenceFix(label, styleRef)}`);
+      issues.push({
+        ruleId: 'handoff-style-evidence',
+        location: boundaryFile(label),
+        message: `${label} is missing evidence for style ref "${styleRef}". Fix: ${styleEvidenceFix(label, styleRef)}`
+      });
       continue;
     }
     if (item.status !== 'source' && item.status !== 'linked-artifact-pending' && item.status !== 'unresolved') {
-      errors.push(`${label}.${styleRef}.status "${String(item.status)}" is not supported. Fix: set this status to "source", "linked-artifact-pending", or "unresolved".`);
+      issues.push({
+        ruleId: 'handoff-style-evidence',
+        location: boundaryFile(label),
+        message: `${label}.${styleRef}.status "${String(item.status)}" is not supported. Fix: set this status to "source", "linked-artifact-pending", or "unresolved".`
+      });
     }
     if (item.status === 'source') {
-      requireString(errors, `${label}.${styleRef}.sourceAnchor`, item.sourceAnchor);
+      requireString(issues, `${label}.${styleRef}.sourceAnchor`, item.sourceAnchor);
     }
     if (item.status === 'linked-artifact-pending') {
-      requireString(errors, `${label}.${styleRef}.artifactRef`, item.artifactRef);
+      requireString(issues, `${label}.${styleRef}.artifactRef`, item.artifactRef);
     }
     if (item.status === 'unresolved') {
-      errors.push(`${label}.${styleRef} style evidence is unresolved. Fix: set this status to "source" with sourceAnchor, or to "linked-artifact-pending" with artifactRef.`);
+      issues.push({
+        ruleId: 'handoff-style-evidence',
+        location: boundaryFile(label),
+        message: `${label}.${styleRef} style evidence is unresolved. Fix: set this status to "source" with sourceAnchor, or to "linked-artifact-pending" with artifactRef.`
+      });
     }
   }
 }
 
-function validateCompositionBindings(errors: string[], screen: ScreenDefinition, section: ScreenSection): void {
+function validateCompositionBindings(issues: ValidationIssue[], screen: ScreenDefinition, section: ScreenSection): void {
   for (const dependency of section.uses ?? []) {
     const label = `screen.${screen.id}.section.${section.id}.uses.${dependency.kind}.${dependency.id}.binding`;
     if (!dependency.binding) {
-      errors.push(`${label} is required for strict handoff readiness. Fix: add "binding" to the ${dependency.kind} "${dependency.id}" use in section "${section.id}" of screen "${screen.id}" in screens.json. Set "slot" and one of state, variant, size, prop, copy, data, layout, or accessibility in it.`);
+      issues.push({
+        ruleId: 'handoff-composition-binding',
+        boundary: `screen.${screen.id}`,
+        location: 'screens.json',
+        message: `${label} is required for strict handoff readiness. Fix: add "binding" to the ${dependency.kind} "${dependency.id}" use in section "${section.id}" of screen "${screen.id}" in screens.json. Set "slot" and one of state, variant, size, prop, copy, data, layout, or accessibility in it.`
+      });
       continue;
     }
 
-    requireString(errors, `${label}.slot`, dependency.binding.slot);
+    requireString(issues, `${label}.slot`, dependency.binding.slot);
     const hasBindingDetail = [
       dependency.binding.state,
       dependency.binding.variant,
@@ -1489,19 +1988,24 @@ function validateCompositionBindings(errors: string[], screen: ScreenDefinition,
     ].some(value => typeof value === 'string' && value.length > 0);
 
     if (!hasBindingDetail) {
-      errors.push(`${label} must describe at least one state, variant, size, prop, copy, data, layout, or accessibility binding. Fix: set one of those fields on ${label}.`);
+      issues.push({
+        ruleId: 'handoff-composition-binding',
+        boundary: `screen.${screen.id}`,
+        location: 'screens.json',
+        message: `${label} must describe at least one state, variant, size, prop, copy, data, layout, or accessibility binding. Fix: set one of those fields on ${label}.`
+      });
     }
   }
 }
 
 function collectIds<T extends { id: string }>(
-  errors: string[],
+  issues: ValidationIssue[],
   label: string,
   items: T[] | undefined,
   validate: (item: T) => void
 ): Set<string> {
   const ids = new Set<string>();
-  requireArray(errors, label, items);
+  requireArray(issues, label, items);
 
   for (const item of items ?? []) {
     validate(item);
@@ -1509,7 +2013,10 @@ function collectIds<T extends { id: string }>(
       continue;
     }
     if (ids.has(item.id)) {
-      errors.push(`Duplicate id "${item.id}" in ${label}. Fix: give each entry its own id.`);
+      issues.push({
+        ruleId: 'contract-duplicate-id',
+        message: `Duplicate id "${item.id}" in ${label}. Fix: give each entry its own id.`
+      });
     }
     ids.add(item.id);
   }
@@ -1536,32 +2043,47 @@ function styleEvidenceFix(label: string, styleRef: string): string {
   return `add { "styleRef": "${styleRef}", "status": "source", "sourceAnchor": "<stylesheet path>" } to ${label} in ${boundaryFile(label)}.`;
 }
 
-function requireString(errors: string[], label: string, value: unknown): void {
+function requireString(issues: ValidationIssue[], label: string, value: unknown): void {
   if (typeof value !== 'string' || value.length === 0) {
-    errors.push(`${label} must be a non-empty string. Fix: set ${label} to a non-empty string.`);
+    issues.push({
+      ruleId: 'contract-missing-value',
+      message: `${label} must be a non-empty string. Fix: set ${label} to a non-empty string.`
+    });
   }
 }
 
-function requireNumber(errors: string[], label: string, value: unknown): void {
+function requireNumber(issues: ValidationIssue[], label: string, value: unknown): void {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
-    errors.push(`${label} must be a finite number. Fix: set ${label} to a number.`);
+    issues.push({
+      ruleId: 'contract-field-type',
+      message: `${label} must be a finite number. Fix: set ${label} to a number.`
+    });
   }
 }
 
-function requirePositiveNumber(errors: string[], label: string, value: unknown): void {
+function requirePositiveNumber(issues: ValidationIssue[], label: string, value: unknown): void {
   if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
-    errors.push(`${label} must be a positive number. Fix: set ${label} to a number above 0.`);
+    issues.push({
+      ruleId: 'contract-value-invalid',
+      message: `${label} must be a positive number. Fix: set ${label} to a number above 0.`
+    });
   }
 }
 
-function requireArray(errors: string[], label: string, value: unknown): void {
+function requireArray(issues: ValidationIssue[], label: string, value: unknown): void {
   if (!Array.isArray(value)) {
-    errors.push(`${label} must be an array. Fix: write ${label} as a JSON array.`);
+    issues.push({
+      ruleId: 'contract-field-type',
+      message: `${label} must be an array. Fix: write ${label} as a JSON array.`
+    });
   }
 }
 
-function requireObject(errors: string[], label: string, value: unknown): void {
+function requireObject(issues: ValidationIssue[], label: string, value: unknown): void {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    errors.push(`${label} must be an object. Fix: write ${label} as a JSON object.`);
+    issues.push({
+      ruleId: 'contract-field-type',
+      message: `${label} must be an object. Fix: write ${label} as a JSON object.`
+    });
   }
 }

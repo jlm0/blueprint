@@ -91,6 +91,7 @@ describe('fragment reuse under a stack that holds a reused reusable', () => {
     assert.deepEqual(issuesFor(bundle, 'second'), [{
       boundaryId: boundary('second'),
       state: 'default',
+      ruleId: 'prototype-source-graph',
       message: cycleMessage('second', 'panel', 'card', 'panel')
     }]);
     assert.deepEqual(issuesFor(bundle, 'first'), []);

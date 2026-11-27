@@ -3,6 +3,7 @@ import { boundaryId } from './address';
 import { primitiveOutsideSetMessage, primitivesOutsideSet } from './base-primitives';
 import { contrastMessage, lintColorContrast } from './contrast-lint';
 import { lintHandBuiltControls, type HandBuiltControlIssue, type UnreadableSourceIssue } from './control-lint';
+import { foundationCraftMessage, lintFoundationCraft, type FoundationRuleId } from './foundation-lint';
 import { lintLocalStyleValues, type LocalStyleValueIssue } from './style-lint';
 import type { BlueprintProjectBundle, BoundaryKind, PrototypeAsset, ScreenDefinition } from './types';
 
@@ -10,7 +11,7 @@ export interface DesignFinding {
   boundaryId: string;
   kind: BoundaryKind;
   localId: string;
-  rule: 'local-value' | 'native-control' | 'section-marker' | 'contrast' | 'primitive-set';
+  rule: 'local-value' | 'native-control' | 'section-marker' | 'contrast' | 'primitive-set' | FoundationRuleId;
   location: string;
   message: string;
 }
@@ -36,6 +37,7 @@ export function collectDesignFindings(bundle: BlueprintProjectBundle<PrototypeAs
       `section "${sectionId}" has no data-blueprint-section="${sectionId}" marker, so it cannot be addressed on the canvas.`
     ))),
     ...lintColorContrast(bundle).map(issue => finding(`token-group.${issue.groupId}`, 'contrast', 'tokens.json', contrastMessage(issue))),
+    ...lintFoundationCraft(bundle).map(issue => finding(`token-group.${issue.groupId}`, issue.ruleId, 'tokens.json', foundationCraftMessage(issue))),
     ...primitivesOutsideSet(bundle.primitives.primitives.map(primitive => primitive.id))
       .map(id => finding(`primitive.${id}`, 'primitive-set', 'primitives.json', primitiveOutsideSetMessage(id)))
   ];
@@ -53,6 +55,14 @@ export function handBuiltControlError(issue: HandBuiltControlIssue): string {
   return `${issue.boundary} ${issue.sourceRef}:${issue.line} ${handBuiltControlMessage(issue)}`;
 }
 
+const UNTOKENIZED_TOKEN_PHRASES: Readonly<Record<Exclude<LocalStyleValueIssue['category'], 'color'>, string>> = {
+  spacing: 'a space token',
+  radius: 'a radius token',
+  stroke: 'a stroke token',
+  shadow: 'a shadow token',
+  typography: 'a typography token'
+};
+
 export function localStyleValueMessage(issue: LocalStyleValueIssue): string {
   const value = issue.value.length > 80 ? `${issue.value.slice(0, 77)}...` : issue.value;
   if (issue.rule === 'raw-font-family') {
@@ -64,6 +74,12 @@ export function localStyleValueMessage(issue: LocalStyleValueIssue): string {
   const exception = issue.noExceptions ? '' : ` Or add { "property": "${issue.property}", "value": ${JSON.stringify(issue.value)}, "reason": "<why>" } to prototype.localValueExceptions.`;
   if (issue.rule === 'named-color') {
     return `${issue.property}: "${value}" uses the named color "${issue.namedColor}". Fix: replace "${issue.namedColor}" with var() of a color token in ${issue.styleRef}.${exception}`;
+  }
+  if (issue.rule === 'untokenized-value') {
+    const part = issue.untokenizedPart ?? value;
+    const tokenPhrase = issue.category === 'color' ? 'a color token' : UNTOKENIZED_TOKEN_PHRASES[issue.category];
+    const target = part !== issue.value ? `"${part}" in "${value}"` : `"${value}"`;
+    return `${issue.property}: "${value}" uses an untokenized ${issue.category} value (${part}); use var() of ${tokenPhrase} or a mathematical expression of tokens${issue.noExceptions ? '' : ' or declare the literal in prototype.localValueExceptions'}. Fix: replace ${target} with var() of ${tokenPhrase} or a token math expression in ${issue.styleRef}.${exception}`;
   }
   const remedy = issue.tokenStyleRef
     ? `restates token ${issue.tokenStyleRef}; use var(${issue.tokenStyleRef})`

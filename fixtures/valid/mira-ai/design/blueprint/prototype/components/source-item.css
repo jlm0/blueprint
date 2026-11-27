@@ -3,7 +3,7 @@
   grid-template-columns: 18px auto minmax(0, 1fr);
   align-items: center;
   gap: var(--app-space-3);
-  padding: 10px var(--app-space-3);
+  padding: calc(var(--app-space-2) + var(--app-space-1) / 2) var(--app-space-3);
   border-radius: var(--app-radius-lg);
   color: var(--app-color-foreground);
   text-decoration: none;
@@ -23,13 +23,13 @@
 
 .source-item__initials {
   font-style: normal;
-  font-weight: 600;
+  font-weight: var(--app-type-display-weight);
 }
 
 .source-item__body {
   display: grid;
   min-width: 0;
-  gap: 1px;
+  gap: calc(var(--app-space-1) / 4);
 }
 
 .source-item__title,
@@ -41,7 +41,7 @@
 
 .source-item__title {
   font: var(--app-type-body);
-  font-weight: 500;
+  font-weight: var(--app-type-label-weight);
 }
 
 .source-item__meta {
@@ -51,5 +51,5 @@
 
 [data-blueprint-component="source-item"][data-blueprint-state="active"] {
   background: var(--app-color-surface);
-  box-shadow: 0 0 0 1px var(--app-color-border), var(--app-shadow-sm);
+  box-shadow: 0 0 0 var(--app-stroke-width) var(--app-color-border), var(--app-shadow-sm);
 }

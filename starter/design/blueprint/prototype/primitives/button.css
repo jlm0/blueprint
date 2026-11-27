@@ -6,11 +6,12 @@
   justify-content: center;
   gap: var(--app-space-2);
   box-sizing: border-box;
-  padding: 0 var(--app-space-control-x);
+  padding: var(--app-space-1) var(--app-space-control-x);
   border: var(--app-stroke-width) var(--app-stroke-style) transparent;
   border-radius: var(--app-radius-md);
   color: var(--app-color-on-primary);
   background-color: var(--app-color-primary);
+  box-shadow: var(--app-shadow-sm);
   font: var(--app-type-body);
   font-weight: var(--app-type-label-weight);
   letter-spacing: var(--app-type-label-tracking);
@@ -26,7 +27,9 @@
 
 [data-blueprint-primitive="button"][data-blueprint-variant~="secondary"] {
   color: var(--app-color-on-secondary);
-  background-color: var(--app-color-secondary);
+  background-color: color-mix(in srgb, var(--app-color-secondary) var(--app-surface-opacity), transparent);
+  -webkit-backdrop-filter: var(--app-surface-blur);
+  backdrop-filter: var(--app-surface-blur);
 }
 
 [data-blueprint-primitive="button"][data-blueprint-variant~="outline"] {
@@ -40,6 +43,7 @@
 [data-blueprint-primitive="button"][data-blueprint-variant~="ghost"] {
   color: var(--app-color-foreground);
   background-color: transparent;
+  box-shadow: none;
 }
 
 [data-blueprint-primitive="button"][data-blueprint-variant~="destructive"] {
@@ -53,6 +57,7 @@
   border-width: 0;
   color: var(--app-color-accent);
   background-color: transparent;
+  box-shadow: none;
   letter-spacing: var(--app-type-body-tracking);
   text-transform: var(--app-type-body-case);
   text-decoration: underline;
@@ -86,7 +91,7 @@
 
 [data-blueprint-primitive="button"][data-blueprint-size="sm"] {
   min-height: var(--app-size-control-sm);
-  padding: 0 var(--app-space-3);
+  padding: var(--app-space-1) var(--app-space-3);
   font: var(--app-type-label);
   letter-spacing: var(--app-type-label-tracking);
   text-transform: var(--app-type-label-case);
@@ -94,7 +99,7 @@
 
 [data-blueprint-primitive="button"][data-blueprint-size="lg"] {
   min-height: var(--app-size-control-lg);
-  padding: 0 var(--app-space-6);
+  padding: var(--app-space-2) var(--app-space-6);
 }
 
 [data-blueprint-primitive="button"][data-blueprint-size="icon"] {
@@ -147,7 +152,7 @@
 [data-blueprint-primitive="button"][data-blueprint-state="focus"],
 [data-blueprint-primitive="button"]:focus-visible {
   outline: var(--app-stroke-width-focus) var(--app-stroke-style) var(--app-color-focus-ring);
-  outline-offset: 2px;
+  outline-offset: var(--app-stroke-width-focus);
 }
 
 [data-blueprint-primitive="button"][data-blueprint-state="loading"] {

@@ -1,13 +1,17 @@
 [data-blueprint-primitive="slider"] {
   display: flex;
-  min-height: var(--app-size-icon-md);
+  min-height: max(var(--app-size-icon-md), calc(var(--app-size-icon-sm) + var(--app-stroke-width-strong) * 2));
+  box-sizing: border-box;
+  padding-inline: calc(var(--app-size-icon-sm) / 2);
   align-items: center;
 }
 
 .slider__track {
   position: relative;
+  box-sizing: border-box;
   width: 100%;
-  height: 4px;
+  height: calc(var(--app-space-1) + var(--app-stroke-width) * 2);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border-strong);
   border-radius: var(--app-radius-full);
   background: var(--app-color-border);
 }
@@ -38,7 +42,7 @@
 
 [data-blueprint-primitive="slider"]:focus-visible .slider__thumb {
   outline: var(--app-stroke-width-focus) var(--app-stroke-style) var(--app-color-focus-ring);
-  outline-offset: 2px;
+  outline-offset: var(--app-stroke-width-focus);
 }
 
 [data-blueprint-primitive="slider"][data-blueprint-variant~="secondary"] .slider__fill {

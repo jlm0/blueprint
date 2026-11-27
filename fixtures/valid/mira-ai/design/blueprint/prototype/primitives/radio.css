@@ -46,7 +46,7 @@
 [data-blueprint-primitive="radio"][data-blueprint-state="focus"] .radio__box,
 [data-blueprint-primitive="radio"]:focus-visible .radio__box {
   outline: var(--app-stroke-width-focus) var(--app-stroke-style) var(--app-color-focus-ring);
-  outline-offset: 2px;
+  outline-offset: var(--app-stroke-width-focus);
 }
 
 [data-blueprint-primitive="radio"][data-blueprint-state="disabled"],

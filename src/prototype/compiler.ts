@@ -10,9 +10,11 @@ import type {
   ReusableParam,
   ReviewCondition,
   ScreenDefinition,
-  TokenFile
+  TokenFile,
+  ValidationRuleId
 } from '../core/types';
 import { brandMarkSourceIssues } from '../core/brand-lint';
+import { stepSurfaceOklch } from '../core/color';
 import { cssHasImport, isCssParamValue, rewriteCssUrls, scopeCssForShadowRoot, splitReducedMotionBlocks } from '../core/css';
 import { PARAM_ATTRIBUTE_PREFIX, axisIds } from '../core/reusable-contract';
 import {
@@ -538,8 +540,8 @@ function compileDocumentParts(
   const sheets = [...documentSheets, ...boundarySheets, ...motionSheets];
   const appCss = [...documentSheets, ...canvasSheets, ...boundarySheets, ...motionSheets].join('\n\n');
   const documentCss = baseSheet
-    ? safeStyleText(safeAreaCss(options.framePreset))
-    : `${safeStyleText(baseDocumentCss())}\n${safeStyleText(safeAreaCss(options.framePreset))}\n${safeStyleText(specimenCanvasCss(options.bundle, boundary, topLevelAxes.variant, true))}`;
+    ? `${safeStyleText(concentricRadiusCss())}\n${safeStyleText(safeAreaCss(options.framePreset))}`
+    : `${safeStyleText(baseDocumentCss())}\n${safeStyleText(concentricRadiusCss())}\n${safeStyleText(safeAreaCss(options.framePreset))}\n${safeStyleText(specimenCanvasCss(options.bundle, boundary, topLevelAxes.variant, true))}`;
   const tokenCss = session.tokenSource === options.bundle.tokens && session.tokenCss !== undefined
     ? session.tokenCss
     : (session.tokenSource = options.bundle.tokens, session.tokenCss = createTokenCss(options.bundle));
@@ -556,6 +558,12 @@ function compileDocumentParts(
     safeTokenCss: safeStyleText(tokenCss),
     body: fragment
   };
+}
+
+class CompilerRuleError extends Error {
+  constructor(message: string, readonly ruleId: ValidationRuleId) {
+    super(message);
+  }
 }
 
 /**
@@ -575,6 +583,7 @@ export function inspectPrototypeSourceGraph(bundle: CanvasProjectBundle): Protot
       issues.push({
         boundaryId: localBoundaryId,
         state: candidate.state,
+        ruleId: error instanceof CompilerRuleError ? error.ruleId : 'prototype-source-graph',
         message: message.includes('Fix:') ? message : `${message}. Fix: correct each shape error that validate reports, then validate again.`
       });
     }
@@ -703,7 +712,7 @@ function declaredAxisValue(boundary: SourceBoundary, axis: 'variant' | 'size', v
   if (value === undefined || !boundary.reusable) return value;
   const declared = axisIds(axis === 'variant' ? boundary.reusable.variants : boundary.reusable.sizes);
   if (axis === 'variant' && /\s/.test(value.trim())) {
-    throw new Error(`${boundary.kind} "${boundary.id}" renders one variant in a specimen and a capture, and "${value}" is a list. Fix: pass one of ${declared.map(id => `"${id}"`).join(', ')}, and capture each variant in its own call.`);
+    throw new CompilerRuleError(`${boundary.kind} "${boundary.id}" renders one variant in a specimen and a capture, and "${value}" is a list. Fix: pass one of ${declared.map(id => `"${id}"`).join(', ')}, and capture each variant in its own call.`, 'variant-list');
   }
   const match = declaredCopy(declared, value);
   if (match === undefined) {
@@ -717,7 +726,7 @@ function declaredVariantList(boundary: SourceBoundary, value: string | undefined
   const declared = axisIds(boundary.reusable.variants);
   const issue = checkVariantList(value, declared);
   if (issue) {
-    throw new Error(variantListMessage(issue, value, declared, { placed: `${boundary.kind} "${boundary.id}"`, written: list => `variant="${list}"` }));
+    throw new CompilerRuleError(variantListMessage(issue, value, declared, { placed: `${boundary.kind} "${boundary.id}"`, written: list => `variant="${list}"` }), 'variant-list');
   }
   return variantListIds(value).map(id => declaredCopy(declared, id)).join(' ');
 }
@@ -926,7 +935,7 @@ function resolveForwardedAxes(bundle: CanvasProjectBundle, markup: string, bound
       if (!axis) continue;
       const value = values[axis.name];
       if (!boundary.reusable || value === undefined) {
-        throw new Error(screenForwardingMessage(bundle, boundary, tag, axis));
+        throw new CompilerRuleError(screenForwardingMessage(bundle, boundary, tag, axis), 'axis-forwarding');
       }
       edits.push({ start: attribute.valueStart, end: attribute.valueEnd, text: value });
     }
@@ -1374,10 +1383,39 @@ export function tokensWithoutValues(tokens: TokenFile): TokenFile {
   };
 }
 
+const SURFACE_LEVELS = [2, 3, 4, 5, 6] as const;
+const MAX_CONCENTRIC_DEPTH = 6;
+const CONTAINER_MATCH = ':where([data-blueprint-surface],[data-blueprint-container])';
+
+/** Emits zero-specificity depth-isolated CSS rules that couple nested container radii (`outer - padding`). */
+export function concentricRadiusCss(): string {
+  const rules: string[] = [];
+  for (let depth = 1; depth <= MAX_CONCENTRIC_DEPTH; depth += 1) {
+    const chain = Array.from({ length: depth }, () => CONTAINER_MATCH).join(' ');
+    const excludeDeeper = `:not(:where(${chain} ${CONTAINER_MATCH}))`;
+    const outerExpr = depth === 1
+      ? 'var(--blueprint-default-radius, 0px)'
+      : `max(0px, calc(var(--blueprint-depth-${depth - 1}-radius) - var(--blueprint-depth-${depth - 1}-padding)))`;
+    rules.push(
+      `${chain}${excludeDeeper} {\n` +
+      `  --blueprint-container-radius: ${outerExpr};\n` +
+      '  --blueprint-container-padding: 0px;\n' +
+      '  --blueprint-radius-outer: var(--blueprint-container-radius);\n' +
+      '  --blueprint-radius-inner: max(0px, calc(var(--blueprint-radius-outer) - var(--blueprint-container-padding)));\n' +
+      `  --blueprint-depth-${depth}-radius: var(--blueprint-radius-outer);\n` +
+      `  --blueprint-depth-${depth}-padding: var(--blueprint-container-padding);\n` +
+      '}'
+    );
+  }
+  return rules.join('\n');
+}
+
 export function createTokenCss(bundle: Pick<CanvasProjectBundle, 'tokens'>): string {
   const declarations: string[] = [];
   const media = new Map<string, string[]>();
   const seen = new Set<string>();
+  const baseValues = new Map<string, string>();
+  const mediaValues = new Map<string, Map<string, string>>();
   for (const group of bundle.tokens.tokenGroups) {
     for (const token of group.tokens) {
       if (!/^--[a-zA-Z0-9_-]+$/.test(token.styleRef)) {
@@ -1390,11 +1428,43 @@ export function createTokenCss(bundle: Pick<CanvasProjectBundle, 'tokens'>): str
         throw new Error(`Token "${group.id}.${token.id}" contains an unsafe CSS value. Fix: remove each ";", "{", "}", and "</style" from the value and the media of this token in tokens.json.`);
       }
       seen.add(token.styleRef);
+      baseValues.set(token.styleRef, token.value);
       declarations.push(`  ${token.styleRef}: ${token.value};`);
       for (const entry of token.media ?? []) {
         const query = entry.query.trim();
         media.set(query, [...(media.get(query) ?? []), `    ${token.styleRef}: ${entry.value};`]);
+        let queryMap = mediaValues.get(query);
+        if (!queryMap) {
+          queryMap = new Map();
+          mediaValues.set(query, queryMap);
+        }
+        queryMap.set(token.styleRef, entry.value);
       }
+    }
+  }
+  const baseSurface = baseValues.get('--app-color-surface');
+  if (baseSurface !== undefined) {
+    const baseStep = baseValues.get('--app-surface-depth-step');
+    const baseLookup = (name: string): string | undefined => baseValues.get(name);
+    for (const level of SURFACE_LEVELS) {
+      const ref = `--app-color-surface-${level}`;
+      if (seen.has(ref)) continue;
+      const derived = stepSurfaceOklch(baseSurface, level, baseStep, baseLookup);
+      if (derived) declarations.push(`  ${ref}: ${derived.css};`);
+    }
+    for (const [query, queryMap] of mediaValues) {
+      if (!queryMap.has('--app-color-surface') && !queryMap.has('--app-surface-depth-step')) continue;
+      const surfaceVal = queryMap.get('--app-color-surface') ?? baseSurface;
+      const stepVal = queryMap.get('--app-surface-depth-step') ?? baseStep;
+      const queryLookup = (name: string): string | undefined => queryMap.get(name) ?? baseValues.get(name);
+      const lines = media.get(query) ?? [];
+      for (const level of SURFACE_LEVELS) {
+        const ref = `--app-color-surface-${level}`;
+        if (seen.has(ref)) continue;
+        const derived = stepSurfaceOklch(surfaceVal, level, stepVal, queryLookup);
+        if (derived) lines.push(`    ${ref}: ${derived.css};`);
+      }
+      media.set(query, lines);
     }
   }
   return [
@@ -1649,16 +1719,16 @@ function drawingLabel(attributes: Map<string, string>, target: SourceBoundary): 
   const placed = `${target.kind} "${target.id}"`;
   const decorative = 'when the drawing is decorative';
   if (role !== undefined && role !== 'img') {
-    throw new Error(`${placed} receives role="${role}". Fix: set role="img" on this <blueprint-use>, with an aria-label that names the drawing, or remove role and aria-label ${decorative}.`);
+    throw new CompilerRuleError(`${placed} receives role="${role}". Fix: set role="img" on this <blueprint-use>, with an aria-label that names the drawing, or remove role and aria-label ${decorative}.`, 'icon-label');
   }
   if (label === undefined) {
-    throw new Error(`${placed} receives role="img" with no aria-label. Fix: add aria-label="<name of the drawing>" to this <blueprint-use>, or remove role ${decorative}.`);
+    throw new CompilerRuleError(`${placed} receives role="img" with no aria-label. Fix: add aria-label="<name of the drawing>" to this <blueprint-use>, or remove role ${decorative}.`, 'icon-label');
   }
   if (!label.trim()) {
-    throw new Error(`${placed} receives an empty aria-label. Fix: write the name of the drawing in aria-label, as aria-label="Upload complete", or remove role and aria-label ${decorative}.`);
+    throw new CompilerRuleError(`${placed} receives an empty aria-label. Fix: write the name of the drawing in aria-label, as aria-label="Upload complete", or remove role and aria-label ${decorative}.`, 'icon-label');
   }
   if (role === undefined) {
-    throw new Error(`${placed} receives aria-label="${label}" with no role. Fix: add role="img" to this <blueprint-use>, or remove aria-label ${decorative}.`);
+    throw new CompilerRuleError(`${placed} receives aria-label="${label}" with no role. Fix: add role="img" to this <blueprint-use>, or remove aria-label ${decorative}.`, 'icon-label');
   }
   return label;
 }
@@ -1673,11 +1743,11 @@ function resolveParams(attributes: Map<string, string>, target: SourceBoundary):
     const id = name.slice(PARAM_ATTRIBUTE_PREFIX.length);
     const param = declared.find(candidate => candidate.id === id);
     if (!param) {
-      throw new Error(`${target.kind} "${target.id}" received ${name}, which it does not declare. Fix: add { "id": "${id}", "name", "description", "type" } to params of ${target.kind} "${target.id}", or remove ${name} from this <blueprint-use>.`);
+      throw new CompilerRuleError(`${target.kind} "${target.id}" received ${name}, which it does not declare. Fix: add { "id": "${id}", "name", "description", "type" } to params of ${target.kind} "${target.id}", or remove ${name} from this <blueprint-use>.`, 'param-value');
     }
     if (param.type !== 'color' && !isCssParamValue(param.type, value)) {
       const form = PARAM_EXAMPLES[param.type];
-      throw new Error(`${target.kind} "${target.id}" received ${name}="${value}", which is not ${form.slice(0, form.indexOf(','))}. Fix: set ${name} to ${form}.`);
+      throw new CompilerRuleError(`${target.kind} "${target.id}" received ${name}="${value}", which is not ${form.slice(0, form.indexOf(','))}. Fix: set ${name} to ${form}.`, 'param-value');
     }
     params[id] = value.trim();
   }
@@ -1699,7 +1769,7 @@ function paramCssValue(bundle: CanvasProjectBundle, boundary: SourceBoundary, pa
   const separator = value.indexOf('.');
   const token = bundle.tokens.tokenGroups.find(group => group.id === value.slice(0, separator))?.tokens.find(candidate => candidate.id === value.slice(separator + 1));
   if (separator < 0 || token?.type !== 'color') {
-    throw new Error(`${boundary.kind} "${boundary.id}" received param-${param.id}="${value}", which names no color token. Fix: set param-${param.id} to the id of a color token, such as "color.surface".`);
+    throw new CompilerRuleError(`${boundary.kind} "${boundary.id}" received param-${param.id}="${value}", which names no color token. Fix: set param-${param.id} to the id of a color token, such as "color.surface".`, 'param-value');
   }
   return `var(${token.styleRef})`;
 }
@@ -1975,7 +2045,7 @@ function assertAssetAttributesDeclared(source: string, sourceRef: string): void 
   for (const tag of listPossibleOpenTags(source)) {
     const attribute = bypassingAssetAttribute(tag);
     if (attribute) {
-      throw new Error(`Prototype source "${sourceRef}" has ${attribute.name}="${attribute.value}" on <${tag.name}>, which loads a file without an asset declaration. Fix: delete ${attribute.name} from this tag, and show the file through src on an <img> with the file in prototype.assetRefs.`);
+      throw new CompilerRuleError(`Prototype source "${sourceRef}" has ${attribute.name}="${attribute.value}" on <${tag.name}>, which loads a file without an asset declaration. Fix: delete ${attribute.name} from this tag, and show the file through src on an <img> with the file in prototype.assetRefs.`, 'asset-attribute');
     }
   }
 }

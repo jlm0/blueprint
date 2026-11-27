@@ -1,9 +1,9 @@
 [data-blueprint-primitive="context-menu"] {
   display: grid;
-  gap: 1px;
+  gap: calc(var(--app-space-1) / 4);
   box-sizing: border-box;
   padding: var(--app-space-1);
-  border: 1px solid var(--app-color-border);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: var(--app-radius-lg);
   color: var(--app-color-foreground);
   background: var(--app-color-surface-raised);
@@ -50,7 +50,7 @@
   height: 0;
   margin: var(--app-space-1) calc(var(--app-space-1) * -1);
   border: 0;
-  border-top: 1px solid var(--app-color-border);
+  border-top: var(--app-stroke-width) var(--app-stroke-style-divider) var(--app-color-border);
 }
 
 [data-blueprint-primitive="context-menu"][data-blueprint-state="default"] .context-menu__item--default,

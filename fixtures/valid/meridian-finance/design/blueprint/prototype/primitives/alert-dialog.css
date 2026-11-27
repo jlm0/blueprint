@@ -3,7 +3,7 @@
   gap: var(--app-space-2);
   box-sizing: border-box;
   padding: var(--app-space-5);
-  border: 1px solid var(--app-color-border);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: var(--app-radius-xl);
   color: var(--app-color-foreground);
   background: var(--app-color-surface-raised);
@@ -33,12 +33,12 @@
   min-height: var(--app-size-control-sm);
   margin: 0;
   padding: 0 var(--app-space-3);
-  border: 1px solid var(--app-color-border-strong);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border-strong);
   border-radius: var(--app-radius-md);
   color: var(--app-color-foreground);
   background-color: var(--app-color-surface);
   font: var(--app-type-body);
-  font-weight: 500;
+  font-weight: var(--app-type-weight-medium);
   cursor: pointer;
 }
 
@@ -62,6 +62,6 @@
 }
 
 .alert-dialog__action:focus-visible {
-  outline: 2px solid var(--app-color-focus-ring);
-  outline-offset: 2px;
+  outline: var(--app-stroke-width-strong) var(--app-stroke-style) var(--app-color-focus-ring);
+  outline-offset: var(--app-stroke-width-focus);
 }

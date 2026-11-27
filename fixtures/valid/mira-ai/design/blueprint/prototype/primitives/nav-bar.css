@@ -68,7 +68,7 @@
 
 .nav-bar__action:focus-visible {
   outline: var(--app-stroke-width-focus) var(--app-stroke-style) var(--app-color-focus-ring);
-  outline-offset: 2px;
+  outline-offset: var(--app-stroke-width-focus);
 }
 
 .nav-bar__action svg {

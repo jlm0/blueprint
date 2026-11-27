@@ -1098,7 +1098,13 @@
         "styles": [
           "prototype/components/rank-emblem.css"
         ],
-        "localValueExceptions": []
+        "localValueExceptions": [
+          {
+            "property": "margin",
+            "value": "-26% 0 0",
+            "reason": "Tuck rank numeral vertically inside SVG shield badge."
+          }
+        ]
       },
       "tokenGroupIds": [
         "color",

@@ -3,7 +3,7 @@
   align-content: start;
   gap: var(--app-space-4);
   padding: var(--app-space-6);
-  border: 1px solid var(--app-color-border);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: var(--app-radius-xl);
   background: var(--app-color-surface);
   text-align: left;
@@ -15,22 +15,22 @@
   font: var(--app-type-display);
   font-size: var(--app-text-48);
   font-variant-numeric: tabular-nums lining-nums;
-  line-height: 1;
-  letter-spacing: -0.02em;
+  line-height: calc(var(--app-type-leading-base) - 0.4);
+  letter-spacing: var(--app-type-tracking-tight);
 }
 
 :where([data-blueprint-component="transfer-summary"]) .summary__list {
   display: grid;
   margin: 0;
-  border-top: 1px solid var(--app-color-border);
+  border-top: var(--app-stroke-width) var(--app-stroke-style-divider) var(--app-color-border);
 }
 
 :where([data-blueprint-component="transfer-summary"]) .summary__list div {
   display: flex;
   justify-content: space-between;
   gap: var(--app-space-4);
-  padding: 11px 0;
-  border-bottom: 1px solid var(--app-color-border);
+  padding: calc(var(--app-space-3) - var(--app-space-1) / 4) 0;
+  border-bottom: var(--app-stroke-width) var(--app-stroke-style-divider) var(--app-color-border);
 }
 
 :where([data-blueprint-component="transfer-summary"]) .summary__list dt {
@@ -39,7 +39,7 @@
 
 :where([data-blueprint-component="transfer-summary"]) .summary__list dd {
   margin: 0;
-  font-weight: 500;
+  font-weight: var(--app-type-weight-medium);
   font-variant-numeric: tabular-nums;
   text-align: right;
 }

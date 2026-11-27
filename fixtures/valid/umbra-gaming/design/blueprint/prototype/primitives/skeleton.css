@@ -50,7 +50,7 @@
 [data-blueprint-primitive="skeleton"][data-blueprint-variant~="tile"] .skeleton__block {
   width: 52px;
   height: 52px;
-  border-radius: 14px;
+  border-radius: calc(var(--app-radius-xl) - var(--app-radius-md) + var(--app-radius-sm) - var(--app-stroke-width));
 }
 
 [data-blueprint-primitive="skeleton"][data-blueprint-variant~="glyph"] .skeleton__block {

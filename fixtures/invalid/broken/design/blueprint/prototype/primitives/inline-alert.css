@@ -4,8 +4,8 @@
   gap: var(--app-space-3);
   box-sizing: border-box;
   padding: var(--app-space-3) var(--app-space-4);
-  border: 1px solid var(--app-color-border);
-  border-left: 3px solid var(--app-color-accent);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
+  border-left: var(--app-stroke-width-accent) var(--app-stroke-style) var(--app-color-accent);
   border-radius: var(--app-radius-lg);
   color: var(--app-color-foreground);
   background: var(--app-color-surface);
@@ -27,7 +27,7 @@
 
 .inline-alert__title {
   font: var(--app-type-body);
-  font-weight: 600;
+  font-weight: var(--app-type-weight-semibold);
 }
 
 .inline-alert__message {

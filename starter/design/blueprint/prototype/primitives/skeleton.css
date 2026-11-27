@@ -11,7 +11,7 @@
 }
 
 .skeleton__line {
-  height: 12px;
+  height: var(--app-type-body-size);
   border-radius: var(--app-radius-sm);
 }
 
@@ -20,7 +20,7 @@
 }
 
 .skeleton__block {
-  height: 56px;
+  height: calc(var(--app-type-body-size) * 4);
   border-radius: var(--app-radius-lg);
 }
 

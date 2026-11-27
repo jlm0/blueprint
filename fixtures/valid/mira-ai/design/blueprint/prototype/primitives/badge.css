@@ -3,7 +3,7 @@
   align-items: center;
   gap: var(--app-space-1);
   box-sizing: border-box;
-  padding: 2px var(--app-space-2);
+  padding: calc(var(--app-space-1) / 2) var(--app-space-2);
   border: var(--app-stroke-width) var(--app-stroke-style) transparent;
   border-radius: var(--app-radius-full);
   color: var(--app-color-on-primary);
@@ -65,11 +65,11 @@
 }
 
 [data-blueprint-primitive="badge"][data-blueprint-variant~="accent-roomy"] {
-  padding: 5px var(--app-space-3);
+  padding: calc(var(--app-space-1) + var(--app-space-1) / 4) var(--app-space-3);
 }
 
 [data-blueprint-primitive="badge"][data-blueprint-variant~="quiet"] {
-  padding: 3px 10px;
+  padding: calc(var(--app-space-1) * 0.75) calc(var(--app-space-2) + var(--app-space-1) / 2);
   border-color: var(--app-color-border);
   color: var(--app-color-muted);
 }

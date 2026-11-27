@@ -13,7 +13,7 @@
   gap: var(--app-space-2);
   box-sizing: border-box;
   padding: 0 var(--app-space-3);
-  border: 1px solid var(--app-color-border-strong);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border-strong);
   border-radius: var(--app-radius-md);
   background: var(--app-color-surface);
   transition:
@@ -49,7 +49,7 @@
 
 [data-blueprint-primitive="select"][data-blueprint-state="open"] .select__field {
   border-color: var(--app-color-focus-ring);
-  box-shadow: 0 0 0 1px var(--app-color-focus-ring);
+  box-shadow: 0 0 0 var(--app-stroke-width) var(--app-color-focus-ring);
 }
 
 [data-blueprint-primitive="select"][data-blueprint-state="open"] .select__chevron {
@@ -58,9 +58,9 @@
 
 .select__list {
   display: none;
-  gap: 1px;
+  gap: calc(var(--app-space-1) / 4);
   padding: var(--app-space-1);
-  border: 1px solid var(--app-color-border);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: var(--app-radius-md);
   background: var(--app-color-surface-raised);
   box-shadow: var(--app-shadow-md);
@@ -84,7 +84,7 @@
 }
 
 .select__option--active {
-  font-weight: 500;
+  font-weight: var(--app-type-weight-medium);
 }
 
 [data-blueprint-primitive="select"][data-blueprint-state="disabled"] {

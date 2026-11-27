@@ -1,10 +1,14 @@
 [data-blueprint-primitive="segmented-control"] {
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   gap: var(--app-space-1);
   box-sizing: border-box;
   padding: var(--app-space-1);
+  --blueprint-container-radius: var(--app-radius-md);
+  --blueprint-container-padding: var(--app-space-1);
   border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
-  border-radius: var(--app-radius-md);
+  border-radius: var(--blueprint-radius-outer);
   background: color-mix(in srgb, var(--app-color-surface-muted) var(--app-surface-opacity), transparent);
   -webkit-backdrop-filter: var(--app-surface-blur);
   backdrop-filter: var(--app-surface-blur);
@@ -19,8 +23,8 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  padding: 0 var(--app-space-3);
-  border-radius: var(--app-radius-sm);
+  padding: var(--app-space-1) var(--app-space-3);
+  border-radius: var(--blueprint-radius-inner);
   color: var(--app-color-muted);
   font-weight: var(--app-type-label-weight);
   letter-spacing: var(--app-type-label-tracking);

@@ -18,6 +18,9 @@ export type {
   ExplorationTarget,
   ExtractionOptions,
   ExtractionPacket,
+  FoundationHygieneAdvisory,
+  FoundationHygieneKind,
+  FoundationHygieneRuleId,
   LocalValueException,
   PrimitiveDefinition,
   PrototypeAssetContent,
@@ -50,9 +53,15 @@ export type {
   ScreenPrototypeSource,
   TokenUsage,
   TokenGroup,
+  ValidationDiagnostic,
+  ValidationIssue,
   ValidationOptions,
-  ValidationResult
+  ValidationResult,
+  ValidationRuleCategory,
+  ValidationRuleId,
+  ValidationRuleMeta
 } from './core/types';
+export { isValidationRuleId, VALIDATION_RULE_IDS, VALIDATION_RULES } from './core/validation-rules';
 export type {
   BoundaryReviewManifestEntry,
   CanvasStyleEvidenceArtifact,
@@ -113,6 +122,34 @@ export {
   historyRecordRef
 } from './core/storage-records';
 export { createReadinessReport, validateProject } from './prototype/validate-project';
+export { concentricRadiusCss } from './prototype/compiler';
+export {
+  concentricRadiusPx,
+  deriveSurfaceLadder,
+  oklabDistance,
+  parseColorToOklch,
+  resolveColor,
+  stepSurfaceOklch,
+  type OklchColor,
+  type ResolvedColor
+} from './core/color';
+export {
+  lintFoundationCraft,
+  lintScaleMonotonicity,
+  lintSurfaceProgression,
+  lintTypographyLineHeights,
+  TYPOGRAPHY_LINE_HEIGHT_RANGES,
+  TYPOGRAPHY_TIERS,
+  type FoundationCraftIssue,
+  type TypographyTier
+} from './core/foundation-lint';
+export {
+  collectFoundationHygiene,
+  REUSABLE_EXCEPTION_COUNT_THRESHOLD,
+  SCREEN_DENSITY_MIN_COUNT,
+  SCREEN_EXCEPTION_COUNT_THRESHOLD,
+  SCREEN_EXCEPTION_DENSITY_THRESHOLD
+} from './core/foundation-hygiene';
 export {
   createExtractionPacket,
   listBoundaryReferences,

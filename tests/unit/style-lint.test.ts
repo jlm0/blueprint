@@ -14,7 +14,7 @@ describe('local style value lint', () => {
     assert.deepEqual(lintLocalStyleValues(await loadProjectFromFs(meridianRoot)), []);
   });
 
-  it('flags literal colors and lengths that restate a same-role token, but not unique composition lengths', async () => {
+  it('flags literal colors, restated tokens, and screen visual chrome, while permitting unique screen spacing and structural dimensions', async () => {
     const bundle = await loadProjectFromFs(meridianRoot);
     bundle.prototypeSourceContents[screenCss] += `
 .drift {
@@ -22,24 +22,122 @@ describe('local style value lint', () => {
   padding: 20px 3px;
   border-radius: 5px;
   gap: 5px;
+  width: 320px;
+  min-height: 180px;
   background: var(--app-color-background, #fff);
   mask-image: linear-gradient(#000 0 0);
 }`;
     assert.deepEqual(
-      lintLocalStyleValues(bundle).map(issue => [issue.property, issue.category, issue.tokenStyleRef]),
-      [['color', 'color', undefined], ['padding', 'spacing', '--app-space-5']]
+      lintLocalStyleValues(bundle).map(issue => [issue.rule, issue.property, issue.category, issue.tokenStyleRef]),
+      [
+        ['literal-color', 'color', 'color', undefined],
+        ['restated-token', 'padding', 'spacing', '--app-space-5'],
+        ['untokenized-value', 'border-radius', 'radius', undefined]
+      ]
     );
 
     const strict = validateProject(bundle, { mode: 'strict' });
     assert.equal(strict.ok, false);
     assert.match(strict.errors.join('\n'), /screen\.transactions prototype\/screens\/transactions\.css color: "#ff0000" uses a literal color/);
     assert.match(strict.errors.join('\n'), /padding: "20px 3px" restates token --app-space-5; use var\(--app-space-5\)/);
+    assert.match(strict.errors.join('\n'), /border-radius: "5px" uses an untokenized radius value \(5px\)/);
     const baseline = validateProject(bundle);
     assert.match(baseline.errors.join('\n'), /color: "#ff0000" uses a literal color/);
-    assert.doesNotMatch(baseline.errors.join('\n'), /border-radius|gap: "5px"/);
+    assert.match(baseline.errors.join('\n'), /border-radius: "5px" uses an untokenized radius value/);
+    assert.doesNotMatch(baseline.errors.join('\n'), /gap: "5px"|width|min-height/);
     const readiness = createReadinessReport(bundle);
     assert.equal(readiness.tier, 'blocked');
     assert.ok(readiness.blockers.some(item => item.path === `screen.transactions.localValues.${screenCss}.color`));
+    assert.ok(readiness.blockers.some(item => item.path === `screen.transactions.localValues.${screenCss}.border-radius`));
+  });
+
+  it('enforces tokens across spacing, radius, stroke, shadow, and typography in primitives, components, and baseSheet', async () => {
+    const bundle = await loadProjectFromFs(starterRoot);
+    bundle.manifest.baseSheet = 'prototype/base.css';
+    bundle.prototypeSourceContents['prototype/base.css'] = 'body { color: var(--app-color-foreground); margin: 7px; font-weight: 600; }';
+    bundle.prototypeSourceContents['prototype/primitives/button.css'] += `
+.button__bad {
+  gap: 13px;
+  border-radius: 50%;
+  border: var(--app-stroke-width) solid var(--app-color-border);
+  outline-style: dashed;
+  box-shadow: 0 2px 8px var(--app-color-shadow);
+  font-size: calc(var(--app-type-body-size) + 2ch);
+  font-weight: bold;
+  line-height: 1.45;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.button__ok {
+  gap: calc(var(--app-space-1) * 1.5);
+  padding: 0 var(--app-space-2);
+  border-radius: max(0px, calc(var(--app-radius-md) - var(--app-space-1)));
+  border: var(--app-stroke-width) var(--app-stroke-style) oklch(from var(--app-color-surface) calc(l - 0.04) c h);
+  box-shadow: inset var(--app-stroke-width) 0 0 var(--app-color-primary);
+  font-weight: calc(var(--app-type-label-weight) + 100);
+  line-height: var(--app-type-body-line-height);
+  letter-spacing: 0;
+  text-transform: none;
+}`;
+    const issues = lintLocalStyleValues(bundle);
+    assert.deepEqual(
+      issues.map(issue => [issue.boundary, issue.rule, issue.category, issue.property]),
+      [
+        ['primitive.button', 'untokenized-value', 'spacing', 'gap'],
+        ['primitive.button', 'untokenized-value', 'radius', 'border-radius'],
+        ['primitive.button', 'untokenized-value', 'stroke', 'border'],
+        ['primitive.button', 'untokenized-value', 'stroke', 'outline-style'],
+        ['primitive.button', 'untokenized-value', 'shadow', 'box-shadow'],
+        ['primitive.button', 'raw-font-size', 'typography', 'font-size'],
+        ['primitive.button', 'untokenized-value', 'typography', 'font-weight'],
+        ['primitive.button', 'untokenized-value', 'typography', 'line-height'],
+        ['primitive.button', 'untokenized-value', 'typography', 'letter-spacing'],
+        ['primitive.button', 'untokenized-value', 'typography', 'text-transform'],
+        ['project.root', 'untokenized-value', 'spacing', 'margin'],
+        ['project.root', 'untokenized-value', 'typography', 'font-weight']
+      ]
+    );
+    assert.equal(issues.filter(issue => issue.boundary === 'project.root').every(issue => issue.noExceptions === true), true);
+  });
+
+  it('allows token math and relative colors on screens while flagging untokenized screen chrome and active exploration candidates', async () => {
+    const bundle = await loadProjectFromFs(meridianRoot);
+    bundle.prototypeSourceContents[screenCss] += `
+.screen__ok {
+  width: 240px;
+  height: calc(100vh - 64px);
+  padding: var(--app-space-4) 21px;
+  background: oklch(from var(--app-color-surface) calc(l - 0.03) c h);
+  border-radius: clamp(var(--app-radius-sm), var(--app-radius-md), var(--app-radius-lg));
+  line-height: 0;
+}
+.screen__bad {
+  border-width: thin;
+  line-height: 1.42;
+  letter-spacing: -0.02em;
+  text-transform: capitalize;
+  text-shadow: 0 2px 4px currentColor;
+}`;
+    assert.deepEqual(
+      lintLocalStyleValues(bundle).map(issue => [issue.rule, issue.property, issue.category]),
+      [
+        ['untokenized-value', 'border-width', 'stroke'],
+        ['untokenized-value', 'line-height', 'typography'],
+        ['restated-token', 'letter-spacing', 'typography'],
+        ['untokenized-value', 'text-transform', 'typography'],
+        ['untokenized-value', 'text-shadow', 'shadow']
+      ]
+    );
+
+    const active = bundle.explorations.explorations.find(exp => exp.lifecycle === 'active');
+    assert.ok(active);
+    const candidateSheet = active.candidates[0].prototype.styles.find(ref => ref.endsWith('transactions.css') || ref.includes('exploration'))!;
+    const targetSheet = active.candidates[0].prototype.styles.find(ref => ref.includes('transactions.exploration-'))!;
+    assert.ok(candidateSheet && targetSheet);
+    bundle.prototypeSourceContents[targetSheet] += '\n[data-blueprint-screen="transactions"] .candidate__drift { text-transform: uppercase; }\n';
+    const validated = validateProject(bundle);
+    assert.equal(validated.ok, false);
+    assert.ok(validated.errors.some(err => err.includes(`candidate.${active.candidates[0].id}`) && err.includes('text-transform')));
   });
 
   it('tells the agent to replace only the part of a value that restates a token', async () => {

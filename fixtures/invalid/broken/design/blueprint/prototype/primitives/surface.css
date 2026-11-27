@@ -109,7 +109,7 @@
   box-sizing: border-box;
   width: 100%;
   padding: var(--app-space-3);
-  border: 1px solid var(--app-color-border);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: var(--app-radius-lg);
   color: var(--app-color-foreground);
 }
@@ -125,7 +125,7 @@
   min-height: var(--app-size-control-lg);
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--app-color-border);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: var(--app-radius-md);
 }
 

@@ -101,11 +101,11 @@ describe('token value forms', () => {
     }
   });
 
-  it('a surface token parses opacity percentages, none, and backdrop filters and refuses invalid values', () => {
-    for (const value of ['100%', '72%', '0%', 'none', 'blur(12px)', 'blur(0px)', 'blur(16px) saturate(180%)', 'blur(8px) brightness(95%) hue-rotate(15deg)']) {
+  it('a surface token parses opacity percentages, depth steps, none, and backdrop filters and refuses invalid values', () => {
+    for (const value of ['100%', '72%', '0%', '-0.021', '0.036', 'none', 'blur(12px)', 'blur(0px)', 'blur(16px) saturate(180%)', 'blur(8px) brightness(95%) hue-rotate(15deg)']) {
       assert.equal(isCssSurfaceValue(value), true, value);
     }
-    for (const value of ['-10%', '120%', 'blur(-4px)', 'url(filter.svg)', '#ffffff', '16px', 'solid']) {
+    for (const value of ['-10%', '120%', '50', '-0.9', 'blur(-4px)', 'url(filter.svg)', '#ffffff', '16px', 'solid']) {
       assert.equal(isCssSurfaceValue(value), false, value);
     }
   });

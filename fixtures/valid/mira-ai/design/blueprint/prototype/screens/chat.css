@@ -34,9 +34,9 @@
   color: var(--app-color-muted);
   font: var(--app-type-code);
   font-size: var(--app-text-10);
-  letter-spacing: 0.05em;
+  letter-spacing: calc(var(--app-type-tracking-wide) * 1.25);
   text-align: center;
-  text-transform: uppercase;
+  text-transform: var(--app-type-overline-case);
 }
 
 :where([data-blueprint-screen="chat"]) .ask {
@@ -44,10 +44,10 @@
   max-width: 290px;
   margin: 0;
   padding: 10px var(--app-space-4);
-  border-radius: 20px 20px var(--app-radius-sm) 20px;
+  border-radius: calc(var(--app-radius-xl) + var(--app-radius-lg)) calc(var(--app-radius-xl) + var(--app-radius-lg)) var(--app-radius-sm) calc(var(--app-radius-xl) + var(--app-radius-lg));
   background: var(--app-color-surface-muted);
   font-size: var(--app-text-15);
-  line-height: 1.45;
+  line-height: calc(var(--app-type-body-line-height) - 0.05);
 }
 
 :where([data-blueprint-screen="chat"]) .answer {
@@ -75,7 +75,7 @@
 }
 
 :where([data-blueprint-screen="chat"]) .answer__meta > b {
-  font-weight: 600;
+  font-weight: var(--app-type-display-weight);
 }
 
 :where([data-blueprint-screen="chat"]) .answer__meta > span {
@@ -87,8 +87,8 @@
   margin: 0;
   font: var(--app-type-display);
   font-size: var(--app-text-25);
-  line-height: 1.16;
-  letter-spacing: -0.035em;
+  line-height: calc(var(--app-type-display-line-height) - 0.04);
+  letter-spacing: calc(var(--app-type-tracking-wide) * -0.875);
   text-wrap: balance;
 }
 
@@ -96,12 +96,12 @@
   margin: 0;
   color: color-mix(in srgb, var(--app-color-foreground) 86%, var(--app-color-surface));
   font-size: var(--app-text-15);
-  line-height: 1.6;
+  line-height: calc(var(--app-type-body-line-height) + 0.1);
 }
 
 :where([data-blueprint-screen="chat"]) .answer > :where(p) > strong {
   color: var(--app-color-foreground);
-  font-weight: 600;
+  font-weight: var(--app-type-display-weight);
 }
 
 :where([data-blueprint-screen="chat"]) .citations {
@@ -160,15 +160,15 @@
   height: 7px;
   border-radius: var(--app-radius-full);
   background: var(--app-color-success);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-color-success) 18%, transparent);
+  box-shadow: 0 0 0 var(--app-stroke-width-accent) color-mix(in srgb, var(--app-color-success) 18%, transparent);
 }
 
 :where([data-blueprint-screen="chat"]) .welcome__title {
   margin: 14px 0 0;
   font: var(--app-type-display);
   font-size: var(--app-text-38);
-  line-height: 1.04;
-  letter-spacing: -0.045em;
+  line-height: calc(var(--app-type-display-line-height) - 0.16);
+  letter-spacing: calc(var(--app-type-tracking-tight) * 1.5);
   text-wrap: balance;
 }
 
@@ -177,7 +177,7 @@
   margin: 14px 0 0;
   color: var(--app-color-muted);
   font-size: var(--app-text-16);
-  line-height: 1.5;
+  line-height: var(--app-type-body-line-height);
 }
 
 :where([data-blueprint-screen="chat"]) .welcome__starters {

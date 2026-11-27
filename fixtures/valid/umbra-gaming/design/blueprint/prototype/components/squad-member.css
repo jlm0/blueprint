@@ -14,7 +14,7 @@
 
 .squad-member__initials {
   display: block;
-  letter-spacing: 0.04em;
+  letter-spacing: var(--app-type-tracking-wide);
 }
 
 .squad-member__dot {
@@ -23,22 +23,22 @@
   bottom: 1px;
   width: calc((100% - 2px) / 4);
   height: calc((100% - 2px) / 4);
-  border: 2px solid var(--app-color-surface);
+  border: var(--app-stroke-width-strong) var(--app-stroke-style) var(--app-color-surface);
   border-radius: var(--app-radius-full);
   background: var(--app-color-success);
 }
 
 .squad-member__body {
   display: grid;
-  gap: 1px;
+  gap: calc(var(--app-space-1) / 4);
   min-width: 0;
 }
 
 .squad-member__name {
   overflow: hidden;
   font: var(--app-type-body);
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  font-weight: var(--app-type-weight-semibold);
+  letter-spacing: calc(var(--app-type-tracking-wide) / 2);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -63,7 +63,7 @@
 [data-blueprint-component="squad-member"][data-blueprint-state="scoreboard"],
 [data-blueprint-component="squad-member"][data-blueprint-state="mvp"] {
   grid-template-columns: auto minmax(0, 1fr) auto;
-  padding: 10px 14px 10px var(--app-space-3);
+  padding: calc(var(--app-space-2) + var(--app-space-1) / 2) calc(var(--app-space-3) + var(--app-space-1) / 2) calc(var(--app-space-2) + var(--app-space-1) / 2) var(--app-space-3);
   border-radius: var(--app-radius-lg);
   background: var(--app-color-surface);
 }
@@ -71,14 +71,14 @@
 [data-blueprint-component="squad-member"][data-blueprint-state="scoreboard"] .squad-member__stats,
 [data-blueprint-component="squad-member"][data-blueprint-state="mvp"] .squad-member__stats {
   display: flex;
-  gap: 18px;
+  gap: calc(var(--app-space-4) + var(--app-space-1) / 2);
   font: var(--app-type-code);
   font-variant-numeric: tabular-nums;
 }
 
 .squad-member__stats b {
   min-width: 36px;
-  font-weight: 500;
+  font-weight: var(--app-type-weight-medium);
   text-align: right;
 }
 
@@ -86,7 +86,7 @@
   background:
     linear-gradient(90deg, color-mix(in srgb, var(--app-color-primary) 16%, transparent), transparent 70%),
     var(--app-color-surface);
-  box-shadow: inset 2px 0 0 var(--app-color-primary);
+  box-shadow: inset var(--app-stroke-width-strong) 0 0 var(--app-color-primary);
 }
 
 [data-blueprint-component="squad-member"][data-blueprint-state="mvp"] .squad-member__status {
@@ -95,12 +95,12 @@
 
 [data-blueprint-component="squad-member"][data-blueprint-state="mvp"] .squad-member__stats b {
   color: var(--app-color-foreground);
-  font-weight: 700;
+  font-weight: var(--app-type-weight-bold);
 }
 
 [data-blueprint-component="squad-member"][data-blueprint-size="compact"],
 [data-blueprint-component="squad-member"][data-blueprint-variant~="chip"] {
-  padding: 6px 14px 6px 6px;
+  padding: calc(var(--app-space-1) * 1.5) calc(var(--app-space-3) + var(--app-space-1) / 2) calc(var(--app-space-1) * 1.5) calc(var(--app-space-1) * 1.5);
 }
 
 [data-blueprint-component="squad-member"][data-blueprint-size="compact"] .squad-member__avatar {
@@ -114,8 +114,8 @@
 
 [data-blueprint-component="squad-member"][data-blueprint-variant~="chip"] {
   grid-template-columns: auto auto;
-  gap: 10px;
-  border: 1px solid var(--app-color-border);
+  gap: calc(var(--app-space-2) + var(--app-space-1) / 2);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: var(--app-radius-full);
   background: var(--app-color-surface);
 }

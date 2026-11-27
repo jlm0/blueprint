@@ -31,7 +31,7 @@
 }
 
 .table-row__status {
-  padding: 2px var(--app-space-2);
+  padding: calc(var(--app-space-1) / 2) var(--app-space-2);
   border-radius: var(--app-radius-full);
   color: var(--app-color-on-secondary);
   background: var(--app-color-secondary);

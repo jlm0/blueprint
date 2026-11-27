@@ -10,7 +10,7 @@ import { explorationRecordRef } from '../core/storage-records';
 import type { BlueprintProjectBundle, ValidationResult } from '../core/types';
 import { jsonFileContent, writeProjectFiles } from './project-files';
 
-export type ToolValidation = Pick<ValidationResult, 'ok' | 'errors'>;
+export type ToolValidation = Pick<ValidationResult, 'ok' | 'errors' | 'diagnostics'>;
 
 type Validate = (bundle: BlueprintProjectBundle, signal?: AbortSignal) => Promise<ToolValidation>;
 
@@ -30,7 +30,14 @@ async function refusalOf<T extends MigrationValidation | undefined>(root: string
     return await read();
   } catch (error) {
     if (!(error instanceof ProjectShapeError)) throw error;
-    return { projectId: await projectIdOnDisk(root), validation: { ok: false, errors: [...error.issues] } };
+    return {
+      projectId: await projectIdOnDisk(root),
+      validation: {
+        ok: false,
+        errors: [...error.issues],
+        diagnostics: error.issues.map(message => ({ ruleId: 'contract-shape' as const, category: 'contract' as const, message }))
+      }
+    };
   }
 }
 

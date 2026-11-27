@@ -65,7 +65,7 @@
   margin: 0;
   color: var(--app-color-muted);
   font: var(--app-type-label);
-  letter-spacing: 0.06em;
+  letter-spacing: calc(var(--app-type-tracking-wide) * 1.5);
   text-align: center;
 }
 
@@ -77,11 +77,11 @@
   color: transparent;
   font-family: var(--app-font-display);
   font-size: var(--app-text-60);
-  font-weight: 800;
-  line-height: 1;
-  letter-spacing: -0.06em;
+  font-weight: var(--app-type-weight-heavy);
+  line-height: calc(var(--app-type-leading-base) - 0.5);
+  letter-spacing: calc(var(--app-type-tracking-tight) * 2);
   text-align: center;
-  text-transform: uppercase;
+  text-transform: var(--app-type-overline-case);
   filter: drop-shadow(0 0 28px var(--app-color-glow));
 }
 
@@ -91,7 +91,7 @@
   justify-content: space-between;
   margin-top: 6px;
   padding: var(--app-space-2) 14px var(--app-space-2) 18px;
-  border: 1px solid var(--app-color-border);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: var(--app-radius-xl);
   background: color-mix(in srgb, var(--app-color-surface) 80%, transparent);
   backdrop-filter: blur(14px);
@@ -107,8 +107,8 @@
 :where([data-blueprint-screen="match"]) .result__place b {
   font-family: var(--app-font-display);
   font-size: var(--app-text-34);
-  font-weight: 800;
-  letter-spacing: -0.05em;
+  font-weight: var(--app-type-weight-heavy);
+  letter-spacing: calc(var(--app-type-tracking-wide) * -1.25);
 }
 
 :where([data-blueprint-screen="match"]) .result__place sup {
@@ -137,7 +137,7 @@
 :where([data-blueprint-screen="match"]) .result__rp b {
   color: var(--app-color-primary);
   font: var(--app-type-code);
-  font-weight: 700;
+  font-weight: var(--app-type-weight-bold);
 }
 
 :where([data-blueprint-screen="match"]) .result__rp small {
@@ -169,8 +169,8 @@
   margin: 0;
   font-family: var(--app-font-display);
   font-size: var(--app-text-13);
-  font-weight: 700;
-  text-transform: uppercase;
+  font-weight: var(--app-type-weight-bold);
+  text-transform: var(--app-type-overline-case);
 }
 
 :where([data-blueprint-screen="match"]) .board__head span {
@@ -216,7 +216,7 @@
 }
 
 [data-blueprint-screen="match"] .match__again-label {
-  font-weight: 700;
+  font-weight: var(--app-type-weight-bold);
 }
 
 [data-blueprint-screen="match"] .match__share {

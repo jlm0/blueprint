@@ -32,7 +32,7 @@
 .row-layout__title {
   overflow: hidden;
   font: var(--app-type-body);
-  font-weight: 500;
+  font-weight: var(--app-type-weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

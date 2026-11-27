@@ -1,6 +1,6 @@
 [data-blueprint-primitive="context-menu"] {
   display: grid;
-  gap: 1px;
+  gap: calc(var(--app-space-1) / 4);
   box-sizing: border-box;
   padding: var(--app-space-1);
   border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);

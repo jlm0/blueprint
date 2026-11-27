@@ -12,6 +12,7 @@
   background: color-mix(in srgb, var(--app-color-surface) var(--app-surface-opacity), transparent);
   -webkit-backdrop-filter: var(--app-surface-blur);
   backdrop-filter: var(--app-surface-blur);
+  box-shadow: var(--app-shadow-sm);
   cursor: pointer;
 }
 
@@ -31,7 +32,7 @@
 
 [data-blueprint-primitive="back-button"]:focus-visible {
   outline: var(--app-stroke-width-focus) var(--app-stroke-style) var(--app-color-focus-ring);
-  outline-offset: 2px;
+  outline-offset: var(--app-stroke-width-focus);
 }
 
 [data-blueprint-primitive="back-button"][data-blueprint-size="sm"] {

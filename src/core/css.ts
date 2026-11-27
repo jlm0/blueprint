@@ -251,6 +251,7 @@ const COLOR_KEYWORDS: ReadonlySet<string> = new Set([
 const SELECTOR_ALTERNATIVES = new Set([':is', ':where', ':matches', ':any', ':-webkit-any', ':-moz-any']);
 const SELECTOR_CONDITIONS: ReadonlySet<string> = new Set([':not', ':has']);
 const LENGTH_FUNCTIONS = new Set(['calc', 'clamp', 'max', 'min']);
+const RELATIVE_COLOR_FUNCTIONS = new Set(['rgb', 'rgba', 'hsl', 'hsla', 'hwb', 'lab', 'lch', 'oklab', 'oklch', 'color']);
 const TRACK_KEYWORDS = new Set(['auto', 'max-content', 'min-content']);
 const FLEX_UNITS = new Set(['fr']);
 const REPEAT_COUNT_KEYWORDS = new Set(['auto-fill', 'auto-fit']);
@@ -267,9 +268,58 @@ const EASING_KEYWORDS = new Set(['ease', 'ease-in', 'ease-in-out', 'ease-out', '
 const EASING_FUNCTIONS = new Set(['cubic-bezier', 'linear', 'steps']);
 const FONT_SHORTHAND_LEAD = new Set(['bold', 'bolder', 'condensed', 'expanded', 'italic', 'lighter', 'normal', 'oblique', 'small-caps']);
 const STROKE_STYLE_KEYWORDS = new Set(['none', 'hidden', 'dotted', 'dashed', 'solid', 'double', 'groove', 'ridge', 'inset', 'outset']);
+const VISIBLE_LINE_STYLE_KEYWORDS = new Set(['dotted', 'dashed', 'solid', 'double', 'groove', 'ridge', 'inset', 'outset']);
+const BORDER_WIDTH_KEYWORDS = new Set(['thin', 'medium', 'thick']);
+const CSS_WIDE_KEYWORDS = new Set(['inherit', 'initial', 'unset', 'revert', 'revert-layer']);
+const MATH_FUNCTIONS = new Set([
+  'calc', 'min', 'max', 'clamp', 'abs', 'sign', 'round', 'mod', 'rem', 'pow', 'sqrt', 'hypot', 'log', 'exp',
+  'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2'
+]);
+const MATH_KEYWORDS = new Set(['nearest', 'up', 'down', 'to-zero', 'e', 'pi', 'infinity', '-infinity', 'nan']);
 const FONT_CASING_KEYWORDS = new Set(['none', 'uppercase', 'lowercase', 'capitalize', 'full-width', 'full-size-kana']);
+const TEXT_TRANSFORM_UNTOKENIZED_KEYWORDS = new Set(['uppercase', 'lowercase', 'capitalize', 'full-width', 'full-size-kana', 'math-auto']);
 const FONT_WEIGHT_KEYWORDS = new Set(['bold', 'bolder', 'lighter']);
+const FONT_WEIGHT_UNTOKENIZED_KEYWORDS = new Set(['normal', 'bold', 'bolder', 'lighter']);
 const SURFACE_FILTER_PERCENT_OR_NUMBER = new Set(['brightness', 'contrast', 'grayscale', 'invert', 'opacity', 'saturate', 'sepia']);
+const SPACING_EDGE_NAMES = ['top', 'right', 'bottom', 'left', 'inline', 'block'] as const;
+const STRICT_SPACING_PROPERTIES = new Set([
+  'gap',
+  'row-gap',
+  'column-gap',
+  '--blueprint-container-padding',
+  ...['margin', 'padding'].flatMap(base => [
+    base,
+    ...SPACING_EDGE_NAMES.flatMap(edge => [`${base}-${edge}`, `${base}-${edge}-start`, `${base}-${edge}-end`])
+  ])
+]);
+const STRICT_RADIUS_PROPERTIES = new Set([
+  'border-radius',
+  '--blueprint-container-radius',
+  '--blueprint-default-radius',
+  ...['top', 'bottom', 'start', 'end'].flatMap(block => ['left', 'right', 'start', 'end'].map(inline => `border-${block}-${inline}-radius`))
+]);
+const STRICT_STROKE_SHORTHAND_PROPERTIES = new Set([
+  'border',
+  'outline',
+  'column-rule',
+  ...SPACING_EDGE_NAMES.flatMap(edge => [`border-${edge}`, `border-${edge}-start`, `border-${edge}-end`])
+]);
+const STRICT_STROKE_WIDTH_PROPERTIES = new Set([
+  'border-width',
+  'outline-width',
+  'outline-offset',
+  'stroke-width',
+  'text-decoration-thickness',
+  'column-rule-width',
+  ...SPACING_EDGE_NAMES.flatMap(edge => [`border-${edge}-width`, `border-${edge}-start-width`, `border-${edge}-end-width`])
+]);
+const STRICT_STROKE_STYLE_PROPERTIES = new Set([
+  'border-style',
+  'outline-style',
+  'column-rule-style',
+  ...SPACING_EDGE_NAMES.flatMap(edge => [`border-${edge}-style`, `border-${edge}-start-style`, `border-${edge}-end-style`])
+]);
+const STRICT_SHADOW_PROPERTIES = new Set(['box-shadow', 'text-shadow']);
 
 const sheets = new Map<string, CssSheet>();
 
@@ -376,10 +426,14 @@ function readLiterals(nodes: valueParser.Node[], declaration: CssDeclaration): v
     }
     for (const [length] of node.value.matchAll(LENGTH_IN_WORD)) declaration.lengths.push(length);
     if (node.type === 'function' && !isTokenReference(node)) {
-      if (COLOR_FUNCTION_NAME.test(node.value)) declaration.hasColorLiteral = true;
+      if (COLOR_FUNCTION_NAME.test(node.value) && !isRelativeColorFromVariable(node)) declaration.hasColorLiteral = true;
       readLiterals(node.nodes, declaration);
     }
   }
+}
+
+export function isPaintingCssProperty(property: string): boolean {
+  return paintsColor(property);
 }
 
 function paintsColor(property: string): boolean {
@@ -395,11 +449,278 @@ function readVariables(nodes: valueParser.Node[], variables: string[]): void {
   }
 }
 
+/** Extracts custom property names referenced with `var()` in a CSS value or token expression. */
+export function readCssVariables(value: string): string[] {
+  const variables: string[] = [];
+  try {
+    readVariables(valueParser(value).nodes, variables);
+  } catch {
+    return [];
+  }
+  return variables;
+}
+
 /** A function in a fallback can hold a literal, so a `var()` counts as a reference only when each such function is one too. */
 function isTokenReference(node: valueParser.FunctionNode): boolean {
   const name = node.value.toLowerCase();
   if (name.endsWith('url')) return true;
   return name.endsWith('var') && node.nodes.every(child => child.type !== 'function' || isTokenReference(child));
+}
+
+function isRelativeColorFromVariable(node: valueParser.Node): boolean {
+  if (node.type !== 'function' || node.unclosed || !RELATIVE_COLOR_FUNCTIONS.has(node.value.toLowerCase())) return false;
+  const args = node.nodes.filter(child => child.type !== 'space' && child.type !== 'comment');
+  return (
+    args.length >= 5 &&
+    args[0].type === 'word' &&
+    args[0].value.toLowerCase() === 'from' &&
+    args[1].type === 'function' &&
+    isVariable(args[1]) &&
+    isTokenReference(args[1])
+  );
+}
+
+function isZeroLengthOrNumber(node: valueParser.Node): boolean {
+  if (node.type !== 'word') return false;
+  const parsed = valueParser.unit(node.value);
+  if (parsed === false || Number(parsed.number) !== 0) return false;
+  const unit = parsed.unit.toLowerCase();
+  return unit === '' || unit === '%' || LENGTH_UNITS.has(unit);
+}
+
+function isTokenVarCall(node: valueParser.Node): boolean {
+  return node.type === 'function' && !node.unclosed && node.value.toLowerCase().endsWith('var') && isTokenReference(node);
+}
+
+function isTokenMathNode(node: valueParser.Node, options: { allowPercent: boolean }): boolean {
+  if (node.type !== 'function' || node.unclosed || !MATH_FUNCTIONS.has(node.value.toLowerCase())) return false;
+  let hasVar = false;
+  const walk = (children: valueParser.Node[]): boolean => {
+    for (const child of children) {
+      if (child.type === 'space' || child.type === 'comment') continue;
+      if (child.type === 'div') {
+        if (child.value === ',' || child.value === '/') continue;
+        return false;
+      }
+      if (child.type === 'function') {
+        if (isTokenVarCall(child)) {
+          hasVar = true;
+          continue;
+        }
+        const name = child.value.toLowerCase();
+        if (!child.unclosed && (name === '' || MATH_FUNCTIONS.has(name))) {
+          if (!walk(child.nodes)) return false;
+          continue;
+        }
+        return false;
+      }
+      if (child.type === 'word') {
+        const lower = child.value.toLowerCase();
+        if (lower === '+' || lower === '-' || lower === '*' || lower === '/' || MATH_KEYWORDS.has(lower)) continue;
+        if (isZeroLengthOrNumber(child) || isPlainNumber(child)) continue;
+        if (options.allowPercent && isPercentage(child)) continue;
+        return false;
+      }
+      return false;
+    }
+    return true;
+  };
+  return walk(node.nodes) && hasVar;
+}
+
+function hasColorLiteralInTree(nodes: valueParser.Node[]): boolean {
+  for (const node of nodes) {
+    if (node.type === 'word') {
+      if (HEX_COLOR.test(node.value) || COLOR_NAMES.has(node.value.toLowerCase())) return true;
+    } else if (node.type === 'function') {
+      if (node.value.toLowerCase() === 'var' && isTokenReference(node)) continue;
+      if (COLOR_FUNCTION_NAME.test(node.value) && !isRelativeColorFromVariable(node)) return true;
+      if (hasColorLiteralInTree(node.nodes)) return true;
+    }
+  }
+  return false;
+}
+
+function isTokenColorExpression(node: valueParser.Node): boolean {
+  if (node.type !== 'function' || node.unclosed) return false;
+  const lower = node.value.toLowerCase();
+  if (lower === 'color-mix') return isColorMix(node) && !hasColorLiteralInTree(node.nodes);
+  return isRelativeColorFromVariable(node) && !hasColorLiteralInTree(node.nodes);
+}
+
+function stripImportant(value: string): string {
+  return value.replace(IMPORTANT, '').trim();
+}
+
+export type UntokenizedStyleCategory = 'spacing' | 'radius' | 'stroke' | 'shadow' | 'typography';
+
+export interface UntokenizedStyleValue {
+  category: UntokenizedStyleCategory;
+  part: string;
+}
+
+/** Checks `font-size` values so only `var()`, `inherit`, or valid math over tokens are accepted. */
+export function isTokenizedFontSizeValue(value: string): boolean {
+  const stripped = stripImportant(value);
+  if (!stripped) return false;
+  try {
+    const nodes = significantNodes(stripped);
+    if (nodes.length !== 1) return false;
+    const [only] = nodes;
+    if (only.type === 'word') return only.value.toLowerCase() === 'inherit';
+    return isTokenVarCall(only) || isTokenMathNode(only, { allowPercent: false });
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Inspects non-color governed CSS declarations for untokenized values, respecting scope rules
+ * (screens permit spacing composition literals unless restated, while reusables enforce strict spacing too).
+ */
+export function findUntokenizedStyleValue(
+  property: string,
+  value: string,
+  options: { strictSpacing: boolean }
+): UntokenizedStyleValue | undefined {
+  const stripped = stripImportant(value);
+  if (!stripped) return undefined;
+  let nodes: valueParser.Node[];
+  try {
+    nodes = significantNodes(stripped);
+  } catch {
+    return undefined;
+  }
+  if (nodes.length === 0) return undefined;
+  if (nodes.length === 1 && nodes[0].type === 'word' && CSS_WIDE_KEYWORDS.has(nodes[0].value.toLowerCase())) {
+    return undefined;
+  }
+
+  if (STRICT_SPACING_PROPERTIES.has(property)) {
+    if (!options.strictSpacing) return undefined;
+    const allowAuto = property.startsWith('margin');
+    const allowNormal = property.endsWith('gap');
+    for (const node of nodes) {
+      if (isTokenReferenceNode(node) || isTokenMathNode(node, { allowPercent: true }) || isZeroLengthOrNumber(node)) continue;
+      if (node.type === 'word') {
+        const lower = node.value.toLowerCase();
+        if ((allowAuto && lower === 'auto') || (allowNormal && lower === 'normal')) continue;
+      }
+      return { category: 'spacing', part: valueParser.stringify(node) };
+    }
+    return undefined;
+  }
+
+  if (STRICT_RADIUS_PROPERTIES.has(property)) {
+    for (const node of nodes) {
+      if (node.type === 'div' && node.value === '/') continue;
+      if (isTokenReferenceNode(node) || isTokenMathNode(node, { allowPercent: false }) || isZeroLengthOrNumber(node)) continue;
+      return { category: 'radius', part: valueParser.stringify(node) };
+    }
+    return undefined;
+  }
+
+  if (STRICT_STROKE_SHORTHAND_PROPERTIES.has(property)) {
+    for (const node of nodes) {
+      if (isTokenReferenceNode(node) || isTokenMathNode(node, { allowPercent: false }) || isZeroLengthOrNumber(node) || isTokenColorExpression(node)) {
+        continue;
+      }
+      if (node.type === 'word') {
+        const lower = node.value.toLowerCase();
+        if (lower === 'none' || lower === 'hidden' || lower === 'transparent' || COLOR_KEYWORDS.has(lower)) continue;
+        if (BORDER_WIDTH_KEYWORDS.has(lower) || VISIBLE_LINE_STYLE_KEYWORDS.has(lower) || lower === 'auto') {
+          return { category: 'stroke', part: valueParser.stringify(node) };
+        }
+      }
+      return { category: 'stroke', part: valueParser.stringify(node) };
+    }
+    return undefined;
+  }
+
+  if (STRICT_STROKE_WIDTH_PROPERTIES.has(property)) {
+    const isTextDecoration = property === 'text-decoration-thickness';
+    for (const node of nodes) {
+      if (isTokenReferenceNode(node) || isTokenMathNode(node, { allowPercent: false }) || isZeroLengthOrNumber(node)) continue;
+      if (isTextDecoration && node.type === 'word') {
+        const lower = node.value.toLowerCase();
+        if (lower === 'auto' || lower === 'from-font') continue;
+      }
+      return { category: 'stroke', part: valueParser.stringify(node) };
+    }
+    return undefined;
+  }
+
+  if (STRICT_STROKE_STYLE_PROPERTIES.has(property)) {
+    for (const node of nodes) {
+      if (isTokenReferenceNode(node)) continue;
+      if (node.type === 'word') {
+        const lower = node.value.toLowerCase();
+        if (lower === 'none' || lower === 'hidden') continue;
+        if (VISIBLE_LINE_STYLE_KEYWORDS.has(lower) || lower === 'auto') {
+          return { category: 'stroke', part: valueParser.stringify(node) };
+        }
+      }
+      return { category: 'stroke', part: valueParser.stringify(node) };
+    }
+    return undefined;
+  }
+
+  if (STRICT_SHADOW_PROPERTIES.has(property)) {
+    if (nodes.length === 1 && nodes[0].type === 'word' && nodes[0].value.toLowerCase() === 'none') return undefined;
+    const allowInset = property === 'box-shadow';
+    for (const segment of commaSegments(stripped)) {
+      for (const node of segment) {
+        if (isTokenReferenceNode(node) || isTokenMathNode(node, { allowPercent: false }) || isZeroLengthOrNumber(node) || isTokenColorExpression(node)) {
+          continue;
+        }
+        if (node.type === 'word') {
+          const lower = node.value.toLowerCase();
+          if (lower === 'none' || lower === 'transparent' || COLOR_KEYWORDS.has(lower) || (allowInset && lower === 'inset')) continue;
+        }
+        return { category: 'shadow', part: valueParser.stringify(node) };
+      }
+    }
+    return undefined;
+  }
+
+  if (property === 'font-weight') {
+    for (const node of nodes) {
+      if (isTokenReferenceNode(node) || isTokenMathNode(node, { allowPercent: false })) continue;
+      if (node.type === 'word' && FONT_WEIGHT_UNTOKENIZED_KEYWORDS.has(node.value.toLowerCase())) {
+        return { category: 'typography', part: valueParser.stringify(node) };
+      }
+      return { category: 'typography', part: valueParser.stringify(node) };
+    }
+    return undefined;
+  }
+
+  if (property === 'line-height' || property === 'letter-spacing') {
+    for (const node of nodes) {
+      if (isTokenReferenceNode(node) || isTokenMathNode(node, { allowPercent: false }) || isZeroLengthOrNumber(node)) continue;
+      if (node.type === 'word' && node.value.toLowerCase() === 'normal') continue;
+      return { category: 'typography', part: valueParser.stringify(node) };
+    }
+    return undefined;
+  }
+
+  if (property === 'text-transform') {
+    for (const node of nodes) {
+      if (isTokenReferenceNode(node)) continue;
+      if (node.type === 'word') {
+        const lower = node.value.toLowerCase();
+        if (lower === 'none') continue;
+        if (TEXT_TRANSFORM_UNTOKENIZED_KEYWORDS.has(lower)) return { category: 'typography', part: valueParser.stringify(node) };
+      }
+      return { category: 'typography', part: valueParser.stringify(node) };
+    }
+    return undefined;
+  }
+
+  return undefined;
+}
+
+function isTokenReferenceNode(node: valueParser.Node): boolean {
+  return node.type === 'function' && isTokenReference(node);
 }
 
 /** `null` means that the sheet does not parse, so no rule can be read from it. */
@@ -827,15 +1148,36 @@ export function isCssColorValue(value: string): boolean {
 
 function isColorNode(node: valueParser.Node): boolean {
   if (node.type === 'function' && node.value.toLowerCase() === 'color-mix') return isColorMix(node);
+  if (node.type === 'function' && isRelativeColorFunction(node)) return true;
   if (node.type !== 'word' && node.type !== 'function') return false;
   if (node.type === 'word' && COLOR_KEYWORDS.has(node.value.toLowerCase())) return true;
   return parseColor(valueParser.stringify(node)) !== undefined;
 }
 
+function isRelativeColorFunction(node: valueParser.FunctionNode): boolean {
+  if (node.unclosed || !RELATIVE_COLOR_FUNCTIONS.has(node.value.toLowerCase())) return false;
+  const args = node.nodes.filter(child => child.type !== 'space' && child.type !== 'comment');
+  if (args.length < 5) return false;
+  if (args[0].type !== 'word' || args[0].value.toLowerCase() !== 'from') return false;
+  if (!isColorNode(args[1]) && !isVariable(args[1])) return false;
+  const rest = args.slice(2);
+  if (!rest.every(arg => arg.type === 'word' || arg.type === 'function' || (arg.type === 'div' && arg.value === '/'))) return false;
+  const channelArgs = rest.filter(arg => !(arg.type === 'div' && arg.value === '/'));
+  return channelArgs.length >= 3 && channelArgs.length <= 5;
+}
+
 function isColorMix(node: valueParser.FunctionNode): boolean {
   const segments = commaSegments(valueParser.stringify(node.nodes));
   if (segments.length !== 3 || segments[0][0]?.value.toLowerCase() !== 'in') return false;
-  return segments.slice(1).every(segment => segment.length <= 2 && segment.length >= 1 && segment.some(isColorNode) && segment.every(part => isColorNode(part) || isPercentage(part)));
+  return segments
+    .slice(1)
+    .every(
+      segment =>
+        segment.length <= 2 &&
+        segment.length >= 1 &&
+        segment.some(part => isColorNode(part) || isVariable(part)) &&
+        segment.every(part => isColorNode(part) || isVariable(part) || isPercentage(part))
+    );
 }
 
 /** A color, or a gradient that `background-image: var()` paints. */
@@ -937,7 +1279,7 @@ export function isCssStrokeValue(value: string): boolean {
   return (node.type === 'word' && STROKE_STYLE_KEYWORDS.has(node.value.toLowerCase())) || isLengthNode(node);
 }
 
-/** A surface opacity percentage (0%-100%), `none`, or a backdrop filter function list. */
+/** A surface opacity percentage (0%-100%), a relative depth step (-0.5 to 0.5), `none`, or a backdrop filter function list. */
 export function isCssSurfaceValue(value: string): boolean {
   const nodes = significantNodes(value);
   if (nodes.length === 0) return false;
@@ -948,6 +1290,10 @@ export function isCssSurfaceValue(value: string): boolean {
       if (parsed === false) return false;
       const numeric = Number(parsed.number);
       return Number.isFinite(numeric) && numeric >= 0 && numeric <= 100;
+    }
+    if (isPlainNumber(only)) {
+      const numeric = Number((only as valueParser.WordNode).value);
+      return Number.isFinite(numeric) && numeric >= -0.5 && numeric <= 0.5;
     }
     if (only.type === 'word' && only.value.toLowerCase() === 'none') return true;
   }
@@ -1088,6 +1434,167 @@ function readFontPlainShorthand(first: valueParser.Node[], sizeIndex: number, re
 
 function isVariable(node: valueParser.Node): boolean {
   return node.type === 'function' && node.value.toLowerCase() === 'var';
+}
+
+/** Replaces CSS `var(--name[, fallback])` calls using `lookup` with cycle protection. */
+export function resolveCssVariables(
+  value: string,
+  lookup: (name: string) => string | undefined,
+  seen: Set<string> = new Set()
+): string {
+  const resolveNodes = (nodes: valueParser.Node[]): string =>
+    nodes
+      .map(node => {
+        if (node.type !== 'function') return valueParser.stringify(node);
+        if (node.value.toLowerCase() === 'var') {
+          const segments = commaSegments(valueParser.stringify(node.nodes));
+          const nameNode = segments[0]?.[0];
+          if (nameNode && nameNode.type === 'word' && nameNode.value.startsWith('--') && !seen.has(nameNode.value)) {
+            const target = lookup(nameNode.value);
+            const nextSeen = new Set(seen);
+            nextSeen.add(nameNode.value);
+            if (target !== undefined) return resolveCssVariables(target, lookup, nextSeen);
+            if (segments.length > 1) {
+              const fallback = segments
+                .slice(1)
+                .map(seg => seg.map(part => valueParser.stringify(part)).join(' '))
+                .join(', ');
+              return resolveCssVariables(fallback, lookup, nextSeen);
+            }
+          }
+        }
+        return `${node.value}(${node.before}${resolveNodes(node.nodes)}${node.after}${node.unclosed ? '' : ')'}`;
+      })
+      .join('');
+  return resolveNodes(valueParser(value).nodes).trim();
+}
+
+/** Parses a static CSS length (or scalar arithmetic on lengths) into pixels. Returns undefined for fluid/viewport expressions. */
+export function parseCssLengthPx(
+  value: string,
+  lookup?: (name: string) => string | undefined
+): number | undefined {
+  const resolved = lookup ? resolveCssVariables(value, lookup) : value;
+  const nodes = significantNodes(resolved);
+  if (nodes.length !== 1) return undefined;
+  return evaluateStaticLengthNode(nodes[0]);
+}
+
+function evaluateStaticLengthNode(node: valueParser.Node): number | undefined {
+  if (node.type === 'word') {
+    const parsed = valueParser.unit(node.value);
+    if (parsed === false) return undefined;
+    const num = Number(parsed.number);
+    if (!Number.isFinite(num)) return undefined;
+    const unit = parsed.unit.toLowerCase();
+    if (unit === '' && num === 0) return 0;
+    if (unit === 'px') return num;
+    if (unit === 'rem' || unit === 'em' || unit === 'pc') return num * 16;
+    if (unit === 'pt') return (num * 96) / 72;
+    if (unit === 'in') return num * 96;
+    if (unit === 'cm') return (num * 96) / 2.54;
+    if (unit === 'mm') return (num * 96) / 25.4;
+    return undefined;
+  }
+  if (node.type !== 'function' || node.unclosed) return undefined;
+  const name = node.value.toLowerCase();
+  if (name === 'min' || name === 'max') {
+    const args = commaSegments(valueParser.stringify(node.nodes));
+    if (args.length === 0) return undefined;
+    const values = args.map(seg => (seg.length === 1 ? evaluateStaticLengthNode(seg[0]) : undefined));
+    if (values.some(item => item === undefined)) return undefined;
+    const nums = values as number[];
+    return name === 'min' ? Math.min(...nums) : Math.max(...nums);
+  }
+  if (name === 'clamp') {
+    const args = commaSegments(valueParser.stringify(node.nodes));
+    if (args.length !== 3) return undefined;
+    const values = args.map(seg => (seg.length === 1 ? evaluateStaticLengthNode(seg[0]) : undefined));
+    if (values.some(item => item === undefined)) return undefined;
+    const [minVal, prefVal, maxVal] = values as [number, number, number];
+    return Math.max(minVal, Math.min(prefVal, maxVal));
+  }
+  if (name === 'calc') {
+    return evaluateStaticCalcNodes(node.nodes.filter(child => child.type !== 'space' && child.type !== 'comment'));
+  }
+  return undefined;
+}
+
+function evaluateStaticCalcNodes(nodes: valueParser.Node[]): number | undefined {
+  if (nodes.length === 1) return evaluateStaticLengthNode(nodes[0]);
+  if (nodes.length === 3 && nodes[1].type === 'word' && (nodes[1].value === '+' || nodes[1].value === '-')) {
+    const left = evaluateStaticLengthNode(nodes[0]);
+    const right = evaluateStaticLengthNode(nodes[2]);
+    if (left === undefined || right === undefined) return undefined;
+    return nodes[1].value === '+' ? left + right : left - right;
+  }
+  return undefined;
+}
+
+/** Parses a line-height token value into a dimensionless ratio against `fontSizePx`. */
+export function parseCssLineHeightRatio(
+  value: string,
+  fontSizePx?: number,
+  lookup?: (name: string) => string | undefined
+): number | undefined {
+  const resolved = lookup ? resolveCssVariables(value, lookup) : value;
+  const nodes = significantNodes(resolved);
+  if (nodes.length !== 1) return undefined;
+  const [only] = nodes;
+  if (only.type === 'word') {
+    if (isPlainNumber(only)) {
+      const numeric = Number(only.value);
+      return Number.isFinite(numeric) && numeric > 0 ? numeric : undefined;
+    }
+    if (isPercentage(only)) {
+      const parsed = valueParser.unit(only.value);
+      if (parsed === false) return undefined;
+      const numeric = Number(parsed.number);
+      return Number.isFinite(numeric) && numeric > 0 ? numeric / 100 : undefined;
+    }
+  }
+  if (fontSizePx !== undefined && fontSizePx > 0) {
+    const px = evaluateStaticLengthNode(only);
+    return px !== undefined && px > 0 ? px / fontSizePx : undefined;
+  }
+  return undefined;
+}
+
+/** Extracts static pixel font size and dimensionless line-height ratio from a typography token value. */
+export function readFontMetrics(
+  value: string,
+  lookup?: (name: string) => string | undefined
+): { fontSizePx?: number; lineHeightRatio?: number } {
+  const resolved = lookup ? resolveCssVariables(value, lookup) : value;
+  const segments = commaSegments(resolved);
+  if (segments.length === 0 || segments[0].length === 0) return {};
+  const first = segments[0];
+  if (segments.length === 1 && first.length === 1) {
+    const form = readFontValue(resolved).form;
+    if (form === 'line-height') {
+      const lineHeightRatio = parseCssLineHeightRatio(resolved);
+      return lineHeightRatio !== undefined ? { lineHeightRatio } : {};
+    }
+    if (form === 'length') {
+      const fontSizePx = evaluateStaticLengthNode(first[0]);
+      return fontSizePx !== undefined ? { fontSizePx } : {};
+    }
+    return {};
+  }
+  const slashIndex = first.findIndex(node => node.type === 'div' && node.value === '/');
+  if (slashIndex >= 1 && slashIndex + 1 < first.length) {
+    const sizeText = valueParser.stringify(first.slice(slashIndex - 1, slashIndex));
+    const lineHeightText = valueParser.stringify(first.slice(slashIndex + 1, slashIndex + 2));
+    const fontSizePx = parseCssLengthPx(sizeText);
+    const lineHeightRatio = parseCssLineHeightRatio(lineHeightText, fontSizePx);
+    return { fontSizePx, lineHeightRatio };
+  }
+  const sizeNode = first.find(node => isLengthNode(node) || isPercentage(node));
+  if (sizeNode) {
+    const fontSizePx = evaluateStaticLengthNode(sizeNode);
+    return { fontSizePx };
+  }
+  return {};
 }
 
 /** `''` for a `var()`, and `undefined` when the nodes cannot name a family. */

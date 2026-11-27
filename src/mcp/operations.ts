@@ -730,8 +730,8 @@ async function readProjectTextFiles(projectRoot: string): Promise<Map<string, st
 }
 
 async function validateOnWorker(bundle: BlueprintProjectBundle, signal?: AbortSignal): Promise<ToolValidation> {
-  const { ok, errors } = await workerProjectValidator.projected(bundle, signal);
-  return { ok, errors };
+  const { ok, errors, diagnostics } = await workerProjectValidator.projected(bundle, signal);
+  return { ok, errors, diagnostics };
 }
 
 /** The response to a tool call that wrote its full JSON to `out`, so a large report does not cross the agent's context. */
@@ -746,7 +746,7 @@ export async function artifactSummary(
   const ok = (output.ok ?? validation?.ok) as boolean | undefined;
   const counts: Record<string, number> = {};
   for (const [key, value] of Object.entries({ ...output, ...readiness })) {
-    if (Array.isArray(value)) counts[key] = value.length;
+    if (key !== 'diagnostics' && Array.isArray(value)) counts[key] = value.length;
   }
   return artifactSummarySchema.parse({
     command,

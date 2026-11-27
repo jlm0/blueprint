@@ -7,9 +7,11 @@
   gap: var(--app-space-2);
   box-sizing: border-box;
   padding: var(--app-space-2) var(--app-space-4) var(--app-space-4);
+  --blueprint-container-radius: var(--app-radius-xl);
+  --blueprint-container-padding: var(--app-space-4);
   border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-bottom: 0;
-  border-radius: var(--app-radius-xl) var(--app-radius-xl) 0 0;
+  border-radius: var(--blueprint-radius-outer) var(--blueprint-radius-outer) 0 0;
   color: var(--app-color-foreground);
   background: color-mix(in srgb, var(--app-color-surface-raised) var(--app-surface-raised-opacity), transparent);
   -webkit-backdrop-filter: var(--app-surface-raised-blur);
@@ -21,8 +23,8 @@
 }
 
 .bottom-sheet__handle {
-  width: 36px;
-  height: 4px;
+  width: var(--app-size-control-md);
+  height: var(--app-space-1);
   margin: 0 auto var(--app-space-1);
   border-radius: var(--app-radius-full);
   background: var(--app-color-border-strong);
@@ -74,7 +76,7 @@
 .bottom-sheet__nav-action:focus-visible,
 .bottom-sheet__primary:focus-visible {
   outline: var(--app-stroke-width-focus) var(--app-stroke-style) var(--app-color-focus-ring);
-  outline-offset: 2px;
+  outline-offset: var(--app-stroke-width-focus);
 }
 
 .bottom-sheet__nav-action svg {
@@ -116,11 +118,12 @@
 .bottom-sheet__primary {
   min-height: var(--app-size-control-md);
   margin: 0;
-  padding: 0 var(--app-space-control-x);
+  padding: var(--app-space-1) var(--app-space-control-x);
   border: var(--app-stroke-width) var(--app-stroke-style) transparent;
   border-radius: var(--app-radius-md);
   color: var(--app-color-on-primary);
   background-color: var(--app-color-primary);
+  box-shadow: var(--app-shadow-sm);
   font: var(--app-type-body);
   font-weight: var(--app-type-label-weight);
   letter-spacing: var(--app-type-label-tracking);

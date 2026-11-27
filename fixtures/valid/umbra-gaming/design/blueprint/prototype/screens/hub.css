@@ -77,14 +77,14 @@
 
 :where([data-blueprint-screen="hub"]) .player__id b {
   font-size: var(--app-text-15);
-  font-weight: 650;
-  letter-spacing: 0.02em;
+  font-weight: calc(var(--app-type-weight-semibold) + 50);
+  letter-spacing: calc(var(--app-type-tracking-wide) / 2);
 }
 
 :where([data-blueprint-screen="hub"]) .player__id span {
   color: var(--app-color-muted);
   font: var(--app-type-label);
-  letter-spacing: 0.04em;
+  letter-spacing: var(--app-type-tracking-wide);
 }
 
 :where([data-blueprint-screen="hub"]) .player__coins {
@@ -93,13 +93,13 @@
   gap: 6px;
   height: 30px;
   padding: 0 var(--app-space-3) 0 10px;
-  border: 1px solid color-mix(in srgb, var(--app-color-foreground) 12%, transparent);
+  border: var(--app-stroke-width) var(--app-stroke-style) color-mix(in srgb, var(--app-color-foreground) 12%, transparent);
   border-radius: var(--app-radius-full);
   background: color-mix(in srgb, var(--app-color-background) 50%, transparent);
   backdrop-filter: blur(12px);
   font: var(--app-type-code);
   font-size: var(--app-text-12);
-  font-weight: 600;
+  font-weight: var(--app-type-weight-semibold);
 }
 
 :where([data-blueprint-screen="hub"]) svg.player__coin {
@@ -125,8 +125,8 @@
   margin: 0;
   color: var(--app-color-primary);
   font: var(--app-type-label);
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  letter-spacing: calc(var(--app-type-tracking-wide) * 4);
+  text-transform: var(--app-type-overline-case);
 }
 
 :where([data-blueprint-screen="hub"]) .season__dot {
@@ -134,17 +134,17 @@
   height: 6px;
   border-radius: var(--app-radius-full);
   background: var(--app-color-primary);
-  box-shadow: 0 0 0 3px var(--app-color-glow);
+  box-shadow: 0 0 0 var(--app-stroke-width-accent) var(--app-color-glow);
 }
 
 :where([data-blueprint-screen="hub"]) .season__title {
   margin: 0 0 var(--app-space-3);
   font-family: var(--app-font-display);
   font-size: var(--app-text-42);
-  font-weight: 800;
-  line-height: 1;
-  letter-spacing: -0.05em;
-  text-transform: uppercase;
+  font-weight: var(--app-type-weight-heavy);
+  line-height: calc(var(--app-type-leading-base) - 0.5);
+  letter-spacing: calc(var(--app-type-tracking-wide) * -1.25);
+  text-transform: var(--app-type-overline-case);
 }
 
 :where([data-blueprint-screen="hub"]) .squad {
@@ -175,9 +175,9 @@
   margin: 0;
   font-family: var(--app-font-display);
   font-size: var(--app-text-14);
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  text-transform: uppercase;
+  font-weight: var(--app-type-weight-bold);
+  letter-spacing: calc(var(--app-type-tracking-tight) / 3);
+  text-transform: var(--app-type-overline-case);
 }
 
 :where([data-blueprint-screen="hub"]) .challenges__head span {
@@ -204,8 +204,8 @@
   grid-template-columns: repeat(5, 1fr);
   height: 64px;
   padding: 6px;
-  border: 1px solid color-mix(in srgb, var(--app-color-foreground) 9%, transparent);
-  border-radius: 22px;
+  border: var(--app-stroke-width) var(--app-stroke-style) color-mix(in srgb, var(--app-color-foreground) 9%, transparent);
+  border-radius: calc(var(--app-radius-xl) + var(--app-radius-md) - var(--app-stroke-width-strong));
   background: color-mix(in srgb, var(--app-color-surface) 78%, transparent);
   box-shadow: var(--app-shadow-lg);
   backdrop-filter: blur(20px);
@@ -240,7 +240,7 @@
   height: 20px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.7;
+  stroke-width: calc(var(--app-stroke-width) * 1.7);
   stroke-linejoin: round;
   stroke-linecap: round;
 }
@@ -248,7 +248,7 @@
 :where([data-blueprint-screen="hub"]) .tabbar__item.is-active {
   color: var(--app-color-on-primary);
   background: var(--app-color-primary);
-  box-shadow: 0 0 24px -4px var(--app-color-glow);
+  box-shadow: 0 0 var(--app-space-6) calc(var(--app-space-1) * -1) var(--app-color-glow);
 }
 
 :where([data-blueprint-screen="hub"]) :where(.tabbar__item).is-active svg.tabbar__glyph {
@@ -275,7 +275,7 @@
 [data-blueprint-screen="hub"] .skel--pass,
 [data-blueprint-screen="hub"] .skel--event,
 [data-blueprint-screen="hub"] .skel__row {
-  border: 1px solid var(--app-color-border);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   background: var(--app-color-surface);
 }
 
@@ -314,14 +314,14 @@
   grid-auto-flow: column;
   height: 30px;
   padding: 0 var(--app-space-3) 0 6px;
-  border: 1px solid color-mix(in srgb, var(--app-color-foreground) 12%, transparent);
+  border: var(--app-stroke-width) var(--app-stroke-style) color-mix(in srgb, var(--app-color-foreground) 12%, transparent);
   border-radius: var(--app-radius-full);
   background: color-mix(in srgb, var(--app-color-background) 60%, transparent);
   backdrop-filter: blur(12px);
   color: var(--app-color-muted);
   font: var(--app-type-label);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: calc(var(--app-type-tracking-wide) * 2);
+  text-transform: var(--app-type-overline-case);
 }
 
 [data-blueprint-screen="hub"][data-blueprint-state="loading"] .squad__item {

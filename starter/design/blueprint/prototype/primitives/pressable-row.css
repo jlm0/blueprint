@@ -30,9 +30,12 @@
   gap: var(--app-space-row);
   box-sizing: border-box;
   padding: var(--app-space-3);
+  --blueprint-default-radius: var(--app-radius-lg);
+  --blueprint-container-padding: var(--app-space-3);
   border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
-  border-radius: var(--app-radius-lg);
+  border-radius: var(--blueprint-radius-outer);
   color: var(--app-color-foreground);
+  box-shadow: var(--app-shadow-sm);
   font: var(--app-type-body);
   letter-spacing: var(--app-type-body-tracking);
   text-transform: var(--app-type-body-case);
@@ -98,7 +101,7 @@
 
 [data-blueprint-primitive="pressable-row"]:focus-visible {
   outline: var(--app-stroke-width-focus) var(--app-stroke-style) var(--app-color-focus-ring);
-  outline-offset: 2px;
+  outline-offset: var(--app-stroke-width-focus);
 }
 
 [data-blueprint-primitive="pressable-row"][data-blueprint-variant~="group-first"] {

@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import * as z from 'zod/v4';
 import { collectDesignFindings } from '../../src/core/findings';
+import { collectFoundationHygiene } from '../../src/core/foundation-hygiene';
 import { compilePrototypeDocument } from '../../src/prototype/compiler';
 import {
   INSPO_DIRECTION_FIELDS,
@@ -383,6 +384,7 @@ async function readerCrashes(copy: string, files: readonly string[]): Promise<st
         attempt(() => validateProjectReadiness(loaded));
         attempt(() => listBoundaryReferences(loaded));
         attempt(() => collectDesignFindings(loaded));
+        attempt(() => collectFoundationHygiene(loaded));
         attempt(() => collectProseAdvisories(loaded));
         attempt(() => queryPrototypeOnly(loaded));
         const targets = [

@@ -1,11 +1,15 @@
 [data-blueprint-primitive="toast"] {
   display: inline-flex;
+  max-width: 100%;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--app-space-3);
   box-sizing: border-box;
   padding: var(--app-space-3) var(--app-space-4);
+  --blueprint-container-radius: var(--app-radius-lg);
+  --blueprint-container-padding: var(--app-space-3);
   border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
-  border-radius: var(--app-radius-lg);
+  border-radius: var(--blueprint-radius-outer);
   color: var(--app-color-foreground);
   background: color-mix(in srgb, var(--app-color-surface-raised) var(--app-surface-raised-opacity), transparent);
   -webkit-backdrop-filter: var(--app-surface-raised-blur);
@@ -30,10 +34,6 @@
 
 [data-blueprint-primitive="toast"][data-blueprint-variant~="destructive"] .toast__dot {
   background: var(--app-color-destructive);
-}
-
-.toast__label {
-  white-space: nowrap;
 }
 
 .toast__action {

@@ -1,8 +1,8 @@
 [data-blueprint-component="amount-field"] {
   display: grid;
   gap: var(--app-space-2);
-  padding-bottom: 14px;
-  border-bottom: 1.5px solid var(--app-color-foreground);
+  padding-bottom: calc(var(--app-space-3) + var(--app-space-1) / 2);
+  border-bottom: calc(var(--app-stroke-width) * 1.5) var(--app-stroke-style-divider) var(--app-color-foreground);
 }
 
 .amount-field__label {
@@ -17,20 +17,20 @@
   font: var(--app-type-display);
   font-size: var(--app-text-84);
   font-variant-numeric: tabular-nums lining-nums;
-  line-height: 1;
-  letter-spacing: -0.03em;
+  line-height: calc(var(--app-type-leading-base) - 0.4);
+  letter-spacing: calc(var(--app-type-tracking-tight) * 1.5);
 }
 
 .amount-field__value b {
-  font-weight: 400;
+  font-weight: var(--app-type-weight-regular);
 }
 
 .amount-field__currency {
-  margin-right: 0.06em;
+  margin-right: calc(var(--app-type-tracking-wide) * 1.5);
   color: var(--app-color-muted);
   font-size: var(--app-text-0-5em);
   align-self: flex-start;
-  line-height: 1.3;
+  line-height: calc(var(--app-type-leading-base) - 0.1);
 }
 
 .amount-field__cents {
@@ -68,12 +68,12 @@
 
 [data-blueprint-component="amount-field"][data-blueprint-state="error"] .amount-field__hint {
   color: var(--app-color-destructive);
-  font-weight: 500;
+  font-weight: var(--app-type-weight-medium);
 }
 
 [data-blueprint-component="amount-field"][data-blueprint-size="compact"] {
   justify-items: center;
-  gap: 10px;
+  gap: calc(var(--app-space-2) + var(--app-space-1) / 2);
   padding-bottom: 0;
   border-bottom: 0;
   text-align: center;
@@ -85,7 +85,7 @@
 
 [data-blueprint-component="amount-field"][data-blueprint-size="compact"] .amount-field__foot {
   flex-direction: column-reverse;
-  gap: 10px;
+  gap: calc(var(--app-space-2) + var(--app-space-1) / 2);
 }
 
 [data-blueprint-component="amount-field"][data-blueprint-variant~="unlabeled"] .amount-field__label {

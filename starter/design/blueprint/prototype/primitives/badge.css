@@ -3,7 +3,7 @@
   align-items: center;
   gap: var(--app-space-1);
   box-sizing: border-box;
-  padding: 2px var(--app-space-2);
+  padding: calc(var(--app-space-1) / 2) var(--app-space-2);
   border: var(--app-stroke-width) var(--app-stroke-style) transparent;
   border-radius: var(--app-radius-full);
   color: var(--app-color-on-primary);
@@ -24,7 +24,9 @@
 
 [data-blueprint-primitive="badge"][data-blueprint-variant~="secondary"] {
   color: var(--app-color-on-secondary);
-  background: var(--app-color-secondary);
+  background: color-mix(in srgb, var(--app-color-secondary) var(--app-surface-opacity), transparent);
+  -webkit-backdrop-filter: var(--app-surface-blur);
+  backdrop-filter: var(--app-surface-blur);
 }
 
 [data-blueprint-primitive="badge"][data-blueprint-variant~="tonal"],

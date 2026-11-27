@@ -1,5 +1,5 @@
-import { parseOpaqueColor } from '../core/color';
-import { colorRolePairs, contrastRatio } from '../core/contrast-lint';
+import { deriveSurfaceLadder, parseOpaqueColor } from '../core/color';
+import { colorRolePairs, contrastRatio, resolveBackgroundContrastRgb } from '../core/contrast-lint';
 import { isCssLengthValue, readFontValue } from '../core/css';
 import type { CanvasProjectBundle, DesignToken, TokenGroup } from '../core/types';
 import { createDocumentPage, createDocumentSection } from './document-page';
@@ -200,6 +200,10 @@ function renderSurfaceVisual(visual: HTMLElement, value: string): void {
   const trimmed = value.trim();
   if (trimmed.endsWith('%')) {
     pane.style.backgroundColor = `color-mix(in srgb, var(--bp-sample-swatch-bg) ${trimmed}, transparent)`;
+  } else if (/^-?(?:\d+\.?\d*|\.\d+)$/.test(trimmed)) {
+    const numeric = Number(trimmed);
+    const base = numeric < 0 ? 'var(--app-color-surface, #ffffff)' : 'var(--app-color-surface, #18181b)';
+    pane.style.backgroundColor = `oklch(from ${base} clamp(0, calc(l + ${trimmed}), 1) c h)`;
   } else {
     pane.style.backgroundColor = 'color-mix(in srgb, var(--bp-sample-swatch-bg) 72%, transparent)';
     pane.style.backdropFilter = value;
@@ -237,22 +241,38 @@ const SURFACE_LADDER_ROLES = [
 ];
 
 function createSurfaceLadder(tokenIndex: TokenIndex): HTMLElement | undefined {
-  const steps = SURFACE_LADDER_ROLES.flatMap(styleRef => {
+  const tokenLookup = (name: string): string | undefined => tokenIndex.byStyleRef.get(name)?.token.value;
+  const baseSurfaceRecord = tokenIndex.byStyleRef.get('--app-color-surface');
+  const stepRecord = tokenIndex.byStyleRef.get('--app-surface-depth-step');
+  const derivedByLevel = new Map(
+    baseSurfaceRecord
+      ? deriveSurfaceLadder(baseSurfaceRecord.token.value, stepRecord?.token.value, tokenLookup).map(entry => [entry.level, entry.css])
+      : []
+  );
+
+  const steps: Array<{ record?: NonNullable<ReturnType<TokenIndex['byStyleRef']['get']>>; label: string; value: string }> = [];
+  for (let index = 0; index < SURFACE_LADDER_ROLES.length; index += 1) {
+    const styleRef = SURFACE_LADDER_ROLES[index];
     const record = tokenIndex.byStyleRef.get(styleRef);
-    const value = resolvedColor(tokenIndex, styleRef);
-    return record && value ? [{ record, value }] : [];
-  });
+    const value = record ? resolvedColor(tokenIndex, styleRef) : undefined;
+    if (record && value) {
+      steps.push({ record, label: `${record.token.name} · ${record.token.value}`, value });
+    } else if (index >= 1 && derivedByLevel.has(index)) {
+      const derivedCss = derivedByLevel.get(index) as string;
+      steps.push({ label: `Surface ${index} · ${derivedCss}`, value: derivedCss });
+    }
+  }
   if (steps.length < 2) {
     return undefined;
   }
   const ladder = el('section', 'token-ladder');
   ladder.append(el('h3', 'bp-chrome-specimen-title token-group-title', 'Surface ladder'));
   let parent: HTMLElement = ladder;
-  for (const { record, value } of steps) {
+  for (const { record, label, value } of steps) {
     const step = el('div', 'token-ladder-step');
     step.style.background = value;
-    step.append(el('span', 'token-ladder-label', `${record.token.name} · ${record.token.value}`));
-    setTokenHook(step, record, 'color-ladder-step');
+    step.append(el('span', 'token-ladder-label', label));
+    if (record) setTokenHook(step, record, 'color-ladder-step');
     parent.append(step);
     parent = step;
   }
@@ -261,6 +281,12 @@ function createSurfaceLadder(tokenIndex: TokenIndex): HTMLElement | undefined {
 
 function createContrastPairs(tokenIndex: TokenIndex): HTMLElement | undefined {
   const list = el('div', 'token-pairs-list');
+  const tokenLookup = (name: string): string | undefined => tokenIndex.byStyleRef.get(name)?.token.value;
+  const canvasBackgroundValue = resolvedColor(tokenIndex, '--app-color-background');
+  const surfaceOpacityRecord = tokenIndex.byStyleRef.get('--app-surface-opacity');
+  const surfaceOpacityValue = surfaceOpacityRecord
+    ? resolveTokenReferences(tokenIndex, surfaceOpacityRecord.token.value)
+    : undefined;
   for (const pair of colorRolePairs) {
     const foreground = tokenIndex.byStyleRef.get(pair.foreground);
     const background = tokenIndex.byStyleRef.get(pair.background);
@@ -269,15 +295,17 @@ function createContrastPairs(tokenIndex: TokenIndex): HTMLElement | undefined {
     if (!foreground || !background || !foregroundValue || !backgroundValue) {
       continue;
     }
+    const resolvedBg = resolveBackgroundContrastRgb(pair.background, backgroundValue, surfaceOpacityValue, canvasBackgroundValue, tokenLookup);
     const row = el('div', 'token-pair');
     row.dataset.tokenPair = `${pair.foreground} on ${pair.background}`;
     const sample = el('span', 'token-pair-sample', pair.minimum === 3 ? '' : 'Aa');
     sample.dataset.pairKind = pair.minimum === 3 ? 'indicator' : 'text';
-    sample.style.background = backgroundValue;
+    sample.style.background = resolvedBg && resolvedBg.displayValue !== backgroundValue
+      ? `rgb(${resolvedBg.rgb.join(', ')})`
+      : backgroundValue;
     sample.style.color = foregroundValue;
-    const foregroundRgb = parseOpaqueColor(foregroundValue);
-    const backgroundRgb = parseOpaqueColor(backgroundValue);
-    const ratio = foregroundRgb && backgroundRgb ? contrastRatio(foregroundRgb, backgroundRgb) : undefined;
+    const foregroundRgb = parseOpaqueColor(foregroundValue, tokenLookup);
+    const ratio = foregroundRgb && resolvedBg ? contrastRatio(foregroundRgb, resolvedBg.rgb) : undefined;
     const verdict = el('span', 'token-pair-ratio');
     if (ratio === undefined) {
       verdict.textContent = 'not measured';

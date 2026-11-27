@@ -62,7 +62,7 @@
 
 .select__list {
   display: none;
-  gap: 1px;
+  gap: calc(var(--app-space-1) / 4);
   padding: var(--app-space-1);
   border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: var(--app-radius-md);

@@ -6,14 +6,14 @@
   gap: var(--app-space-10);
   height: 64px;
   padding: 0 var(--app-space-8);
-  border-bottom: 1px solid var(--app-color-border);
+  border-bottom: var(--app-stroke-width) var(--app-stroke-style-divider) var(--app-color-border);
   background: var(--app-color-background);
 }
 
 .web-header__brand {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: calc(var(--app-space-2) + var(--app-space-1) / 2);
   color: var(--app-color-foreground);
   text-decoration: none;
 }

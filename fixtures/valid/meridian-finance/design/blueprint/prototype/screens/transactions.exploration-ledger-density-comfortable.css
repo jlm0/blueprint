@@ -39,7 +39,7 @@
   margin: 0;
   font: var(--app-type-display);
   font-size: var(--app-text-48);
-  letter-spacing: -0.02em;
+  letter-spacing: var(--app-type-tracking-tight);
 }
 
 :where([data-blueprint-screen="transactions"]) .ledger-page__title p {
@@ -55,7 +55,7 @@
 
 :where([data-blueprint-screen="transactions"]) .ledger-page__totals div {
   padding-left: var(--app-space-4);
-  border-left: 1px solid var(--app-color-border-strong);
+  border-left: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border-strong);
 }
 
 :where([data-blueprint-screen="transactions"]) .ledger-page__totals dt {
@@ -66,9 +66,9 @@
 :where([data-blueprint-screen="transactions"]) .ledger-page__totals dd {
   margin: 2px 0 0;
   font-size: var(--app-text-18);
-  font-weight: 550;
+  font-weight: calc(var(--app-type-weight-medium) + 50);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
+  letter-spacing: calc(var(--app-type-tracking-tight) / 2);
 }
 
 :where([data-blueprint-screen="transactions"]) .ledger-page__totals .is-in {
@@ -102,7 +102,7 @@
   align-content: start;
   min-height: 0;
   overflow: hidden;
-  border: 1px solid var(--app-color-border);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: var(--app-radius-lg);
   background: var(--app-color-surface);
 }
@@ -129,7 +129,7 @@
   grid-template-columns: 64px minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.8fr) 150px;
   align-items: center;
   min-height: 38px;
-  border-bottom: 1px solid var(--app-color-border-strong);
+  border-bottom: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border-strong);
   color: var(--app-color-muted);
   background: var(--app-color-surface-2);
   font: var(--app-type-label);
@@ -149,18 +149,18 @@
   align-items: center;
   min-height: 34px;
   padding-left: var(--app-space-3);
-  border-bottom: 1px solid var(--app-color-border);
+  border-bottom: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   color: var(--app-color-muted);
   background: var(--app-color-surface-2);
   font: var(--app-type-code);
   font-size: var(--app-text-11);
-  letter-spacing: 0.02em;
+  letter-spacing: calc(var(--app-type-tracking-wide) / 2);
 }
 
 :where([data-blueprint-screen="transactions"]) .ledger__group span:last-child {
   padding-right: var(--app-space-3);
   color: var(--app-color-foreground);
-  font-weight: 600;
+  font-weight: var(--app-type-weight-semibold);
   text-align: right;
 }
 
@@ -192,7 +192,7 @@
   font: var(--app-type-code);
   font-size: var(--app-text-9-5);
   font-style: normal;
-  font-weight: 600;
+  font-weight: var(--app-type-weight-semibold);
 }
 
 :where([data-blueprint-screen="transactions"]) .ledger__muted {
@@ -200,7 +200,7 @@
 }
 
 :where([data-blueprint-screen="transactions"]) .ledger__amount {
-  font-weight: 550;
+  font-weight: calc(var(--app-type-weight-medium) + 50);
 }
 
 :where([data-blueprint-screen="transactions"]) .ledger__amount--in {
@@ -222,7 +222,7 @@
   gap: var(--app-space-5);
   overflow: hidden;
   padding: 18px 28px var(--app-space-6);
-  border-left: 1px solid var(--app-color-border);
+  border-left: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   background: var(--app-color-surface);
 }
 
@@ -236,8 +236,8 @@
   color: var(--app-color-muted);
   font: var(--app-type-code);
   font-size: var(--app-text-11);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  letter-spacing: calc(var(--app-type-tracking-wide) * 1.5);
+  text-transform: var(--app-type-overline-case);
 }
 
 [data-blueprint-screen="transactions"] .detail__bar .detail__button {
@@ -285,8 +285,8 @@
   font: var(--app-type-display);
   font-size: var(--app-text-60);
   font-variant-numeric: tabular-nums lining-nums;
-  line-height: 1;
-  letter-spacing: -0.025em;
+  line-height: calc(var(--app-type-leading-base) - 0.4);
+  letter-spacing: calc(var(--app-type-tracking-tight) * 1.25);
 }
 
 :where([data-blueprint-screen="transactions"]) .detail__amount span {
@@ -301,7 +301,7 @@
   display: grid;
   margin: 0;
   padding: var(--app-space-4) 0 0;
-  border-top: 1px solid var(--app-color-border);
+  border-top: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   list-style: none;
 }
 
@@ -342,7 +342,7 @@
 }
 
 :where([data-blueprint-screen="transactions"]) .detail__timeline b {
-  font-weight: 500;
+  font-weight: var(--app-type-weight-medium);
 }
 
 :where([data-blueprint-screen="transactions"]) .detail__timeline span {
@@ -354,14 +354,14 @@
 :where([data-blueprint-screen="transactions"]) .detail__facts {
   display: grid;
   margin: 0;
-  border-top: 1px solid var(--app-color-border);
+  border-top: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
 }
 
 :where([data-blueprint-screen="transactions"]) .detail__facts div {
   display: flex;
   justify-content: space-between;
   padding: 10px 0;
-  border-bottom: 1px solid var(--app-color-border);
+  border-bottom: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
 }
 
 :where([data-blueprint-screen="transactions"]) .detail__facts dt {
@@ -370,7 +370,7 @@
 
 :where([data-blueprint-screen="transactions"]) .detail__facts dd {
   margin: 0;
-  font-weight: 500;
+  font-weight: var(--app-type-weight-medium);
 }
 
 :where([data-blueprint-screen="transactions"]) .detail__facts a {

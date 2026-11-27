@@ -56,7 +56,19 @@ const COMPILER_VARIABLES: ReadonlySet<string> = new Set([
   '--blueprint-safe-area-right',
   '--blueprint-safe-area-bottom',
   '--blueprint-safe-area-left',
+  '--blueprint-container-radius',
+  '--blueprint-container-padding',
+  '--blueprint-default-radius',
+  '--blueprint-radius-outer',
+  '--blueprint-radius-inner',
   '--brand-accent'
+]);
+
+/** Compiler coupling inputs that reusable and screen stylesheets write so nested containers derive concentric radii. */
+const WRITABLE_COMPILER_PROPERTIES: ReadonlySet<string> = new Set([
+  '--blueprint-container-radius',
+  '--blueprint-container-padding',
+  '--blueprint-default-radius'
 ]);
 /** The properties that place an element in its parent. They set nothing that the element draws. */
 const LAYOUT_PROPERTIES: ReadonlySet<string> = new Set([
@@ -359,7 +371,7 @@ function checkLocalCustomProperties(context: StyleContext): StyleRuleIssue[] {
   forEachSheet(context, (styleRef, css, label) => {
     const reported = new Set<string>();
     for (const declaration of listCssDeclarations(css)) {
-      if (!declaration.property.startsWith('--') || reported.has(declaration.property)) continue;
+      if (!declaration.property.startsWith('--') || WRITABLE_COMPILER_PROPERTIES.has(declaration.property) || reported.has(declaration.property)) continue;
       reported.add(declaration.property);
       issues.push({
         rule: 'local-custom-property',

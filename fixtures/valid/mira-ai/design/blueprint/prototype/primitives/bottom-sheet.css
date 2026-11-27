@@ -74,7 +74,7 @@
 .bottom-sheet__nav-action:focus-visible,
 .bottom-sheet__primary:focus-visible {
   outline: var(--app-stroke-width-focus) var(--app-stroke-style) var(--app-color-focus-ring);
-  outline-offset: 2px;
+  outline-offset: var(--app-stroke-width-focus);
 }
 
 .bottom-sheet__nav-action svg {

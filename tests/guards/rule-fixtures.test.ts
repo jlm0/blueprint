@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 import { CONTRACT_RULES, type ContractRule } from '../../src/core/contract-rules';
 import { loadProjectFromFs } from '../../src/core/load';
 import { migrateProjectFiles } from '../../src/core/migrate';
-import type { ValidationResult } from '../../src/core/types';
+import type { ValidationResult, ValidationRuleId } from '../../src/core/types';
 import { validateProject } from '../../src/prototype/validate-project';
 import { withProjectCopy } from '../support/project-copies';
 
@@ -191,6 +191,8 @@ class Project {
 
 interface RuleCase {
   rule: ContractRule;
+  /** Underlying rule identifier emitted on the diagnostic when a guard fixture exercises another rule through a shared path. */
+  expectedRuleId?: ValidationRuleId;
   /** The small edit that this rule must refuse. */
   mustFail: (project: Project) => Promise<void>;
   /** The exact error text. */
@@ -234,6 +236,12 @@ const RULE_CASES: readonly RuleCase[] = [
     mustFail: project => project.css(`${ROOT} { padding: 16px; }`),
     error: 'screen.home prototype/screens/home.css padding: "16px" restates token --app-space-4; use var(--app-space-4) or declare the literal in prototype.localValueExceptions. Fix: replace "16px" with var(--app-space-4) in prototype/screens/home.css. Or add { "property": "padding", "value": "16px", "reason": "<why>" } to prototype.localValueExceptions.',
     control: project => project.css(`${ROOT} { padding: 17px; }`)
+  },
+  {
+    rule: 'untokenized-value',
+    mustFail: project => project.css(`${ROOT} { border-radius: 5px; }`),
+    error: 'screen.home prototype/screens/home.css border-radius: "5px" uses an untokenized radius value (5px); use var() of a radius token or a mathematical expression of tokens or declare the literal in prototype.localValueExceptions. Fix: replace "5px" with var() of a radius token or a token math expression in prototype/screens/home.css. Or add { "property": "border-radius", "value": "5px", "reason": "<why>" } to prototype.localValueExceptions.',
+    control: project => project.css(`${ROOT} { border-radius: calc(var(--app-radius-sm) + var(--app-stroke-width)); }`)
   },
   {
     rule: 'raw-font-family',
@@ -300,6 +308,7 @@ const RULE_CASES: readonly RuleCase[] = [
   },
   {
     rule: 'whole-value-exception',
+    expectedRuleId: 'literal-color',
     mustFail: async project => {
       await project.css(`${ROOT} { color: #123456; }`);
       await project.homeScreen(screen => {
@@ -442,6 +451,7 @@ const RULE_CASES: readonly RuleCase[] = [
   },
   {
     rule: 'exploration-candidate',
+    expectedRuleId: 'important',
     fixture: MERIDIAN,
     mustFail: project => project.css(`${TRANSACTIONS_ROOT} { margin: 0 !important; }`, LEDGER_CANDIDATE_CSS),
     error: `exploration.ledger-density candidate.comfortable: screen.transactions ${LEDGER_CANDIDATE_CSS} margin: "0 !important" uses !important. Fix: delete !important from this declaration in ${LEDGER_CANDIDATE_CSS}.`,
@@ -662,6 +672,36 @@ const RULE_CASES: readonly RuleCase[] = [
     control: project => project.token('space-1', token => {
       token.media = [{ query: '(min-width: 600px)', value: '8px' }];
     })
+  },
+  {
+    rule: 'scale-monotonicity',
+    mustFail: project => project.token('space-2', token => {
+      token.value = '20px';
+    }),
+    error: 'token-group.space --app-space-3 (12px, 12px) steps below --app-space-2 (20px, 20px). Fix: increase --app-space-3 or decrease --app-space-2 in tokens.json so the ordered scale stays monotonic.',
+    control: project => project.token('space-2', token => {
+      token.value = '10px';
+    })
+  },
+  {
+    rule: 'typography-line-height',
+    mustFail: project => project.token('body-line-height', token => {
+      token.value = '0.9';
+    }),
+    error: 'token-group.typography --app-type-body-line-height (0.9) has line-height ratio 0.9 for the body tier; readable body text stays between 1.3 and 2. Fix: set the line-height of --app-type-body-line-height in tokens.json to a value between 1.3 and 2.',
+    control: project => project.token('body-line-height', token => {
+      token.value = '1.6';
+    })
+  },
+  {
+    rule: 'surface-progression',
+    mustFail: project => project.token('depth-step', token => {
+      token.value = '0.02';
+    }),
+    error: 'token-group.color --app-color-surface-2 (OKLCH L 1) does not progress monotonically darker from --app-color-surface (OKLCH L 1). Fix: adjust --app-surface-depth-step (negative, such as -0.021) or update --app-color-surface-2 in tokens.json so nested surfaces separate cleanly in OKLCH lightness.',
+    control: project => project.token('depth-step', token => {
+      token.value = '-0.03';
+    })
   }
 ];
 
@@ -677,6 +717,11 @@ describe('contract rule table', () => {
       assert.match(item.error, /Fix: /);
       assert.equal(result.ok, false);
       assert.deepEqual(result.errors, [...result.contractErrors, ...result.styleErrors]);
+      assert.deepEqual(result.diagnostics.map(diagnostic => diagnostic.message), result.errors);
+      const diagnostic = result.diagnostics.find(itemDiagnostic => itemDiagnostic.message === item.error);
+      assert.ok(diagnostic, `missing diagnostic for ${item.rule}`);
+      assert.equal(diagnostic.ruleId, item.expectedRuleId ?? item.rule);
+      assert.equal(diagnostic.category, item.stopsCanvas ? 'contract' : 'style');
       if (item.stopsCanvas) {
         assert.ok(result.contractErrors.includes(item.error), `${item.rule} must stop the canvas`);
       } else if (!item.lockedName) {
@@ -761,7 +806,12 @@ const EXTRA_CASES: readonly ExtraCase[] = [
       screen.prototype.localValueExceptions = [{ property: 'padding', value: '16px 17px', reason: 'This whole value is local to the art.' }];
     });
   } },
-  { name: 'a unique composition length stays legal', edit: project => project.css(`${ROOT} { width: 321px; gap: 13px; }`) },
+  { name: 'a unique composition length stays legal on a screen', edit: project => project.css(`${ROOT} { width: 321px; gap: 13px; }`) },
+  { name: 'an untokenized spacing literal fails inside a primitive', edit: project => project.css('[data-blueprint-primitive="icon"] { gap: 13px; }', 'prototype/primitives/icon.css'), error: 'uses an untokenized spacing value (13px)' },
+  { name: 'relative oklch color from a token variable stays legal', edit: project => project.css(`${ROOT} { background: oklch(from var(--app-color-surface) calc(l - 0.04) c h); }`) },
+  { name: 'math expressions combining tokens stay legal', edit: project => project.css('[data-blueprint-primitive="icon"] { padding: calc(var(--app-space-1) / 2); border-radius: max(0px, var(--app-radius-md) - var(--app-space-1)); }', 'prototype/primitives/icon.css') },
+  { name: 'math expressions smuggling raw non-zero lengths fail', edit: project => project.css('[data-blueprint-primitive="icon"] { padding: calc(var(--app-space-1) + 5px); }', 'prototype/primitives/icon.css'), error: 'uses an untokenized spacing value' },
+  { name: 'visual chrome on a screen rejects raw weight, shadow, and border style', edit: project => project.css(`${ROOT} { font-weight: 600; }`), error: 'uses an untokenized typography value (600)' },
   { name: '!important fails in a primitive sheet too', edit: project => project.css('[data-blueprint-primitive="icon"] { margin: 0 !important; }', 'prototype/primitives/icon.css'), error: 'uses !important' },
   { name: 'a selector of a primitive sheet starts at its root', edit: project => project.css('.stray { margin: 0; }', 'prototype/primitives/icon.css'), error: 'does not start at the root of primitive "icon"' },
   { name: 'a :where() branch outside the root fails', edit: project => project.css(`:where(${ROOT}, .stray) .part { margin: 0; }`), error: 'does not start at the root of screen "home"' },

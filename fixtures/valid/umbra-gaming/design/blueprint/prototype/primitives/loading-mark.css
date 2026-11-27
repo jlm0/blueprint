@@ -16,7 +16,7 @@
 .loading-mark__track,
 .loading-mark__sweep {
   fill: none;
-  stroke-width: 2.4;
+  stroke-width: calc(var(--app-stroke-width) * 2.4);
 }
 
 .loading-mark__track {

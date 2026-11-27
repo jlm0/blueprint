@@ -63,7 +63,7 @@
   right: 12px;
   width: 7px;
   height: 7px;
-  border: 1.5px solid var(--app-color-background);
+  border: calc(var(--app-stroke-width) * 1.5) var(--app-stroke-style) var(--app-color-background);
   border-radius: var(--app-radius-full);
   background: var(--app-color-accent);
   content: '';
@@ -107,7 +107,7 @@
   padding: var(--app-space-4) var(--app-space-5) 0;
   border-radius: var(--app-radius-xl) var(--app-radius-xl) 0 0;
   background: var(--app-color-surface);
-  box-shadow: 0 -1px 0 var(--app-color-border);
+  box-shadow: 0 calc(var(--app-stroke-width) * -1) 0 var(--app-color-border);
   flex: 1;
 }
 
@@ -142,7 +142,7 @@
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   padding: 10px var(--app-space-3) calc(var(--blueprint-safe-area-bottom) + 2px);
-  border-top: 1px solid var(--app-color-border);
+  border-top: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   background: color-mix(in srgb, var(--app-color-surface) 92%, transparent);
   backdrop-filter: blur(12px);
 }

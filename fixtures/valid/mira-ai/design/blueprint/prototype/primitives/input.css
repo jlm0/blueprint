@@ -72,7 +72,7 @@
   display: inline-block;
   width: var(--app-stroke-width-focus);
   height: 1.1em;
-  margin-left: 1px;
+  margin-left: var(--app-stroke-width);
   background: var(--app-color-foreground);
   opacity: 0;
   vertical-align: text-bottom;

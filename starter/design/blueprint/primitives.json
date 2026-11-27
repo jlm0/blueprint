@@ -749,6 +749,7 @@
       },
       "tokenGroupIds": [
         "color",
+        "space",
         "shape",
         "stroke",
         "size",
@@ -1963,7 +1964,8 @@
       "tokenGroupIds": [
         "color",
         "space",
-        "shape"
+        "shape",
+        "typography"
       ],
       "tokenRoles": {
         "color.border": "fill",
@@ -3232,6 +3234,7 @@
         "color",
         "space",
         "shape",
+        "stroke",
         "typography",
         "motion"
       ],

@@ -5,8 +5,10 @@ import { describe, it } from 'node:test';
 import { listCssDeclarations } from '../../src/core/css';
 import { loadProjectFromFs } from '../../src/core/load';
 import { collectProseAdvisories } from '../../src/core/prose-advisories';
+import { axisIds } from '../../src/core/reusable-contract';
 import { compilePrototypeDocument } from '../../src/prototype/compiler';
 import { validateProject } from '../../src/prototype/validate-project';
+import { applyReferenceFoundation, loadReferenceFoundationSuites } from '../support/reference-foundations';
 
 const starterRoot = 'starter/design/blueprint';
 
@@ -32,6 +34,7 @@ describe('starter foundations and tokenized primitives', () => {
       'surface.blur',
       'surface.raised-opacity',
       'surface.raised-blur',
+      'surface.depth-step',
       'typography.font-display',
       'typography.font-body',
       'typography.font-mono'
@@ -70,65 +73,56 @@ describe('starter foundations and tokenized primitives', () => {
             assert.match(decl.value, /--app-stroke-width/, `${file} ${decl.property}: ${decl.value} must read a stroke width token`);
           }
         }
-        if (decl.property === 'box-shadow' && decl.value !== 'var(--app-shadow-sm)' && decl.value !== 'var(--app-shadow-md)' && decl.value !== 'var(--app-shadow-lg)') {
+        if (decl.property === 'box-shadow' && decl.value !== 'none' && decl.value !== 'var(--app-shadow-sm)' && decl.value !== 'var(--app-shadow-md)' && decl.value !== 'var(--app-shadow-lg)') {
           assert.match(decl.value, /--app-stroke-width/, `${file} box-shadow: ${decl.value} must read a stroke token`);
         }
       }
     }
   });
 
-  it('restyles primitives across brutalist, retro, glassmorphic, and heavy typographic directions via tokens alone', async () => {
+  it('validates and compiles all 33 unmodified starter primitives across all 4 reference foundation suites', async () => {
     const starter = await loadProjectFromFs(starterRoot);
-    const setToken = (bundle: typeof starter, groupId: string, tokenId: string, value: string): void => {
-      const token = bundle.tokens.tokenGroups.find(group => group.id === groupId)?.tokens.find(candidate => candidate.id === tokenId);
-      assert.ok(token, `missing token ${groupId}.${tokenId}`);
-      token.value = value;
+    const suites = await loadReferenceFoundationSuites();
+    assert.equal(suites.length, 4);
+
+    const expectedSnippets: Record<string, readonly string[]> = {
+      glassmorphic: ['--app-surface-opacity: 68%;', '--app-surface-blur: blur(18px) saturate(165%);'],
+      retro: ['--app-stroke-style: double;', '--app-stroke-style-divider: dashed;', '--app-font-display: Georgia, serif;'],
+      brutalist: ['--app-stroke-width: 3px;', '--app-radius-full: 0px;', '--app-type-label-case: uppercase;'],
+      'heavy-typographic': ['--app-type-display-size: 54px;', '--app-type-display-weight: 900;', '--app-shadow-sm: none;']
     };
 
-    const brutalist = structuredClone(starter);
-    setToken(brutalist, 'stroke', 'width', '3px');
-    setToken(brutalist, 'stroke', 'width-focus', '4px');
-    setToken(brutalist, 'stroke', 'style', 'solid');
-    setToken(brutalist, 'shape', 'radius-sm', '0px');
-    setToken(brutalist, 'shape', 'radius-md', '0px');
-    setToken(brutalist, 'shape', 'radius-lg', '0px');
-    setToken(brutalist, 'shape', 'shadow-md', '6px 6px 0 #18181b');
-    setToken(brutalist, 'typography', 'label-weight', '800');
-    setToken(brutalist, 'typography', 'label-case', 'uppercase');
-    setToken(brutalist, 'typography', 'label-tracking', '0.08em');
+    for (const suite of suites) {
+      const bundle = applyReferenceFoundation(starter, suite);
+      const validation = validateProject(bundle);
+      assert.equal(validation.ok, true, `${suite.id} foundation should validate cleanly:\n${validation.errors.join('\n')}`);
+      assert.deepEqual(validation.errors, []);
+      assert.deepEqual(validation.diagnostics, []);
 
-    const retro = structuredClone(starter);
-    setToken(retro, 'stroke', 'width', '2px');
-    setToken(retro, 'stroke', 'style', 'double');
-    setToken(retro, 'stroke', 'style-divider', 'dashed');
-    setToken(retro, 'typography', 'font-display', 'Georgia, serif');
-    setToken(retro, 'typography', 'font-body', 'Verdana, sans-serif');
-    retro.brand?.fonts.push({ family: 'Georgia', source: 'system', assets: [] }, { family: 'Verdana', source: 'system', assets: [] });
-
-    const glassmorphic = structuredClone(starter);
-    setToken(glassmorphic, 'surface', 'opacity', '72%');
-    setToken(glassmorphic, 'surface', 'blur', 'blur(16px) saturate(160%)');
-    setToken(glassmorphic, 'surface', 'raised-opacity', '64%');
-    setToken(glassmorphic, 'surface', 'raised-blur', 'blur(24px)');
-
-    const editorial = structuredClone(starter);
-    setToken(editorial, 'typography', 'display-size', '48px');
-    setToken(editorial, 'typography', 'display-weight', '800');
-    setToken(editorial, 'typography', 'display-line-height', '1');
-    setToken(editorial, 'typography', 'display-tracking', '-0.03em');
-    setToken(editorial, 'typography', 'display-case', 'uppercase');
-
-    for (const [name, bundle, expectedCssTokens] of [
-      ['brutalist', brutalist, ['--app-stroke-width: 3px;', '--app-type-label-case: uppercase;']],
-      ['retro', retro, ['--app-stroke-style: double;', '--app-stroke-style-divider: dashed;', '--app-font-display: Georgia, serif;']],
-      ['glassmorphic', glassmorphic, ['--app-surface-opacity: 72%;', '--app-surface-blur: blur(16px) saturate(160%);']],
-      ['editorial', editorial, ['--app-type-display-weight: 800;', '--app-type-display-tracking: -0.03em;']]
-    ] as const) {
-      assert.deepEqual(validateProject(bundle).errors, [], `${name} theme should validate cleanly`);
-      const buttonHtml = compilePrototypeDocument({ bundle, target: { kind: 'primitive', id: 'button' } }).html;
-      const cardHtml = compilePrototypeDocument({ bundle, target: { kind: 'primitive', id: 'card' } }).html;
-      for (const snippet of expectedCssTokens) {
-        assert.ok(buttonHtml.includes(snippet) && cardHtml.includes(snippet), `${name} should emit ${snippet}`);
+      assert.deepEqual(bundle.primitives, starter.primitives, `${suite.id} must not modify primitives.json`);
+      for (const primitive of bundle.primitives.primitives) {
+        const sourceRef = primitive.prototype.source;
+        assert.equal(bundle.prototypeSourceContents[sourceRef], starter.prototypeSourceContents[sourceRef], `${suite.id} modified ${sourceRef}`);
+        for (const styleRef of primitive.prototype.styles) {
+          assert.equal(bundle.prototypeSourceContents[styleRef], starter.prototypeSourceContents[styleRef], `${suite.id} modified ${styleRef}`);
+        }
+        for (const variant of axisIds(primitive.variants)) {
+          for (const size of axisIds(primitive.sizes)) {
+            for (const state of axisIds(primitive.states)) {
+              const { html } = compilePrototypeDocument({
+                bundle,
+                target: { kind: 'primitive', id: primitive.id },
+                variant,
+                size,
+                state
+              });
+              assert.ok(html.includes(`data-blueprint-primitive="${primitive.id}"`), `${suite.id}/${primitive.id} failed to render`);
+              for (const snippet of expectedSnippets[suite.id]) {
+                assert.ok(html.includes(snippet), `${suite.id}/${primitive.id} should emit ${snippet}`);
+              }
+            }
+          }
+        }
       }
     }
   });

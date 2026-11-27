@@ -1,5 +1,5 @@
 import { parseOpaqueColor, relativeLuminance } from '../core/color';
-import { contrastRatio } from '../core/contrast-lint';
+import { contrastRatio, resolveBackgroundContrastRgb } from '../core/contrast-lint';
 import { listCssFontFaces, rewriteCssUrls } from '../core/css';
 import type { CanvasProjectBundle } from '../core/types';
 import { acceptedAssetRef, prototypeAssetUrl } from '../prototype/compiler';
@@ -64,9 +64,19 @@ function chromeThemeFromTokens(bundle: CanvasProjectBundle): { colors?: Record<s
   if (mono) shape['--bp-chrome-font-mono'] = mono;
 
   const background = color('background');
-  const surface = color('surface') ?? background;
   const foreground = color('foreground');
-  if (!background || !surface || !foreground) return { shape };
+  if (!background || !foreground) return { shape };
+  const surfaceRaw = resolvedColor(tokenIndex, '--app-color-surface');
+  const surfaceOpacity = tokenValue('--app-surface-opacity');
+  const resolvedSurface = surfaceRaw
+    ? resolveBackgroundContrastRgb('--app-color-surface', surfaceRaw, surfaceOpacity, background.value)
+    : undefined;
+  const surface = surfaceRaw && resolvedSurface
+    ? {
+        value: resolvedSurface.displayValue === surfaceRaw ? surfaceRaw : `rgb(${resolvedSurface.rgb.join(', ')})`,
+        rgb: resolvedSurface.rgb
+      }
+    : background;
   if (contrastRatio(foreground.rgb, background.rgb) < 4.5 || contrastRatio(foreground.rgb, surface.rgb) < 4.5) return { shape };
 
   const fg = foreground.value;

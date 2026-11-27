@@ -1,5 +1,6 @@
 [data-blueprint-primitive="tabs"] {
   display: flex;
+  flex-wrap: wrap;
   align-items: stretch;
   gap: var(--app-space-1);
   box-sizing: border-box;

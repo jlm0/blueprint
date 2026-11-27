@@ -3,8 +3,10 @@
   gap: var(--app-space-2);
   box-sizing: border-box;
   padding: var(--app-space-5);
+  --blueprint-container-radius: var(--app-radius-xl);
+  --blueprint-container-padding: var(--app-space-5);
   border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
-  border-radius: var(--app-radius-xl);
+  border-radius: var(--blueprint-radius-outer);
   color: var(--app-color-foreground);
   background: color-mix(in srgb, var(--app-color-surface-raised) var(--app-surface-raised-opacity), transparent);
   -webkit-backdrop-filter: var(--app-surface-raised-blur);
@@ -32,6 +34,7 @@
 
 .alert-dialog__actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--app-space-2);
   margin-top: var(--app-space-3);
@@ -40,11 +43,14 @@
 .alert-dialog__action {
   min-height: var(--app-size-control-sm);
   margin: 0;
-  padding: 0 var(--app-space-3);
+  padding: var(--app-space-1) var(--app-space-3);
   border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border-strong);
   border-radius: var(--app-radius-md);
   color: var(--app-color-foreground);
   background-color: color-mix(in srgb, var(--app-color-surface) var(--app-surface-opacity), transparent);
+  -webkit-backdrop-filter: var(--app-surface-blur);
+  backdrop-filter: var(--app-surface-blur);
+  box-shadow: var(--app-shadow-sm);
   font: var(--app-type-body);
   font-weight: var(--app-type-label-weight);
   letter-spacing: var(--app-type-label-tracking);
@@ -73,5 +79,5 @@
 
 .alert-dialog__action:focus-visible {
   outline: var(--app-stroke-width-focus) var(--app-stroke-style) var(--app-color-focus-ring);
-  outline-offset: 2px;
+  outline-offset: var(--app-stroke-width-focus);
 }

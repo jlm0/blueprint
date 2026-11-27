@@ -4,7 +4,7 @@
   gap: var(--app-space-5);
   margin: 0;
   padding: var(--app-space-6);
-  border: 1px solid var(--app-color-border);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: var(--app-radius-xl);
   background: var(--app-color-surface);
 }
@@ -18,7 +18,7 @@
 
 :where([data-blueprint-component="cashflow-chart"]) .cashflow__titles {
   display: grid;
-  gap: 6px;
+  gap: calc(var(--app-space-1) * 1.5);
 }
 
 :where([data-blueprint-component="cashflow-chart"]) .cashflow__eyebrow {
@@ -30,8 +30,8 @@
   font: var(--app-type-display);
   font-size: var(--app-text-40);
   font-variant-numeric: tabular-nums lining-nums;
-  line-height: 1;
-  letter-spacing: -0.02em;
+  line-height: calc(var(--app-type-leading-base) - 0.4);
+  letter-spacing: var(--app-type-tracking-tight);
 }
 
 :where([data-blueprint-component="cashflow-chart"]) .cashflow__caption {
@@ -43,7 +43,7 @@
 :where([data-blueprint-component="cashflow-chart"]) .cashflow__plot {
   position: relative;
   min-height: 200px;
-  padding: 0 0 22px 44px;
+  padding: 0 0 calc(var(--app-space-5) + var(--app-space-1) / 2) calc(var(--app-space-10) + var(--app-space-1));
 }
 
 :where([data-blueprint-component="cashflow-chart"]) .cashflow__scale {
@@ -57,7 +57,7 @@
 :where([data-blueprint-component="cashflow-chart"]) .cashflow__scale i {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: calc(var(--app-space-2) + var(--app-space-1) / 2);
   color: var(--app-color-muted);
   font: var(--app-type-code);
   font-size: var(--app-text-10);
@@ -77,7 +77,7 @@
 }
 
 :where([data-blueprint-component="cashflow-chart"]) .cashflow__scale i:nth-child(2) {
-  padding-left: 22px;
+  padding-left: calc(var(--app-space-5) + var(--app-space-1) / 2);
 }
 
 :where([data-blueprint-component="cashflow-chart"]) .cashflow__months {
@@ -85,7 +85,7 @@
   display: grid;
   height: 100%;
   grid-template-columns: repeat(12, 1fr);
-  gap: 10px;
+  gap: calc(var(--app-space-2) + var(--app-space-1) / 2);
   margin: 0;
   padding: 0 var(--app-space-2);
   list-style: none;
@@ -118,12 +118,12 @@
 }
 
 :where([data-blueprint-component="cashflow-chart"]) .cashflow__in::before {
-  border-radius: 2px 2px 0 0;
+  border-radius: calc(var(--app-radius-sm) / 2) calc(var(--app-radius-sm) / 2) 0 0;
   background: color-mix(in srgb, var(--app-color-foreground) 78%, var(--app-color-surface));
 }
 
 :where([data-blueprint-component="cashflow-chart"]) .cashflow__out::before {
-  border-radius: 0 0 2px 2px;
+  border-radius: 0 0 calc(var(--app-radius-sm) / 2) calc(var(--app-radius-sm) / 2);
   background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--app-color-foreground) 22%, transparent) 0 1px, transparent 1px 4px), color-mix(in srgb, var(--app-color-foreground) 7%, var(--app-color-surface));
 }
 
@@ -138,7 +138,7 @@
 :where([data-blueprint-component="cashflow-chart"]) .cashflow__months b {
   position: absolute;
   left: 50%;
-  padding: 2px 6px;
+  padding: calc(var(--app-space-1) / 2) calc(var(--app-space-1) * 1.5);
   border-radius: var(--app-radius-sm);
   color: var(--app-color-on-primary);
   background: var(--app-color-foreground);
@@ -155,7 +155,7 @@
 :where([data-blueprint-component="cashflow-chart"]) .cashflow__out b {
   color: var(--app-color-accent);
   background: var(--app-color-surface);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--app-color-accent) 40%, transparent);
+  box-shadow: inset 0 0 0 var(--app-stroke-width) color-mix(in srgb, var(--app-color-accent) 40%, transparent);
 }
 
 :where([data-blueprint-component="cashflow-chart"]) .cashflow__months em {
@@ -172,7 +172,7 @@
 
 :where([data-blueprint-component="cashflow-chart"]) .cashflow__months .is-current em {
   color: var(--app-color-foreground);
-  font-weight: 600;
+  font-weight: var(--app-type-weight-semibold);
 }
 
 :where([data-blueprint-component="cashflow-chart"]) .cashflow__legend {
@@ -192,7 +192,7 @@
 :where([data-blueprint-component="cashflow-chart"]) .cashflow__key {
   width: 10px;
   height: 10px;
-  border-radius: 2px;
+  border-radius: calc(var(--app-radius-sm) / 2);
 }
 
 :where([data-blueprint-component="cashflow-chart"]) .cashflow__key--in {
@@ -201,7 +201,7 @@
 
 :where([data-blueprint-component="cashflow-chart"]) .cashflow__key--out {
   background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--app-color-foreground) 30%, transparent) 0 1px, transparent 1px 3px), color-mix(in srgb, var(--app-color-foreground) 7%, var(--app-color-surface));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--app-color-foreground) 18%, transparent);
+  box-shadow: inset 0 0 0 var(--app-stroke-width) color-mix(in srgb, var(--app-color-foreground) 18%, transparent);
 }
 
 [data-blueprint-component="cashflow-chart"][data-blueprint-size="compact"] {

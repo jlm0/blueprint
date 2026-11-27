@@ -28,7 +28,7 @@
   gap: var(--app-space-row);
   box-sizing: border-box;
   padding: var(--app-space-3);
-  border: 1px solid var(--app-color-border);
+  border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: var(--app-radius-lg);
   color: var(--app-color-foreground);
   font: var(--app-type-body);
@@ -62,7 +62,7 @@
 .pressable-row__title {
   overflow: hidden;
   font: var(--app-type-body);
-  font-weight: 500;
+  font-weight: var(--app-type-weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -89,8 +89,8 @@
 }
 
 [data-blueprint-primitive="pressable-row"]:focus-visible {
-  outline: 2px solid var(--app-color-focus-ring);
-  outline-offset: 2px;
+  outline: var(--app-stroke-width-strong) var(--app-stroke-style) var(--app-color-focus-ring);
+  outline-offset: var(--app-stroke-width-focus);
 }
 
 [data-blueprint-primitive="pressable-row"][data-blueprint-variant~="group-first"] {

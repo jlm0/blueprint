@@ -1,4 +1,5 @@
-import type { BlueprintProjectBundle } from './types';
+import type { BlueprintProjectBundle, ValidationIssue } from './types';
+import { validationMessages } from './validation-rules';
 
 /** The one schema every structured file and saved record of a project carries; tools refuse a project on any other until `migrate` runs. */
 export const BLUEPRINT_SCHEMA_VERSION = '3.1.0';
@@ -44,15 +45,32 @@ export function newerSchemaVersionError(file: string, version: unknown): string 
     'Fix: update Blueprint to a release that reads this schema, then call the tool again. Do not edit schemaVersion by hand.';
 }
 
+/** One issue per structured file or saved record that is not on the current schema; `validate` reports them, `serve` shows a notice, and the other tools refuse until `migrate` runs. */
+export function schemaVersionIssues(bundle: VersionedBundle): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  for (const [file, version] of fileSchemaVersions(bundle)) {
+    if (version === BLUEPRINT_SCHEMA_VERSION) continue;
+    if (isNewerSchemaVersion(version)) {
+      issues.push({
+        ruleId: 'schema-version-newer',
+        location: file,
+        message: newerSchemaVersionError(file, version)
+      });
+    } else {
+      issues.push({
+        ruleId: 'schema-version-outdated',
+        location: file,
+        message: `${file} is on schema "${schemaVersionText(version)}", and Blueprint now reads "${BLUEPRINT_SCHEMA_VERSION}". ` +
+          'Fix: run the migrate tool on this project, then fix each error that it returns.'
+      });
+    }
+  }
+  return issues;
+}
+
 /** One error per structured file or saved record that is not on the current schema; `validate` reports them, `serve` shows a notice, and the other tools refuse until `migrate` runs. */
 export function schemaVersionErrors(bundle: VersionedBundle): string[] {
-  return fileSchemaVersions(bundle)
-    .filter(([, version]) => version !== BLUEPRINT_SCHEMA_VERSION)
-    .map(([file, version]) => (isNewerSchemaVersion(version)
-      ? newerSchemaVersionError(file, version)
-      : `${file} is on schema "${schemaVersionText(version)}", and Blueprint now reads "${BLUEPRINT_SCHEMA_VERSION}". ` +
-        'Fix: run the migrate tool on this project, then fix each error that it returns.'
-    ));
+  return validationMessages(schemaVersionIssues(bundle));
 }
 
 /** @throws {Error} When the project still needs `migrate`, or Blueprint is older than the project. */
