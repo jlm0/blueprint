@@ -20,7 +20,15 @@ export interface UnreadableSourceIssue extends SourceLocation {
 
 export type HandBuiltControlIssue = NativeControlIssue | UnreadableSourceIssue;
 
+export interface ControlLintOptions {
+  includePrimitives?: boolean;
+}
+
 const nativeControls = new Set(['button', 'input', 'select', 'textarea']);
+const outsideSlotNativeControls = new Map([
+  ['hr', 'separator'],
+  ['progress', 'progress']
+]);
 const buttonInputTypes = new Set(['button', 'submit', 'reset']);
 const ignoredInputTypes = new Set(['hidden', 'file', 'color', 'image']);
 const controlRolePrimitives = new Map([
@@ -28,29 +36,65 @@ const controlRolePrimitives = new Map([
   ['checkbox', 'checkbox'],
   ['combobox', 'select'],
   ['radio', 'radio'],
+  ['separator', 'separator'],
   ['slider', 'slider'],
   ['switch', 'switch'],
-  ['textbox', 'input']
+  ['tablist', 'tabs'],
+  ['textbox', 'input'],
+  ['tooltip', 'tooltip']
 ]);
+const primitiveSelfControlExemptions: Readonly<Record<string, readonly string[]>> = {
+  'back-button': ['button'],
+  'pressable-row': ['button'],
+  tabs: ['button'],
+  'segmented-control': ['radio']
+};
 
 /**
  * Screen and component sources must instantiate the app's canonical control primitive
  * instead of hand-building the native element, unless the element opts out with
  * `data-blueprint-native="<reason>"`.
  */
-export function lintHandBuiltControls(bundle: BlueprintProjectBundle<PrototypeAsset>): HandBuiltControlIssue[] {
+export function lintHandBuiltControls(
+  bundle: BlueprintProjectBundle<PrototypeAsset>,
+  options: ControlLintOptions = {}
+): HandBuiltControlIssue[] {
   const primitiveIds = new Set(bundle.primitives.primitives.map(primitive => primitive.id));
   const boundaries = [
     ...bundle.components.components.map(component => ({ label: `component.${component.id}`, sourceRef: component.prototype.source })),
     ...bundle.screens.screens.map(screen => ({ label: `screen.${screen.id}`, sourceRef: screen.prototype.source }))
   ];
-  return boundaries.flatMap(({ label, sourceRef }) => {
+  const issues = boundaries.flatMap(({ label, sourceRef }) => {
     const source = bundle.prototypeSourceContents[sourceRef];
     return source === undefined ? [] : lintSourceControls(label, sourceRef, source, primitiveIds);
   });
+  return options.includePrimitives ? [...issues, ...lintPrimitiveHandBuiltControls(bundle, primitiveIds)] : issues;
 }
 
-export function lintSourceControls(label: string, sourceRef: string, source: string, primitiveIds: ReadonlySet<string>): HandBuiltControlIssue[] {
+/**
+ * Checks primitive sources in strict mode so composite primitives compose canonical
+ * controls instead of hand-building them, while exempting each primitive's own control.
+ */
+export function lintPrimitiveHandBuiltControls(
+  bundle: BlueprintProjectBundle<PrototypeAsset>,
+  primitiveIds: ReadonlySet<string> = new Set(bundle.primitives.primitives.map(primitive => primitive.id))
+): HandBuiltControlIssue[] {
+  return bundle.primitives.primitives.flatMap(primitive => {
+    const source = bundle.prototypeSourceContents[primitive.prototype.source];
+    if (source === undefined) return [];
+    const aliases = primitiveSelfControlExemptions[primitive.id];
+    const exempt = aliases ? new Set([primitive.id, ...aliases]) : new Set([primitive.id]);
+    return lintSourceControls(`primitive.${primitive.id}`, primitive.prototype.source, source, primitiveIds, exempt);
+  });
+}
+
+export function lintSourceControls(
+  label: string,
+  sourceRef: string,
+  source: string,
+  primitiveIds: ReadonlySet<string>,
+  exemptPrimitiveIds?: ReadonlySet<string>
+): HandBuiltControlIssue[] {
   const lineAt = (index: number): number => source.slice(0, index).split('\n').length;
   const disagreement = markupDisagreement(source);
   if (disagreement) {
@@ -60,15 +104,21 @@ export function lintSourceControls(label: string, sourceRef: string, source: str
   const outsideSlots = new Set(listTagsOutsideSlots(source).map(tag => tag.start));
   for (const tag of listOpenTags(source)) {
     if (attributeWithValue(tag, 'data-blueprint-native')) continue;
-    const role = nativeControls.has(tag.name) || !outsideSlots.has(tag.start) ? undefined : controlRole(tag);
-    const primitiveId = (role ? [controlRolePrimitives.get(role.toLowerCase())!] : matchingPrimitiveIds(tag)).find(candidate => primitiveIds.has(candidate));
-    if (primitiveId) {
+    const inSlot = !outsideSlots.has(tag.start);
+    const explicitRole = firstRole(tag);
+    const skipButton = tag.name === 'button' && explicitRole !== undefined && explicitRole.toLowerCase() !== 'button';
+    const nativeCandidates = skipButton ? [] : matchingPrimitiveIds(tag, inSlot);
+    const rolePrimitive = nativeCandidates.length === 0 && !inSlot && explicitRole
+      ? controlRolePrimitives.get(explicitRole.toLowerCase())
+      : undefined;
+    const primitiveId = (rolePrimitive ? [rolePrimitive] : nativeCandidates).find(candidate => primitiveIds.has(candidate));
+    if (primitiveId && !exemptPrimitiveIds?.has(primitiveId)) {
       issues.push({
         kind: 'native-control',
         boundary: label,
         sourceRef,
         line: lineAt(tag.start),
-        element: role ? `${tag.name} role="${role}"` : tag.name,
+        element: rolePrimitive ? `${tag.name} role="${explicitRole}"` : tag.name,
         primitiveId
       });
     }
@@ -76,12 +126,15 @@ export function lintSourceControls(label: string, sourceRef: string, source: str
   return issues;
 }
 
-function controlRole(tag: OpenTag): string | undefined {
-  const role = attributeWithValue(tag, 'role')?.value.trim().split(/\s+/)[0];
-  return role && controlRolePrimitives.has(role.toLowerCase()) ? role : undefined;
+function firstRole(tag: OpenTag): string | undefined {
+  return attributeWithValue(tag, 'role')?.value.trim().split(/\s/)[0] || undefined;
 }
 
-function matchingPrimitiveIds(tag: OpenTag): string[] {
+function matchingPrimitiveIds(tag: OpenTag, inSlot: boolean): string[] {
+  if (!inSlot) {
+    const outsidePrimitive = outsideSlotNativeControls.get(tag.name);
+    if (outsidePrimitive) return [outsidePrimitive];
+  }
   if (!nativeControls.has(tag.name)) return [];
   if (tag.name === 'button') return ['button'];
   if (tag.name === 'select') return ['select'];

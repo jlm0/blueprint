@@ -141,4 +141,16 @@ describe('markup properties', () => {
     defect: html => [...html.matchAll(/<([a-z][\w-]*)/gi)].map(match => listOpenTags(`<${match[1]}>`)[0]),
     defectName: 'a regex tag scan that also reads tags in a comment'
   });
+
+  checkProperty({
+    name: 'empty <template slot> passes "" while <span> keeps its wrapper tag',
+    arbitrary: fc.stringMatching(/^[a-z][a-z0-9-]{0,7}$/),
+    holds: (slotsOf: typeof collectInvocationSlots) => slotId => {
+      assert.equal(slotsOf(`<template slot="${slotId}"></template>`).get(slotId), '');
+      assert.equal(slotsOf(`<span slot="${slotId}"></span>`).get(slotId), '<span></span>');
+    },
+    real: collectInvocationSlots,
+    defect: () => new Map(),
+    defectName: 'a slot collector that omits empty template slots'
+  });
 });

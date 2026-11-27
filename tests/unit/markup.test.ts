@@ -8,6 +8,7 @@ import {
   findFirstUseElement,
   findSectionMarkers,
   findTagEnd,
+  isVoidHtmlTag,
   listPossibleOpenTags,
   listUsePlacements,
   parseUseAttributes,
@@ -289,6 +290,12 @@ describe('markup helpers', () => {
       default: 'loose'
     });
     assert.equal(collectInvocationSlots('  \n ').size, 0);
+    assert.deepEqual(Object.fromEntries(collectInvocationSlots('<template slot="hint"></template>')), { hint: '' });
+    assert.deepEqual(Object.fromEntries(collectInvocationSlots('<template slot="hint" />')), { hint: '' });
+    assert.deepEqual(Object.fromEntries(collectInvocationSlots('<template slot="hint"><span>Hi</span></template>')), { hint: '<span>Hi</span>' });
+    assert.deepEqual(Object.fromEntries(collectInvocationSlots('<span slot="x"></span>')), { x: '<span></span>' });
+    assert.equal(isVoidHtmlTag('img'), true);
+    assert.equal(isVoidHtmlTag('div'), false);
 
     const slotsToJoin = new Map([['a', '1']]);
     appendSlot(slotsToJoin, 'a', '2');

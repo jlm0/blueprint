@@ -1,11 +1,12 @@
 import { boundaryId } from './address';
 import { listCssDeclarations, readCssVariables, readPaintValue } from './css';
+import { collectDuplicationHygiene } from './duplication-hygiene';
 import { listOpenTags, listSvgTags } from './markup';
 import { isGovernedStyleDeclaration, type StyleBoundaryScope } from './style-lint';
 import { SVG_PAINT_ATTRIBUTES } from './style-rules';
 import type { BlueprintProjectBundle, PrototypeAsset } from './types';
 
-export type FoundationHygieneRuleId = 'high-exception-density' | 'unused-token' | 'single-use-token';
+export type FoundationHygieneRuleId = 'high-exception-density' | 'unused-token' | 'single-use-token' | 'repeated-screen-markup';
 export type FoundationHygieneKind = 'primitive' | 'component' | 'screen' | 'token-group';
 
 export interface FoundationHygieneAdvisory {
@@ -59,6 +60,7 @@ export function collectFoundationHygiene(bundle: BlueprintProjectBundle<Prototyp
 
   collectExceptionDensityAdvisories(bundle, projectId, sources, advisories);
   collectTokenUsageAdvisories(bundle, projectId, sources, advisories);
+  advisories.push(...collectDuplicationHygiene(bundle));
 
   return advisories;
 }

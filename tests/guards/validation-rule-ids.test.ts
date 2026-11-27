@@ -13,6 +13,7 @@ const RULE_VALIDATOR_FILES = [
   'src/core/inspo-contract.ts',
   'src/core/schema-version.ts',
   'src/core/font-rules.ts',
+  'src/core/brand-lint.ts',
   'src/core/naming-rules.ts',
   'src/core/candidate-rules.ts',
   'src/core/contract-checks.ts',

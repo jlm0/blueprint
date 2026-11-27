@@ -39,11 +39,17 @@ import { lintHandBuiltControls } from './control-lint';
 import { handBuiltControlError, handBuiltControlMessage, localStyleValueError, localStyleValueMessage, unmarkedSectionIds } from './findings';
 import { lintLocalStyleValues, type LocalStyleValueIssue } from './style-lint';
 import { collectStyleRuleIssues, styleRuleMessage } from './style-rules';
-import { collectBrandFontIssues, collectFontFaceIssues, collectFontFamilyTokenIssues } from './font-rules';
+import { collectBrandFontIssues, collectFontFaceIssues, collectFontFamilyTokenIssues, collectUnusedBrandFontIssues } from './font-rules';
 import { contrastMessage, contrastRatio, lintColorContrast } from './contrast-lint';
 import { foundationCraftMessage, lintFoundationCraft } from './foundation-lint';
 import { collectFoundationHygiene } from './foundation-hygiene';
-import { BRAND_MARK_ROLES, brandMarkHandoffIssues, brandMarkSourceIssues } from './brand-lint';
+import {
+  BRAND_MARK_ROLES,
+  brandMarkHandoffIssues,
+  brandMarkSourceIssues,
+  starterBrandPlaceholderIssues,
+  starterNeutralTokenIssues
+} from './brand-lint';
 import { parseOpaqueColor } from './color';
 import { collectNamingIssues } from './naming-rules';
 import { screenRoutePath, screenVersionGroupKey } from './screen-naming';
@@ -191,10 +197,14 @@ export function validateProjectWithSourceGraph(
   validatePrototypeHost(issues, bundle.manifest.prototypeHost);
   validateBaseSheet(issues, bundle, options.fileExists ?? existsSync);
   validateInspo(issues, bundle);
-  validateBrand(issues, bundle, options.mode ?? 'baseline', options.fileExists ?? existsSync);
-  validateBasePrimitiveContract(issues, bundle, options.mode ?? 'baseline');
+  const mode = options.mode ?? 'baseline';
+  validateBrand(issues, bundle, mode, options.fileExists ?? existsSync);
+  validateBasePrimitiveContract(issues, bundle, mode);
   validatePrototypeContracts(issues, bundle, tokenIds, framePresetIds, options.fileExists ?? existsSync);
-  if (designRulesCanRead(bundle)) collectFontFaceIssues(issues, bundle);
+  if (designRulesCanRead(bundle)) {
+    collectFontFaceIssues(issues, bundle);
+    if (mode === 'strict') collectUnusedBrandFontIssues(issues, bundle);
+  }
   const styleIssues = collectDesignRuleIssues(bundle);
   if (designRulesCanRead(bundle)) {
     styleIssues.push(
@@ -207,7 +217,8 @@ export function validateProjectWithSourceGraph(
   }
   recordPrototypeSourceGraphValidation(issues, sourceGraphIssues());
 
-  if ((options.mode ?? 'baseline') === 'strict') {
+  if (mode === 'strict') {
+    issues.push(...starterNeutralTokenIssues(bundle));
     validateStrictHandoffReadiness(issues, bundle);
   }
 
@@ -369,6 +380,35 @@ export function createReadinessReportWithSourceGraph(
       severity: 'pending',
       source: 'synthesized-missing',
       message: 'No brand.json yet: declare the brand name, marks, voice, and usage so every layer has a brand to express.'
+    });
+  } else {
+    for (const issue of starterBrandPlaceholderIssues(bundle)) {
+      items.push({
+        path: 'brand.starterPlaceholder',
+        severity: 'blocker',
+        source: 'declared',
+        message: issue.message
+      });
+    }
+    if (designRulesCanRead(bundle)) {
+      const unusedFontIssues: ValidationIssue[] = [];
+      collectUnusedBrandFontIssues(unusedFontIssues, bundle);
+      for (const issue of unusedFontIssues) {
+        items.push({
+          path: 'brand.fonts.unused',
+          severity: 'blocker',
+          source: 'declared',
+          message: issue.message
+        });
+      }
+    }
+  }
+  for (const issue of starterNeutralTokenIssues(bundle)) {
+    items.push({
+      path: 'tokens.starterDefaults',
+      severity: 'blocker',
+      source: 'declared',
+      message: issue.message
     });
   }
 
@@ -747,6 +787,9 @@ function validateBrand(issues: ValidationIssue[], bundle: BlueprintProjectBundle
     });
   }
   collectBrandFontIssues(issues, brand, bundle.manifest.prototypeHost?.assetRoots ?? [], ref => fileExists(path.resolve(bundle.sourceRoot, ref)));
+  if (mode === 'strict') {
+    issues.push(...starterBrandPlaceholderIssues(bundle));
+  }
 }
 
 function validateBrandMark(

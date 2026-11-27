@@ -181,6 +181,41 @@ export function validateFontFaces(errors: string[], bundle: BlueprintProjectBund
   errors.push(...validationMessages(issues));
 }
 
+/** Rejects declared `source: "asset"` font files that no canonical or base stylesheet loads via `@font-face`. */
+export function collectUnusedBrandFontIssues(issues: ValidationIssue[], bundle: BlueprintProjectBundle<PrototypeAsset>): void {
+  if (!bundle.brand || !Array.isArray(bundle.brand.fonts)) return;
+  const styleRefs = new Set<string>([
+    ...bundle.primitives.primitives.flatMap(item => item.prototype.styles),
+    ...bundle.components.components.flatMap(item => item.prototype.styles),
+    ...bundle.screens.screens.flatMap(item => item.prototype.styles)
+  ]);
+  const baseSheet = bundle.manifest.baseSheet;
+  if (baseSheet) {
+    styleRefs.add(baseSheet);
+  }
+  const referencedAssets = new Set<string>();
+  for (const styleRef of styleRefs) {
+    const css = bundle.prototypeSourceContents[styleRef];
+    if (css === undefined) continue;
+    for (const face of listCssFontFaces(css)) {
+      for (const url of face.urls) {
+        referencedAssets.add(resolveStyleUrl(styleRef, url));
+      }
+    }
+  }
+  for (const font of bundle.brand.fonts) {
+    if (font.source !== 'asset') continue;
+    for (const asset of font.assets) {
+      if (referencedAssets.has(path.posix.normalize(asset))) continue;
+      issues.push({
+        ruleId: 'brand-font-unused',
+        location: 'brand.json',
+        message: `brand.fonts entry "${font.family}" lists "${asset}", which no @font-face rule loads. Fix: add an @font-face rule with src: url(...) loading "${asset}" in a declared stylesheet, or remove "${asset}" from fonts in brand.json.`
+      });
+    }
+  }
+}
+
 export function collectStylesheetFontFaceIssues(issues: ValidationIssue[], brand: BrandFile, styleRef: string, css: string): void {
   if (!css.toLowerCase().includes('@font-face')) return;
   const fonts = fontsByFamily(brand);

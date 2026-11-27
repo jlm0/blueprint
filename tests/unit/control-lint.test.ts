@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { lintHandBuiltControls, type HandBuiltControlIssue } from '../../src/core/control-lint';
+import { lintHandBuiltControls, lintPrimitiveHandBuiltControls, type HandBuiltControlIssue } from '../../src/core/control-lint';
 import { loadProjectFromFs } from '../../src/core/load';
 import { createReadinessReport, validateProject } from '../../src/prototype/validate-project';
 
@@ -98,5 +98,100 @@ describe('hand-built control lint', () => {
     assert.ok(button?.prototype);
     assert.match(bundle.prototypeSourceContents[button.prototype.source], /<button\b/);
     assert.deepEqual(lintHandBuiltControls(bundle), []);
+  });
+
+  it('lints unambiguous semantic controls strictly outside slots and ignores tab-role buttons and structural HTML', async () => {
+    const bundle = await loadProjectFromFs(meridianRoot);
+    const original = bundle.prototypeSourceContents[screenSource];
+    const lint = (markup: string): string[] => {
+      bundle.prototypeSourceContents[screenSource] = original.replace('</main>', `${markup}</main>`);
+      return lintHandBuiltControls(bundle).map(controlLabel);
+    };
+
+    assert.deepEqual(
+      lint('<hr><div role="separator"></div><progress value="1" max="2"></progress><div role="tablist"></div><span role="tooltip">Tip</span>'),
+      ['hr:separator', 'div role="separator":separator', 'progress:progress', 'div role="tablist":tabs', 'span role="tooltip":tooltip']
+    );
+    assert.deepEqual(
+      lint('<input type="button"><input type="reset"><input type="file"><input type="color"><input type="image"><input type=""><input type="text" role="tab">'),
+      ['input:button', 'input:button', 'input:input', 'input:input']
+    );
+    assert.deepEqual(
+      lint('<span role="  button  switch "></span><span role=""></span><div role="banner"></div><span role="checkbox"></span><span role="combobox"></span><span role="radio"></span><span role="slider"></span><span role="textbox"></span>'),
+      ['span role="button":button', 'span role="checkbox":checkbox', 'span role="combobox":select', 'span role="radio":radio', 'span role="slider":slider', 'span role="textbox":input']
+    );
+    assert.deepEqual(
+      lint('<hr data-blueprint-native="Editorial divider"><div role="separator" data-blueprint-native="Divider"></div><progress data-blueprint-native="Native meter"></progress>'),
+      []
+    );
+    assert.deepEqual(
+      lint('<blueprint-use kind="primitive" ref="card"><hr><div role="separator"></div><progress></progress><div role="tablist"></div><span role="tooltip">Tip</span></blueprint-use>'),
+      []
+    );
+    assert.deepEqual(
+      lint('<div data-blueprint-slot="extra"><hr><progress></progress><div role="tablist"></div></div>'),
+      []
+    );
+    assert.deepEqual(lint('<button type="button" role="tab">Overview</button><button type="button" role="TAB">Billing</button>'), []);
+    assert.deepEqual(lint('<button type="button" role="button">Save</button>'), ['button:button']);
+    assert.deepEqual(lint('<button type="button" role="switch">Toggle</button>'), ['button role="switch":switch']);
+    assert.deepEqual(
+      lint('<dialog open></dialog><div role="dialog"></div><div role="alertdialog"></div><table><tr><td>1</td></tr></table><div role="table"><div role="row"></div></div><meter value="0.5"></meter><div role="progressbar"></div><div role="status"></div><div role="alert"></div><div role="radiogroup"></div><p>Text</p><h1>H1</h1><h6>H6</h6>'),
+      []
+    );
+
+    const withoutSeparatorOrProgress = {
+      ...bundle,
+      primitives: {
+        ...bundle.primitives,
+        primitives: bundle.primitives.primitives.filter(primitive => !['separator', 'progress', 'tabs', 'tooltip'].includes(primitive.id))
+      }
+    };
+    bundle.prototypeSourceContents[screenSource] = original.replace('</main>', '<hr><progress></progress><div role="tablist"></div><span role="tooltip">Tip</span></main>');
+    assert.deepEqual(lintHandBuiltControls(withoutSeparatorOrProgress), []);
+
+    // Also verifies component boundaries are linted.
+    const header = bundle.components.components.find(component => component.id === 'web-header')!;
+    const originalHeader = bundle.prototypeSourceContents[header.prototype.source];
+    bundle.prototypeSourceContents[header.prototype.source] = `${originalHeader}<hr>`;
+    assert.ok(lintHandBuiltControls(bundle).some(issue => issue.boundary === 'component.web-header' && issue.kind === 'native-control' && issue.primitiveId === 'separator'));
+  });
+
+  it('checks primitive sources when includePrimitives is enabled while exempting own-control primitives', async () => {
+    const bundle = await loadProjectFromFs('starter/design/blueprint');
+    const card = bundle.primitives.primitives.find(primitive => primitive.id === 'card')!;
+    const cardSource = card.prototype.source;
+    const originalCard = bundle.prototypeSourceContents[cardSource];
+    const tabs = bundle.primitives.primitives.find(primitive => primitive.id === 'tabs')!;
+    bundle.prototypeSourceContents[tabs.prototype.source] = bundle.prototypeSourceContents[tabs.prototype.source].replace('</div>', '<button type="button">Extra</button></div>');
+
+    // Default mode ignores primitives even when a composite primitive contains a native button.
+    assert.deepEqual(lintHandBuiltControls(bundle), []);
+
+    // Starter composite primitives (nav-bar, alert-dialog, bottom-sheet, context-menu) or injected card control are flagged.
+    bundle.prototypeSourceContents[cardSource] = originalCard.replace('</slot>', '<button type="button">Act</button></slot>');
+    const issues = lintHandBuiltControls(bundle, { includePrimitives: true });
+    assert.ok(issues.some(issue => issue.boundary === 'primitive.card' && issue.kind === 'native-control' && issue.primitiveId === 'button'));
+    assert.ok(lintPrimitiveHandBuiltControls(bundle).some(issue => issue.boundary === 'primitive.card' && issue.kind === 'native-control' && issue.primitiveId === 'button'));
+    assert.deepEqual(lintPrimitiveHandBuiltControls(bundle).some(issue => issue.boundary === 'primitive.button'), false);
+    assert.deepEqual(lintPrimitiveHandBuiltControls(bundle).some(issue => issue.boundary === 'primitive.back-button'), false);
+    assert.deepEqual(lintPrimitiveHandBuiltControls(bundle).some(issue => issue.boundary === 'primitive.pressable-row'), false);
+    assert.deepEqual(lintPrimitiveHandBuiltControls(bundle).some(issue => issue.boundary === 'primitive.tabs'), false);
+    assert.deepEqual(lintPrimitiveHandBuiltControls(bundle).some(issue => issue.boundary === 'primitive.segmented-control'), false);
+    assert.deepEqual(lintPrimitiveHandBuiltControls(bundle).some(issue => issue.boundary === 'primitive.separator'), false);
+    assert.deepEqual(lintPrimitiveHandBuiltControls(bundle).some(issue => issue.boundary === 'primitive.tooltip'), false);
+
+    // Unreadable primitive source emits unreadable-source issue.
+    bundle.prototypeSourceContents[cardSource] = `${originalCard}<![CDATA[><button>X</button>`;
+    assert.ok(lintPrimitiveHandBuiltControls(bundle).some(issue => issue.boundary === 'primitive.card' && issue.kind === 'unreadable-source'));
+
+    // Missing screen and primitive sources are skipped safely without throwing or returning synthetic items.
+    const cleanMissing = structuredClone(bundle);
+    cleanMissing.primitives.primitives = cleanMissing.primitives.primitives.filter(p => p.id === 'button' || p.id === 'card');
+    cleanMissing.components.components = [];
+    cleanMissing.screens.screens = [cleanMissing.screens.screens[0]!];
+    delete cleanMissing.prototypeSourceContents[cardSource];
+    delete cleanMissing.prototypeSourceContents[cleanMissing.screens.screens[0]!.prototype.source];
+    assert.deepEqual(lintHandBuiltControls(cleanMissing, { includePrimitives: true }), []);
   });
 });
