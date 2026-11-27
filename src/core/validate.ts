@@ -151,13 +151,14 @@ export function validateProjectWithSourceGraph(
     });
   }
 
+  const mode = options.mode;
   const framePresetIds = collectIds(issues, 'manifest.framePresets', bundle.manifest.framePresets, framePreset => validateFramePreset(issues, framePreset));
   collectTokenContractIssues(issues, bundle.tokens);
   const tokenGroupIds = collectIds(issues, 'tokens.tokenGroups', bundle.tokens.tokenGroups, group => validateTokenGroup(issues, group));
   const primitiveIds = collectIds(issues, 'primitives.primitives', bundle.primitives.primitives, () => {});
   const tokenIds = collectTokenIds(bundle.tokens.tokenGroups);
   const componentIds = collectIds(issues, 'components.components', bundle.components.components, () => {});
-  collectReusableIssues(issues, bundle, tokenGroupIds, tokenIds);
+  collectReusableIssues(issues, bundle, tokenGroupIds, tokenIds, mode);
 
   collectScreenContractIssues(issues, bundle.screens);
   const pageIds = collectIds(issues, 'screens.pages', Array.isArray(bundle.screens.pages) ? bundle.screens.pages : [], () => {});
@@ -197,7 +198,6 @@ export function validateProjectWithSourceGraph(
   validatePrototypeHost(issues, bundle.manifest.prototypeHost);
   validateBaseSheet(issues, bundle, options.fileExists ?? existsSync);
   validateInspo(issues, bundle);
-  const mode = options.mode ?? 'baseline';
   validateBrand(issues, bundle, mode, options.fileExists ?? existsSync);
   validateBasePrimitiveContract(issues, bundle, mode);
   validatePrototypeContracts(issues, bundle, tokenIds, framePresetIds, options.fileExists ?? existsSync);
@@ -205,7 +205,7 @@ export function validateProjectWithSourceGraph(
     collectFontFaceIssues(issues, bundle);
     if (mode === 'strict') collectUnusedBrandFontIssues(issues, bundle);
   }
-  const styleIssues = collectDesignRuleIssues(bundle);
+  const styleIssues = collectDesignRuleIssues(bundle, mode);
   if (designRulesCanRead(bundle)) {
     styleIssues.push(
       ...collectCandidateRuleIssues(
@@ -232,7 +232,7 @@ function designRulesCanRead(bundle: BlueprintProjectBundle): boolean {
 }
 
 /** The findings that the canvas marks, with the rules that keep each stylesheet in its boundary. */
-function collectDesignRuleIssues(bundle: BlueprintProjectBundle): ValidationIssue[] {
+function collectDesignRuleIssues(bundle: BlueprintProjectBundle, mode?: ValidationMode): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   for (const id of primitivesOutsideSet(bundle.primitives.primitives.map(primitive => primitive.id))) {
     issues.push({
@@ -256,7 +256,7 @@ function collectDesignRuleIssues(bundle: BlueprintProjectBundle): ValidationIssu
     });
   };
   lintLocalStyleValues(bundle).forEach(reportOnce);
-  for (const issue of lintHandBuiltControls(bundle)) {
+  for (const issue of lintHandBuiltControls(bundle, { includePrimitives: mode === 'strict' })) {
     issues.push({
       ruleId: 'native-control',
       boundary: issue.boundary,
@@ -739,7 +739,7 @@ function validateTokenGroup(issues: ValidationIssue[], group: TokenGroup): void 
   }
 }
 
-function validateBrand(issues: ValidationIssue[], bundle: BlueprintProjectBundle, mode: ValidationMode, fileExists: (filePath: string) => boolean): void {
+function validateBrand(issues: ValidationIssue[], bundle: BlueprintProjectBundle, mode: ValidationMode | undefined, fileExists: (filePath: string) => boolean): void {
   const brand = bundle.brand;
   if (!brand) {
     if (mode === 'strict') {
@@ -797,7 +797,7 @@ function validateBrandMark(
   bundle: BlueprintProjectBundle,
   mark: BrandMark,
   colors: Map<string, string>,
-  mode: ValidationMode
+  mode: ValidationMode | undefined
 ): void {
   const label = `brand.mark.${mark.id}`;
   requireString(issues, 'brand.mark.id', mark.id);
@@ -1585,7 +1585,7 @@ function validateBindingVariants(issues: ValidationIssue[], bundle: BlueprintPro
   }
 }
 
-function validateBasePrimitiveContract(issues: ValidationIssue[], bundle: BlueprintProjectBundle, mode: ValidationMode): void {
+function validateBasePrimitiveContract(issues: ValidationIssue[], bundle: BlueprintProjectBundle, mode: ValidationMode | undefined): void {
   const primitivesById = new Map(bundle.primitives.primitives.map(primitive => [primitive.id, primitive]));
   for (const base of BASE_PRIMITIVE_CONTRACT) {
     const primitive = primitivesById.get(base.id);

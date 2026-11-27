@@ -134,6 +134,11 @@ describe('container query math and shadow container nesting', () => {
       assert.equal(isTokenizedFontSizeValue(`4${unit}`), false);
       assert.equal(isTokenizedFontSizeValue(`clamp(12px, 4${unit}, 20px)`), false);
     }
+    assert.deepEqual(
+      findUntokenizedStyleValue('padding', 'clamp(var(--app-space-2), 4vw, var(--app-space-4))', { strictSpacing: true }),
+      { category: 'spacing', part: 'clamp(var(--app-space-2), 4vw, var(--app-space-4))' }
+    );
+    assert.equal(isTokenizedFontSizeValue('clamp(var(--app-type-body-size), 3vw, var(--app-type-heading-size))'), false);
   });
 
   it('transforms nested rules and nested @media/@container inside a Rule for Shadow DOM', () => {

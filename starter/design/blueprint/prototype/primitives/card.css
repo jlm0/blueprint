@@ -37,6 +37,7 @@
   border: var(--app-stroke-width) var(--app-stroke-style) var(--app-color-border);
   border-radius: var(--blueprint-radius-outer);
   color: var(--app-color-foreground);
+  overflow-wrap: anywhere;
   box-shadow: var(--app-shadow-sm);
 }
 
@@ -90,14 +91,16 @@
 .card__action {
   display: inline-flex;
   max-width: 100%;
-  flex: none;
+  min-width: 0;
+  flex: 0 1 auto;
   align-items: center;
   gap: var(--app-space-1);
   color: var(--app-color-foreground);
   font: var(--app-type-label);
   letter-spacing: var(--app-type-label-tracking);
+  overflow-wrap: anywhere;
   text-transform: var(--app-type-label-case);
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .card__action svg {

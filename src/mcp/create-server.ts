@@ -1,4 +1,5 @@
 import { McpServer, type CallToolResult } from '@modelcontextprotocol/server';
+import { closeSharedBrowserPool } from './browser-pool';
 import {
   captureBlueprint,
   blueprintServeRuntimeKey,
@@ -113,7 +114,7 @@ export function createBlueprintMcpServer(): McpServer {
     {
       title: 'Validate Blueprint',
       description:
-        'Validate one Blueprint project in baseline, readiness, or strict mode. When out is provided, writes the full JSON to that path and returns only a summary with counts. A non-passing validation returns isError=true. In readiness mode ok true means no blockers, so read readiness.tier: pending and unresolved are not ready.',
+        'Validate one Blueprint project in baseline, readiness, or strict mode. Pass rendered true to also run the Chromium rendered audit, with an optional boundary selector. When out is provided, writes the full JSON to that path and returns only a summary with counts. A non-passing validation returns isError=true. In readiness mode ok true means no blockers, so read readiness.tier: pending and unresolved are not ready.',
       inputSchema: withArgumentFixes('validate', validateInputSchema),
       outputSchema: validateToolOutputSchema
     },
@@ -177,7 +178,7 @@ export function createBlueprintMcpServer(): McpServer {
     {
       title: 'Capture Blueprint Boundary',
       description:
-        'Capture one screen, component, or primitive in a named state as a deterministic PNG. A screen renders in a declared viewport, and a component or primitive crops to its own box.',
+        'Capture one screen, component, or primitive in a named state as a deterministic PNG. A screen renders in a declared viewport. A component or primitive crops to its own box. It accepts an optional viewport or pixel width from 160 to 2400.',
       inputSchema: withArgumentFixes('capture', captureInputSchema),
       outputSchema: captureOutputSchema
     },
@@ -311,7 +312,10 @@ export function createBlueprintMcpServer(): McpServer {
     ]);
     activeServeHandles.clear();
     activeServeStarts.clear();
-    const closures = await Promise.allSettled([...handles].map(handle => handle.close()));
+    const closures = await Promise.allSettled([
+      ...[...handles].map(handle => handle.close()),
+      closeSharedBrowserPool()
+    ]);
     await closeProtocolServer();
     const rejected = closures.find((result): result is PromiseRejectedResult => result.status === 'rejected');
     if (rejected) {

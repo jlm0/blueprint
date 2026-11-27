@@ -194,9 +194,8 @@ export function collectUnusedBrandFontIssues(issues: ValidationIssue[], bundle: 
     styleRefs.add(baseSheet);
   }
   const referencedAssets = new Set<string>();
-  for (const styleRef of styleRefs) {
-    const css = bundle.prototypeSourceContents[styleRef];
-    if (css === undefined) continue;
+  for (const [styleRef, css] of Object.entries(bundle.prototypeSourceContents)) {
+    if (!styleRefs.has(styleRef)) continue;
     for (const face of listCssFontFaces(css)) {
       for (const url of face.urls) {
         referencedAssets.add(resolveStyleUrl(styleRef, url));

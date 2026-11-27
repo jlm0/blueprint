@@ -44,8 +44,8 @@ Build in order: `brand.json` sets the direction, tokens encode it, primitives in
 - Declare every reusable dependency in JSON. Compose with `<blueprint-use kind="primitive|component" ref="<id>" variant="<variant>" size="<size>" state="<state>">`, not copied markup. An omitted attribute takes that axis's default.
 - In a primitive or component source, `size="@size"` and `state="@state"` give the placed reusable the current size or state of the placer. The placed reusable must declare each of those values. A screen cannot use them.
 - An icon that has a meaning takes `role="img"` and an `aria-label` that names it, as `<blueprint-use kind="primitive" ref="icon" role="img" aria-label="Upload complete">`. A decorative icon takes neither.
-- Slot content belongs to the source that wrote it. A reusable placed inside another reusable's slot is declared on the screen section or component whose HTML contains it. Declare it on the container only when every instance of the container renders it.
-- Primitives are a closed set of 33. Never add or remove one, and never drop a value or slot below its Blueprint floor. Restyle their sources, and add variants, sizes, states, and slots as the app needs. An app-specific piece is a component built from primitives.
+- Slot content belongs to the source that wrote it. A reusable placed inside another reusable's slot is declared on the screen section or component whose HTML contains it. Declare it on the container only when every instance of the container renders it. Pass `<template slot="<id>"></template>` when leaving a named slot empty without a wrapper element.
+- Primitives are a closed set of 33. Never add or remove one, and never drop a value or slot below its Blueprint floor. Restyle their sources, and add variants, sizes, states, and slots as the app needs. An app-specific piece is a component built from primitives. Keep 1:1 semantic HTML elements inside primitives, use `container-type: inline-size` with `@container` / `cqi` math for width-safe reflow, and add a `motion` token group in `tokens.json` only when you want transitions.
 - Every screen names a declared `page` in `screens.json`, and every component a declared `group` in `components.json`. Reuse one when the work fits; to start a new one, declare it first with an `id`, a sentence-case `name`, and a one-line `description`. `flow` no longer exists. `migrate` turns each old flow into a declared page, and you write its description.
 - Fill `home` / `web-home` before adding screens. Add a screen only for a distinct route, state, version, or review target. Group screens with pages, not extra boards.
 - Frame preset types: `mobile` or `desktop` only.
@@ -104,6 +104,7 @@ Screens, sections, pages, token groups, and tokens have fixed shapes too, and va
 - Read the `prose` advisories that `validate` returns. Rewrite each one, unless the wording is deliberate.
 - Clear the `findings` that `validate` returns. Each names a `rule`, the boundary, and the file to fix in `location`. Validation in each mode rejects each finding, except a `section-marker` finding, which baseline validation does not reject.
 - For implementation-bound work, also run `readiness` and `strict`. They are separate gates. Never report pending, unresolved, or blocked as a pass.
+- Pass `"rendered": true` (and optional `"boundary": "<kind>:<id>"`) to run the Chromium rendered layout, contrast, touch-target, font, and brand audit alongside static validation. Review `hygiene` advisories including `repeated-screen-markup`.
 
 ## Review
 
@@ -139,5 +140,5 @@ Screens, sections, pages, token groups, and tokens have fixed shapes too, and va
 ```
 
 - Screens render a declared review condition. If you omit `state` and `viewport`, the screen's default is used.
-- Components and primitives crop to their own box and take `variant` and `size`. `viewport` only sets the width (1280 px by default). Capture them after editing to check your own work.
+- Components and primitives crop to their own box and take `variant` and `size`. Pass either `viewport` or an integer pixel `width` (`160`–`2400`, `1280` by default) to inspect responsive reflow. Capture them after editing to check your own work.
 - Screenshots are evidence only. Don't commit `.blueprint-artifacts/`.

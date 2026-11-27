@@ -44,7 +44,7 @@ interface ReusableContext {
   tokenIds: Set<string>;
   groupIds: Set<string>;
   reusables: Map<string, ReusableDefinition>;
-  mode: ValidationMode;
+  mode?: ValidationMode;
 }
 
 /** Checks every primitive and component against the shared reusable contract, emitting typed issues. */
@@ -53,7 +53,7 @@ export function collectReusableIssues(
   bundle: BlueprintProjectBundle,
   tokenGroupIds: Set<string>,
   tokenIds: Set<string>,
-  mode: ValidationMode = 'baseline'
+  mode?: ValidationMode
 ): void {
   checkClosedObject(issues, 'primitives.json', bundle.primitives, PRIMITIVE_FILE_FIELDS);
   checkClosedObject(issues, 'components.json', bundle.components, COMPONENT_FILE_FIELDS);
@@ -76,7 +76,7 @@ export function validateReusables(
   bundle: BlueprintProjectBundle,
   tokenGroupIds: Set<string>,
   tokenIds: Set<string>,
-  mode: ValidationMode = 'baseline'
+  mode?: ValidationMode
 ): void {
   const issues: ValidationIssue[] = [];
   collectReusableIssues(issues, bundle, tokenGroupIds, tokenIds, mode);
@@ -387,7 +387,7 @@ function validateAxis(
   axis: unknown,
   floor: BasePrimitiveAxisFloor | undefined,
   sizeIds: ReadonlySet<string>,
-  mode: ValidationMode = 'baseline'
+  mode: ValidationMode | undefined
 ): void {
   const axisLabel = `${label}.${key}`;
   if (!isRecord(axis)) {

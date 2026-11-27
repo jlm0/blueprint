@@ -3,6 +3,7 @@ import type { LockHolder } from './certify-rules';
 
 export const MUTATE_COMMAND = 'npm run mutate';
 export const ACCEPTED_LIST_FILE = 'tests/support/mutation-accepted.json';
+export const BASELINE_FILE = 'tests/support/mutation-baseline.json';
 export const MUTATION_ROOT = '.blueprint-artifacts/mutation';
 export const SURVIVORS_FILE = `${MUTATION_ROOT}/survivors.json`;
 export const LOCK_FILE = `${MUTATION_ROOT}/mutate.lock`;
@@ -218,14 +219,20 @@ export function failureProblem(failure: FileFailure): string {
   return `The Stryker run for ${failure.file} did not end${failure.detail === undefined ? '' : ` (${failure.detail})`}. Fix: read the log of the run, correct the error, and run ${MUTATE_COMMAND} -- ${failure.file} again.`;
 }
 
-export function decide(results: readonly FileResult[], failures: readonly FileFailure[], accepted: readonly AcceptedEntry[], acceptedFile: string): MutationDecision {
+export function decide(
+  results: readonly FileResult[],
+  failures: readonly FileFailure[],
+  accepted: readonly AcceptedEntry[],
+  acceptedFile: string,
+  partialFiles?: ReadonlySet<string>
+): MutationDecision {
   const ran = new Set(results.map(result => result.file));
   const all = results.flatMap(result => result.mutants);
   const keys = new Set(all.map(keyText));
   const acceptedKeys = new Set(accepted.map(keyText));
   const survivors = all.filter(mutant => isSurvivor(mutant.status)).map(({ status, lineNumber, ...key }) => ({ ...key, status, lineNumber, accepted: acceptedKeys.has(keyText(key)) }));
   const unaccepted = survivors.filter(survivor => !survivor.accepted);
-  const stale = accepted.filter(entry => ran.has(entry.file) && !keys.has(keyText(entry)));
+  const stale = accepted.filter(entry => ran.has(entry.file) && !partialFiles?.has(entry.file) && !keys.has(keyText(entry)));
   const problems = [
     ...failures.map(failureProblem),
     ...unaccepted.slice(0, SHOWN_SURVIVOR_LIMIT).map(survivor => survivorProblem(survivor, acceptedFile)),
@@ -329,6 +336,7 @@ export interface TargetChanges {
   testSources: readonly TestSource[];
   baseTestSources: readonly TestSource[];
   acceptedFiles: readonly string[];
+  includeUnchangedTestTargets?: boolean;
 }
 
 export function isDirectTestFile(file: string): boolean {
@@ -339,15 +347,18 @@ export function isTestHelper(file: string): boolean {
   return file.startsWith('tests/') && !file.endsWith('.test.ts');
 }
 
-export function defaultTargets({ coreFiles, changed, testSources, baseTestSources, acceptedFiles }: TargetChanges): string[] {
+export function defaultTargets({ coreFiles, changed, testSources, baseTestSources, acceptedFiles, includeUnchangedTestTargets = true }: TargetChanges): string[] {
   const changedSet = new Set(changed);
+  const named = new Set(acceptedFiles);
+  if (!includeUnchangedTestTargets) {
+    return coreFiles.filter(file => changedSet.has(file) || named.has(file)).sort();
+  }
   const helpers = new Set(changed.filter(isTestHelper).map(withoutExtension));
   const changedTests = new Set([
     ...changed.filter(isDirectTestFile),
     ...testSources.filter(source => importTargets(source.file, source.text).some(imported => helpers.has(imported))).map(source => source.file)
   ]);
   const sources = [...testSources, ...baseTestSources].filter(source => changedTests.has(source.file));
-  const named = new Set(acceptedFiles);
   return coreFiles.filter(file => changedSet.has(file) || named.has(file) || directTests(file, sources).length > 0).sort();
 }
 
@@ -399,6 +410,62 @@ export function lockRefusal(file: string, holder: LockHolder | undefined, alive:
     return `mutate cannot start, because the process ${holder.pid}, which started at ${holder.startedAt}, holds the lock ${file}. Fix: wait for the process ${holder.pid} to end, or, if no mutate run is in progress, remove ${file}, and run ${MUTATE_COMMAND} again.`;
   }
   return `mutate cannot start, because the lock ${file} names the process ${holder.pid}, which started at ${holder.startedAt}, and that process does not exist, so its run ended without a release of the lock. Fix: remove ${file}, and run ${MUTATE_COMMAND} again.`;
+}
+
+export interface LineRange {
+  start: number;
+  end: number;
+}
+
+const HUNK_PATTERN = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/;
+
+function mergeRanges(ranges: readonly LineRange[]): LineRange[] {
+  if (ranges.length === 0) return [];
+  const sorted = [...ranges].sort((a, b) => a.start - b.start || a.end - b.end);
+  const merged: LineRange[] = [{ ...sorted[0] }];
+  for (let index = 1; index < sorted.length; index += 1) {
+    const current = sorted[index];
+    const last = merged[merged.length - 1];
+    if (current.start <= last.end + 1) {
+      last.end = Math.max(last.end, current.end);
+    } else {
+      merged.push({ ...current });
+    }
+  }
+  return merged;
+}
+
+export function parseDiffLineRanges(diffText: string): Map<string, LineRange[]> {
+  const byFile = new Map<string, LineRange[]>();
+  let currentFile: string | undefined;
+  for (const line of diffText.split(/\r?\n/)) {
+    if (line.startsWith('+++ ')) {
+      const target = line.slice(4).trim();
+      currentFile = target === '/dev/null' ? undefined : (target.startsWith('b/') ? target.slice(2) : target);
+      continue;
+    }
+    if (currentFile === undefined || !line.startsWith('@@ ')) continue;
+    const match = HUNK_PATTERN.exec(line);
+    if (match === null) continue;
+    const start = Number(match[1]);
+    const count = match[2] === undefined ? 1 : Number(match[2]);
+    if (count === 0) continue;
+    const list = byFile.get(currentFile) ?? [];
+    list.push({ start, end: start + count - 1 });
+    byFile.set(currentFile, list);
+  }
+  const merged = new Map<string, LineRange[]>();
+  for (const [file, ranges] of byFile) merged.set(file, mergeRanges(ranges));
+  return merged;
+}
+
+export function mutateDescriptors(file: string, ranges?: readonly LineRange[]): string[] {
+  if (ranges === undefined || ranges.length === 0) return [file];
+  return ranges.map(range => `${file}:${range.start}-${range.end}`);
+}
+
+export function overlapsRanges(startLine: number, endLine: number, ranges: readonly LineRange[]): boolean {
+  return ranges.some(range => startLine <= range.end && endLine >= range.start);
 }
 
 const REUSED_PATTERN = /(\d+) of (\d+) mutant result\(s\) are reused/;

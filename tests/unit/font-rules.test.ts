@@ -21,7 +21,7 @@ describe('unused brand asset font rules', () => {
     collectUnusedBrandFontIssues(noBrandIssues, noBrand);
     assert.deepEqual(noBrandIssues, []);
 
-    // Non-asset fonts are ignored; missing stylesheet files do not throw.
+    // Non-asset fonts are ignored; missing stylesheet files do not throw; unlisted stylesheets do not count.
     const withNonAssetAndMissingSheet = structuredClone(meridian);
     withNonAssetAndMissingSheet.brand!.fonts = [
       { family: 'Inter', source: 'system', assets: ['prototype/assets/fonts/ignored.woff2'] }
@@ -30,6 +30,15 @@ describe('unused brand asset font rules', () => {
     const nonAssetIssues: ValidationIssue[] = [];
     collectUnusedBrandFontIssues(nonAssetIssues, withNonAssetAndMissingSheet);
     assert.deepEqual(nonAssetIssues, []);
+
+    const withUnlistedSheet = structuredClone(meridian);
+    withUnlistedSheet.brand!.fonts.push({ family: 'Unlisted', source: 'asset', assets: ['prototype/assets/fonts/unlisted.woff2'] });
+    withUnlistedSheet.prototypeSourceContents['prototype/screens/unlisted.css'] =
+      '@font-face { font-family: "Unlisted"; src: url("../assets/fonts/unlisted.woff2") format("woff2"); }\n';
+    const unlistedIssues: ValidationIssue[] = [];
+    collectUnusedBrandFontIssues(unlistedIssues, withUnlistedSheet);
+    assert.equal(unlistedIssues.length, 1);
+    assert.equal(unlistedIssues[0]?.ruleId, 'brand-font-unused');
 
     // Add an unreferenced asset font to brand.fonts -> baseline passes, strict & readiness fail.
     meridian.brand!.fonts.push({

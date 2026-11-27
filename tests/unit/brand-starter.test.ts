@@ -189,6 +189,13 @@ describe('starter brand and token readiness blockers', () => {
     mutedTokens.find(t => t.id === 'background')!.value = 'var(--app-color-alias-bg)';
     assert.equal(starterNeutralTokenIssues(tightenedMuted).length, 1);
 
+    const legacyMuted = await loadProjectFromFs(STARTER);
+    const legacyTokens = legacyMuted.tokens.tokenGroups.find(g => g.id === 'color')!.tokens;
+    legacyTokens.find(t => t.id === 'muted')!.value = '#71717a';
+    legacyTokens.find(t => t.id === 'surface')!.value = '#123456';
+    legacyTokens.find(t => t.id === 'border')!.value = '#654321';
+    assert.equal(starterNeutralTokenIssues(legacyMuted).length, 1);
+
     // Changing 2 core colors via single-channel R/G shifts (12/14 remaining) still triggers; changing 3rd via B shift clears it.
     const channelShifts = await loadProjectFromFs(STARTER);
     const colorTokens = channelShifts.tokens.tokenGroups.find(g => g.id === 'color')!.tokens;

@@ -21,3 +21,7 @@
 [data-blueprint-primitive="icon"][data-blueprint-variant~="accent"] {
   color: var(--app-color-accent);
 }
+
+[data-blueprint-primitive="icon"][data-blueprint-variant~="inherit"] {
+  color: inherit;
+}

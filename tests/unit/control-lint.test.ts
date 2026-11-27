@@ -194,4 +194,16 @@ describe('hand-built control lint', () => {
     delete cleanMissing.prototypeSourceContents[cleanMissing.screens.screens[0]!.prototype.source];
     assert.deepEqual(lintHandBuiltControls(cleanMissing, { includePrimitives: true }), []);
   });
+
+  it('enforces primitive composition in strict validation only without breaking baseline validation', async () => {
+    const bundle = await loadProjectFromFs('starter/design/blueprint');
+    const card = bundle.primitives.primitives.find(primitive => primitive.id === 'card')!;
+    const cardSource = card.prototype.source;
+    bundle.prototypeSourceContents[cardSource] = bundle.prototypeSourceContents[cardSource].replace('</slot>', '<button type="button">Act</button></slot>');
+
+    assert.equal(validateProject(bundle, { mode: 'baseline' }).ok, true);
+    const strict = validateProject(bundle, { mode: 'strict' });
+    assert.equal(strict.ok, false);
+    assert.ok(strict.errors.some(err => err.includes('primitive.card') && err.includes('hand-builds a native <button>')));
+  });
 });

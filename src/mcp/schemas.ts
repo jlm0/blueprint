@@ -1,4 +1,8 @@
 import * as z from 'zod/v4';
+import {
+  RENDERED_ADVISORY_RULE_IDS,
+  RENDERED_ERROR_RULE_IDS
+} from '../core/rendered-rules';
 import { toolArgumentFix } from '../core/schemas/issues';
 import { TOKEN_TYPES } from '../core/token-contract';
 import { VALIDATION_RULE_IDS, type ValidationRuleId } from '../core/validation-rules';
@@ -56,6 +60,8 @@ export const validateInputSchema = z
   .object({
     project: projectPathSchema,
     mode: z.enum(['baseline', 'readiness', 'strict']).default('baseline'),
+    rendered: z.boolean().default(false).describe('Run the Chromium rendered audit across screens, components, and primitives.'),
+    boundary: capturableBoundarySelectorSchema.optional().describe('Limit the rendered audit to one screen, component, or primitive boundary.'),
     out: outputPathSchema.optional()
   })
   .strict();
@@ -160,11 +166,17 @@ export const captureInputSchema = z
     viewport: nonEmptyString.optional().describe(
       'Declared frame preset, or a review condition id of the screen. Screens render in that review condition. Components and primitives take the preset width instead of the 1280 px default.'
     ),
+    width: z.number().int().min(160).max(2400).optional().describe(
+      'Exact width in pixels from 160 to 2400 for one primitive or component. Cannot be combined with viewport.'
+    ),
     variant: nonEmptyString.optional().describe('One declared primitive or component variant, not a list. Defaults to its default variant. The capture paints the canvas token of the variant when the variant names one.'),
     size: nonEmptyString.optional().describe('Declared primitive or component size. Defaults to its default size.'),
     out: nonEmptyString.describe('PNG destination path. Existing files are overwritten.')
   })
-  .strict();
+  .strict()
+  .refine(input => !(input.width !== undefined && input.viewport !== undefined), {
+    message: 'Pass either width or viewport, not both. Fix: remove width or remove viewport from this call.'
+  });
 
 export const serveInputSchema = z
   .object({
@@ -382,13 +394,65 @@ const foundationHygieneAdvisorySchema = z
     boundaryId: z.string(),
     kind: z.enum(['primitive', 'component', 'screen', 'token-group']),
     localId: z.string(),
-    rule: z.enum(['high-exception-density', 'unused-token', 'single-use-token']),
+    rule: z.enum(['high-exception-density', 'unused-token', 'single-use-token', 'repeated-screen-markup']),
     location: z.string(),
     subject: z.string(),
     count: z.number().int().nonnegative(),
     total: z.number().int().nonnegative().optional(),
     ratio: z.number().nonnegative().optional(),
     message: z.string()
+  })
+  .strict();
+
+const renderedErrorRuleIdSchema = z.enum(RENDERED_ERROR_RULE_IDS);
+const renderedAdvisoryRuleIdSchema = z.enum(RENDERED_ADVISORY_RULE_IDS);
+
+const renderedIssueSchema = z
+  .object({
+    ruleId: renderedErrorRuleIdSchema,
+    boundary: z.string(),
+    target: z.string(),
+    message: z.string()
+  })
+  .strict();
+
+const renderedAdvisorySchema = z
+  .object({
+    rule: renderedAdvisoryRuleIdSchema,
+    boundary: z.string(),
+    target: z.string(),
+    message: z.string()
+  })
+  .strict();
+
+const renderedAuditTargetReportSchema = z
+  .object({
+    targetKind: z.enum(['screen', 'component', 'primitive']),
+    boundaryId: z.string(),
+    localId: z.string(),
+    conditionId: z.string(),
+    viewport: z.object({ width: z.number().int().positive(), height: z.number().int().positive() }).strict(),
+    presetType: z.enum(['mobile', 'desktop']),
+    state: z.string(),
+    variant: z.string().optional(),
+    size: z.string().optional(),
+    stressVariant: z.enum(['extreme-copy-prose', 'extreme-copy-token', 'empty-slot']).optional(),
+    errors: z.array(renderedIssueSchema),
+    advisories: z.array(renderedAdvisorySchema),
+    stressFindings: z.array(renderedIssueSchema)
+  })
+  .strict();
+
+export const renderedAuditReportSchema = z
+  .object({
+    ok: z.boolean(),
+    projectId: z.string(),
+    targetsAudited: z.number().int().nonnegative(),
+    cacheHits: z.number().int().nonnegative(),
+    errors: z.array(renderedIssueSchema),
+    advisories: z.array(renderedAdvisorySchema),
+    stressFindings: z.array(renderedIssueSchema),
+    targets: z.array(renderedAuditTargetReportSchema)
   })
   .strict();
 
@@ -406,8 +470,9 @@ const validationOutputBaseSchema = z.object({
     'Wording advisories on the prose an app writes for its primitives, components, token groups, pages, screens, and sections. They never fail validation. Rewrite each one, unless the wording is deliberate, such as "selected" used as an adjective.'
   ),
   hygiene: z.array(foundationHygieneAdvisorySchema).describe(
-    'Advisories on high exception density, unused tokens, and single-use tokens. They never fail validation. Review each advisory to keep foundations clean.'
-  )
+    'Advisories on high exception density, unused tokens, single-use tokens, and repeated screen markup. They never fail validation. Review each advisory to keep foundations clean.'
+  ),
+  rendered: renderedAuditReportSchema.optional()
 });
 
 export const validateOutputSchema = z.union([

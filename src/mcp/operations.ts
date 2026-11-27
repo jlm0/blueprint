@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { cp, mkdir, readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readdir, realpath, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type {
   BlueprintProjectBundle,
@@ -54,7 +54,18 @@ import {
 } from './activity';
 import { emptyInspoFile, INSPO_GITIGNORE } from './inspo';
 import { buildMigrateNextSteps, validateMigration, type ToolValidation } from './migration-validation';
-import { normalize, packageRoot, throwIfAborted, withAbort } from './operation-support';
+import {
+  isStarterBrandPath,
+  normalize,
+  packageRoot,
+  readProjectTextFiles,
+  rewriteStarterProject,
+  throwIfAborted,
+  withAbort,
+  writeJsonFile,
+  writeOptionalJsonArtifact
+} from './operation-support';
+import { runRenderedAudit, type RenderedAuditReport } from './rendered-audit';
 import {
   applyProjectFileTransaction,
   assertBlueprintProjectPath,
@@ -174,15 +185,46 @@ export async function initializeBlueprint(input: InitInput, signal?: AbortSignal
   });
 }
 
-export async function validateBlueprint(input: ValidateInput, signal?: AbortSignal): Promise<ValidateOutput> {
+export type ValidateBlueprintInput = Omit<ValidateInput, 'rendered'> & { rendered?: boolean };
+
+export async function validateBlueprint(input: ValidateBlueprintInput, signal?: AbortSignal): Promise<ValidateOutput> {
   throwIfAborted(signal);
   const { project, mode } = input;
-  const { contractErrors: _contractErrors, styleErrors: _styleErrors, ...report } = await reportProjectValidation(project, mode, signal);
+  if (input.boundary !== undefined && !input.rendered) {
+    throw new Error('Boundary applies only when rendered is true. Fix: pass rendered true, or remove boundary from this call.');
+  }
+  const { contractErrors, styleErrors: _styleErrors, ...report } = await reportProjectValidation(project, mode, signal);
+  let ok = report.ok;
+  let errors = report.errors;
+  let diagnostics = report.diagnostics;
+  let rendered: RenderedAuditReport | undefined;
+  if (input.rendered && contractErrors.length === 0) {
+    const bundle = await loadCurrentProject(project);
+    rendered = await runRenderedAudit(bundle, { boundary: input.boundary, signal });
+    ok = ok && rendered.ok;
+    if (rendered.errors.length > 0) {
+      errors = [...errors, ...rendered.errors.map(issue => `${issue.boundary} ${issue.message}`)];
+      diagnostics = [
+        ...diagnostics,
+        ...rendered.errors.map(issue => ({
+          ruleId: issue.ruleId,
+          category: (issue.ruleId === 'rendered-contrast' ? 'style' : 'contract') as 'contract' | 'style',
+          message: `${issue.boundary} ${issue.message}`,
+          boundary: issue.boundary,
+          location: issue.target
+        }))
+      ];
+    }
+  }
   const output = validateOutputSchema.parse({
     command: 'validate',
     project: normalize(path.resolve(project)),
     mode,
-    ...report
+    ...report,
+    ok,
+    errors,
+    diagnostics,
+    ...(rendered ? { rendered } : {})
   });
   await writeOptionalJsonArtifact(output, input.out);
   return output;
@@ -454,11 +496,6 @@ export async function restoreBlueprint(
   });
 }
 
-function isStarterBrandPath(starterRoot: string, source: string): boolean {
-  const relative = path.relative(starterRoot, source).split(path.sep).join('/');
-  return relative === 'brand.json' || relative === 'brand' || relative.startsWith('brand/');
-}
-
 export async function blueprintServeRuntimeKey(project: string): Promise<string> {
   const projectRoot = path.resolve(project);
   assertBlueprintProjectPath(projectRoot);
@@ -672,71 +709,6 @@ function explorationMetadataWrites(bundle: BlueprintProjectBundle, changed: Expl
   }];
 }
 
-async function rewriteStarterProject(destination: string, projectId: string, name: string): Promise<void> {
-  const manifestPath = path.join(destination, 'manifest.json');
-  const tokensPath = path.join(destination, 'tokens.json');
-  const primitivesPath = path.join(destination, 'primitives.json');
-  const componentsPath = path.join(destination, 'components.json');
-  const screensPath = path.join(destination, 'screens.json');
-
-  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-  manifest.project.id = projectId;
-  manifest.project.name = name;
-  manifest.project.sourceRoot = normalize(destination);
-
-  const tokens = JSON.parse(await readFile(tokensPath, 'utf8'));
-  tokens.projectId = projectId;
-
-  const primitives = JSON.parse(await readFile(primitivesPath, 'utf8'));
-  primitives.projectId = projectId;
-
-  const components = existsSync(componentsPath) ? JSON.parse(await readFile(componentsPath, 'utf8')) : undefined;
-  if (components) {
-    components.projectId = projectId;
-  }
-
-  const screens = JSON.parse(await readFile(screensPath, 'utf8'));
-  screens.projectId = projectId;
-
-  const brandPath = path.join(destination, 'brand.json');
-  const brand = existsSync(brandPath) ? JSON.parse(await readFile(brandPath, 'utf8')) : undefined;
-  if (brand) {
-    brand.projectId = projectId;
-    brand.name = name;
-  }
-
-  const writes = [
-    writeJsonFile(manifestPath, manifest),
-    writeJsonFile(tokensPath, tokens),
-    writeJsonFile(primitivesPath, primitives),
-    writeJsonFile(screensPath, screens)
-  ];
-  if (components) {
-    writes.push(writeJsonFile(componentsPath, components));
-  }
-  if (brand) {
-    writes.push(writeJsonFile(brandPath, brand));
-  }
-  await Promise.all(writes);
-}
-
-async function readProjectTextFiles(projectRoot: string): Promise<Map<string, string>> {
-  const files = new Map<string, string>();
-  const walk = async (directory: string): Promise<void> => {
-    for (const entry of await readdir(directory, { withFileTypes: true })) {
-      if (entry.name.startsWith('.')) continue;
-      const full = path.join(directory, entry.name);
-      if (entry.isDirectory()) {
-        await walk(full);
-      } else if (/\.(json|html|css|md)$/.test(entry.name)) {
-        files.set(path.relative(projectRoot, full).split(path.sep).join('/'), await readFile(full, 'utf8'));
-      }
-    }
-  };
-  await walk(projectRoot);
-  return files;
-}
-
 async function validateOnWorker(bundle: BlueprintProjectBundle, signal?: AbortSignal): Promise<ToolValidation> {
   const { ok, errors, diagnostics } = await workerProjectValidator.projected(bundle, signal);
   return { ok, errors, diagnostics };
@@ -772,17 +744,4 @@ export async function artifactSummary(
     counts,
     ...(nextSteps ? { nextSteps } : {})
   });
-}
-
-async function writeOptionalJsonArtifact(value: unknown, out?: string): Promise<void> {
-  if (!out) {
-    return;
-  }
-  const resolved = path.resolve(out);
-  await mkdir(path.dirname(resolved), { recursive: true });
-  await writeJsonFile(resolved, value);
-}
-
-async function writeJsonFile(filePath: string, value: unknown): Promise<void> {
-  await writeFile(filePath, `${JSON.stringify(value, null, 2)}\n`, 'utf8');
 }

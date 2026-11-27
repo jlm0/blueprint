@@ -2,12 +2,14 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Instrumenter } from '@stryker-mutator/instrumenter';
 import { childEnv, readRecord } from './certify-runner';
 import { hashInputs, targetDigest, DIGEST_ROOTS, type DigestInput } from './mutation-digest';
 import { takeMutateLock } from './mutation-lock';
 import {
   ACCEPTED_LIST_FILE,
+  BASELINE_FILE,
   CORE_ROOT,
   DIRECT_TEST_ROOTS,
   LOCK_FILE,
@@ -28,12 +30,16 @@ import {
   isCoreTarget,
   isDirectTestFile,
   keyMutants,
+  mutateDescriptors,
   noTargetsLine,
+  overlapsRanges,
   parseAcceptedList,
+  parseDiffLineRanges,
   reusedCount,
   type AcceptedEntry,
   type FileFailure,
   type FileResult,
+  type LineRange,
   type MutateOptions,
   type ReportMutant,
   type TestSource
@@ -42,7 +48,7 @@ import {
 export const TIMEOUT_MS = 20000;
 export const RECORD_FILE = '.blueprint-artifacts/certification/record.json';
 const SANDBOX_IGNORES: readonly string[] = ['dist', '.claude', '.codex', '.turbo', '.blueprint-artifacts', '.agent-workstream', 'docs'];
-const NODE_ARGS: readonly string[] = ['--import', 'tsx', '--import', './tests/support/no-external-work.ts', '--test-reporter=tap', '-r', '{{hookFile}}', '{{testFile}}'];
+const RUNNER_PLUGIN = pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'stryker-node-test-runner.mjs')).href;
 
 export interface MutateRunOptions extends MutateOptions {
   root: string;
@@ -104,6 +110,9 @@ function namedFiles(root: string, list: string, text: string | undefined): strin
 
 interface Targets {
   files: string[];
+  base?: string;
+  changed: readonly string[];
+  acceptedFiles: readonly string[];
   emptyReason?: string;
 }
 
@@ -124,14 +133,42 @@ function argumentFiles(root: string, files: readonly string[]): string[] {
   return relative;
 }
 
+function readBaselineCommit(root: string): string | undefined {
+  const file = path.join(root, BASELINE_FILE);
+  if (!existsSync(file)) return undefined;
+  const parsed = JSON.parse(readFileSync(file, 'utf8')) as { commit?: unknown };
+  return typeof parsed.commit === 'string' && parsed.commit.length > 0 ? parsed.commit : undefined;
+}
+
+function isAncestorCommit(root: string, ancestor: string, descendant: string): boolean {
+  const check = spawnSync('git', ['merge-base', '--is-ancestor', ancestor, descendant], { cwd: root, encoding: 'utf8' });
+  return check.error === undefined && check.status === 0;
+}
+
 function chooseTargets({ options, coreFiles, testSources, acceptedFile, accepted }: TargetContext): Targets {
-  if (options.all) return { files: [...coreFiles], ...(coreFiles.length === 0 ? { emptyReason: `${CORE_ROOT} holds no .ts file` } : {}) };
-  if (options.files.length > 0) return { files: argumentFiles(options.root, options.files) };
+  if (options.all) return { files: [...coreFiles], changed: [], acceptedFiles: [], ...(coreFiles.length === 0 ? { emptyReason: `${CORE_ROOT} holds no .ts file` } : {}) };
+  if (options.files.length > 0) return { files: argumentFiles(options.root, options.files), changed: [], acceptedFiles: [] };
   let base = options.since;
+  let baseSource: 'explicit' | 'certified' | 'baseline' = 'explicit';
   if (base === undefined) {
-    const lastCertified = readRecord(path.join(options.root, RECORD_FILE), options.root).lastCertified;
-    if (lastCertified === null) return { files: [...coreFiles] };
-    base = lastCertified.commit;
+    const lastCertified = readRecord(path.join(options.root, RECORD_FILE), options.root).lastCertified?.commit;
+    const baseline = readBaselineCommit(options.root);
+    if (lastCertified !== undefined && baseline !== undefined) {
+      if (isAncestorCommit(options.root, baseline, lastCertified)) {
+        base = lastCertified;
+        baseSource = 'certified';
+      } else {
+        base = baseline;
+        baseSource = 'baseline';
+      }
+    } else if (baseline !== undefined) {
+      base = baseline;
+      baseSource = 'baseline';
+    } else {
+      base = lastCertified;
+      baseSource = 'certified';
+    }
+    if (base === undefined) return { files: [...coreFiles], changed: [], acceptedFiles: [] };
   }
   const changed = changedFiles(options.root, base);
   const baseTestSources = changed.filter(isDirectTestFile).flatMap(file => {
@@ -140,8 +177,18 @@ function chooseTargets({ options, coreFiles, testSources, acceptedFile, accepted
   });
   const list = relativeToRoot(options.root, acceptedFile);
   const acceptedFiles = changed.includes(list) ? [...accepted.map(entry => entry.file), ...namedFiles(options.root, list, textAtCommit(options.root, base, list))] : [];
-  const files = defaultTargets({ coreFiles, changed, testSources, baseTestSources, acceptedFiles });
-  return { files, ...(files.length === 0 ? { emptyReason: `no file under ${CORE_ROOT}, no direct test file, no helper of a direct test file, and no file in the accepted list changed after the commit ${base}` } : {}) };
+  const files = defaultTargets({ coreFiles, changed, testSources, baseTestSources, acceptedFiles, includeUnchangedTestTargets: baseSource !== 'baseline' });
+  return { files, base, changed, acceptedFiles, ...(files.length === 0 ? { emptyReason: `no file under ${CORE_ROOT}, no direct test file, no helper of a direct test file, and no file in the accepted list changed after the commit ${base}` } : {}) };
+}
+
+function targetLineRanges(root: string, targets: Targets, target: string): readonly LineRange[] | undefined {
+  if (targets.base === undefined) return undefined;
+  if (!targets.changed.includes(target)) return undefined;
+  if (targets.acceptedFiles.includes(target)) return undefined;
+  if (textAtCommit(root, targets.base, target) === undefined) return undefined;
+  const diffText = git(root, ['diff', '-U0', '--relative', targets.base, '--', target]);
+  const ranges = parseDiffLineRanges(diffText).get(target);
+  return ranges === undefined || ranges.length === 0 ? undefined : ranges;
 }
 
 function digestInputs(root: string): DigestInput[] {
@@ -163,19 +210,21 @@ const SILENT_LOG = {
   fatal() {}
 };
 
-async function countMutants(root: string, file: string): Promise<number> {
+async function countMutants(root: string, file: string, ranges?: readonly LineRange[]): Promise<number> {
   const instrumenter = new Instrumenter(SILENT_LOG);
   const result = await instrumenter.instrument([{ name: file, content: readFileSync(path.join(root, file), 'utf8'), mutate: true }], { plugins: null, excludedMutations: [], ignorers: [], noHeader: false });
-  return result.mutants.length;
+  if (ranges === undefined) return result.mutants.length;
+  return result.mutants.filter(mutant => overlapsRanges(mutant.location.start.line, mutant.location.end.line, ranges)).length;
 }
 
-function strykerConfig(target: string, tests: readonly string[], concurrency: number, directory: string): Record<string, unknown> {
+function strykerConfig(descriptors: readonly string[], tests: readonly string[], concurrency: number, directory: string): Record<string, unknown> {
   return {
-    testRunner: 'tap',
-    plugins: ['@stryker-mutator/tap-runner'],
+    testRunner: 'node-test',
+    plugins: [RUNNER_PLUGIN],
     checkers: [],
-    mutate: [target],
-    tap: { testFiles: tests, nodeArgs: NODE_ARGS },
+    mutate: descriptors,
+    testRunnerNodeArgs: ['--import', 'tsx'],
+    nodeTest: { testFiles: tests },
     coverageAnalysis: 'perTest',
     concurrency,
     timeoutMS: TIMEOUT_MS,
@@ -229,14 +278,14 @@ function resetStaleIncremental(root: string, directory: string, digest: string):
   writeFileSync(digestFile, `${digest}\n`);
 }
 
-async function mutateFile(root: string, target: string, tests: readonly string[], concurrency: number, digest: string): Promise<FileResult | FileFailure> {
+async function mutateFile(root: string, target: string, descriptors: readonly string[], tests: readonly string[], concurrency: number, digest: string): Promise<FileResult | FileFailure> {
   const directory = `${MUTATION_ROOT}/${fileSlug(target)}`;
   mkdirSync(path.join(root, directory), { recursive: true });
   resetStaleIncremental(root, directory, digest);
   const configFile = `${directory}/stryker.config.json`;
   const logFile = `${directory}/stryker.log`;
   const reportFile = path.join(root, directory, 'report.json');
-  writeFileSync(path.join(root, configFile), `${JSON.stringify(strykerConfig(target, tests, concurrency, directory), null, 2)}\n`);
+  writeFileSync(path.join(root, configFile), `${JSON.stringify(strykerConfig(descriptors, tests, concurrency, directory), null, 2)}\n`);
   const started = Date.now();
   rmSync(reportFile, { force: true });
   const code = await runStryker(root, configFile, logFile);
@@ -265,9 +314,9 @@ function readAccepted(root: string, file: string): AcceptedEntry[] {
   return parsed.entries;
 }
 
-async function countOrFailure(root: string, file: string): Promise<number | FileFailure> {
+async function countOrFailure(root: string, file: string, ranges?: readonly LineRange[]): Promise<number | FileFailure> {
   try {
-    return await countMutants(root, file);
+    return await countMutants(root, file, ranges);
   } catch (error) {
     const first = (error instanceof Error ? error.message : String(error)).split('\n')[0].trim();
     const marker = `${file}: `;
@@ -304,6 +353,7 @@ async function runLocked(options: MutateRunOptions): Promise<MutateOutcome> {
   const targets = chooseTargets({ options, coreFiles, testSources, acceptedFile, accepted });
   const results: FileResult[] = [];
   const failures: FileFailure[] = [];
+  const partialFiles = new Set<string>();
   let emptyFiles = 0;
   if (targets.files.length === 0) {
     print(noTargetsLine(targets.emptyReason ?? 'the run has no target'));
@@ -312,7 +362,9 @@ async function runLocked(options: MutateRunOptions): Promise<MutateOutcome> {
     print(`mutate: ${targets.files.length} target files, concurrency ${concurrency}, timeoutMS ${TIMEOUT_MS}`);
     const inputs = digestInputs(options.root);
     for (const target of targets.files) {
-      const mutantCount = await countOrFailure(options.root, target);
+      const ranges = targetLineRanges(options.root, targets, target);
+      if (ranges !== undefined) partialFiles.add(target);
+      const mutantCount = await countOrFailure(options.root, target, ranges);
       if (typeof mutantCount !== 'number') {
         failures.push(mutantCount);
         print(formatFailureLine(mutantCount));
@@ -330,7 +382,9 @@ async function runLocked(options: MutateRunOptions): Promise<MutateOutcome> {
         print(formatFailureLine(failure));
         continue;
       }
-      const outcome = await mutateFile(options.root, target, tests, concurrency, targetDigest(inputs, target));
+      const descriptors = mutateDescriptors(target, ranges);
+      const digest = `${targetDigest(inputs, target)}\n${descriptors.join(',')}`;
+      const outcome = await mutateFile(options.root, target, descriptors, tests, concurrency, digest);
       if ('kind' in outcome) {
         failures.push({ ...outcome, mutantCount });
         print(formatFailureLine({ ...outcome, mutantCount }));
@@ -340,7 +394,7 @@ async function runLocked(options: MutateRunOptions): Promise<MutateOutcome> {
       }
     }
   }
-  const decision = decide(results, failures, accepted, acceptedFile);
+  const decision = decide(results, failures, accepted, acceptedFile, partialFiles);
   writeFileSync(path.join(options.root, SURVIVORS_FILE), `${JSON.stringify({ files: results.map(result => result.file), survivors: decision.survivors, stale: decision.stale }, null, 2)}\n`);
   print(formatTotalLine(results, failures, emptyFiles, decision, (Date.now() - started) / 1000));
   print(`survivors: ${SURVIVORS_FILE}`);

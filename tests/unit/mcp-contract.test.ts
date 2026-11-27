@@ -9,7 +9,8 @@ import {
   queryInputSchema,
   restoreInputSchema,
   serveInputSchema,
-  validateInputSchema
+  validateInputSchema,
+  validateOutputSchema
 } from '../../src/mcp/schemas';
 import { BLUEPRINT_MCP_TOOL_NAMES, createBlueprintMcpServer } from '../../src/mcp/create-server';
 
@@ -137,9 +138,84 @@ describe('Blueprint MCP typed contract', () => {
     }).success, true);
     assert.equal(captureInputSchema.safeParse({
       project: 'design/blueprint',
+      boundary: 'primitive:button',
+      variant: 'primary',
+      width: 480,
+      out: '.blueprint-artifacts/button.png'
+    }).success, true);
+    assert.equal(captureInputSchema.safeParse({
+      project: 'design/blueprint',
+      boundary: 'primitive:button',
+      viewport: 'phone',
+      width: 480,
+      out: '.blueprint-artifacts/button.png'
+    }).success, false);
+    assert.equal(captureInputSchema.safeParse({
+      project: 'design/blueprint',
+      boundary: 'primitive:button',
+      width: 120,
+      out: '.blueprint-artifacts/button.png'
+    }).success, false);
+    assert.equal(captureInputSchema.safeParse({
+      project: 'design/blueprint',
       boundary: 'token-group:color',
       out: '.blueprint-artifacts/color.png'
     }).success, false);
     assert.equal(captureInputSchema.safeParse({ project: 'design/blueprint', boundary: 'screen:home' }).success, false);
+  });
+
+  it('parses rendered audit inputs, rendered report output, and repeated-screen-markup hygiene advisories', () => {
+    assert.deepEqual(validateInputSchema.parse({ project: 'design/blueprint' }), {
+      project: 'design/blueprint',
+      mode: 'baseline',
+      rendered: false
+    });
+    assert.equal(validateInputSchema.safeParse({
+      project: 'design/blueprint',
+      mode: 'strict',
+      rendered: true,
+      boundary: 'primitive:button'
+    }).success, true);
+    assert.equal(validateInputSchema.safeParse({
+      project: 'design/blueprint',
+      rendered: true,
+      boundary: 'section:home/hero'
+    }).success, false);
+
+    const parsed = validateOutputSchema.safeParse({
+      command: 'validate',
+      project: '/tmp/design/blueprint',
+      projectId: 'starter-app',
+      mode: 'baseline',
+      ok: true,
+      errors: [],
+      diagnostics: [],
+      findings: [],
+      prose: [],
+      hygiene: [
+        {
+          boundaryId: 'starter-app/screen/home',
+          kind: 'screen',
+          localId: 'home',
+          rule: 'repeated-screen-markup',
+          location: 'prototype/screens/home.html',
+          subject: '<section> (8 nodes)',
+          count: 3,
+          total: 8,
+          message: 'Extract repeated markup.'
+        }
+      ],
+      rendered: {
+        ok: true,
+        projectId: 'starter-app',
+        targetsAudited: 1,
+        cacheHits: 0,
+        errors: [],
+        advisories: [],
+        stressFindings: [],
+        targets: []
+      }
+    });
+    assert.equal(parsed.success, true);
   });
 });

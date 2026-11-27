@@ -36,7 +36,7 @@ MCP is the agent surface; the canvas is for human review. JSON plus governed HTM
 
 - Two declared pages, each with one empty frame: `screen:home` on `phone` in page `mobile`, and `screen:web-home` on `desktop-web` in page `web`.
 - One declared component group, `actions`, holding `component:action-cluster`.
-- The closed set of 33 primitives, each with its Blueprint floor of variants, sizes, states, and slots, and its Blueprint text. Never add or remove a primitive. App-specific pieces become components.
+- The closed set of 33 primitives, each with its Blueprint floor of variants, sizes, states, and slots, and its Blueprint text. Never add or remove a primitive. App-specific pieces become components. The starter omits `motion` tokens so primitives start static; add a `motion` group if you want transitions.
 - With `"start":"inspo"`: an empty inspo board and no brand. Git ignores the images in `inspo/`, and `inspo.json` keeps their links.
 - Without `start`: a placeholder `brand.json`. `init` sets its name, but the tagline, personality, voice, and `mark`/`wordmark` SVGs are stand-ins, and both marks are described as placeholders. Replace them with the app's real brand before designing screens.
 - No placeholder product content. Empty starter frames are not implementation evidence.

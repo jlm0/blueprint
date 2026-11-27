@@ -3,7 +3,9 @@ import { after, describe, it } from 'node:test';
 import { loadProjectFromFs } from '../../src/core/load';
 import type { BlueprintProjectBundle } from '../../src/core/types';
 import { closeSharedBrowserPool, SharedBrowserPool } from '../../src/mcp/browser-pool';
+import { validateBlueprint } from '../../src/mcp/operations';
 import { runRenderedAudit } from '../../src/mcp/rendered-audit';
+import { withProjectCopy } from '../support/project-copies';
 import { applyReferenceFoundation, loadReferenceFoundationSuites } from '../support/reference-foundations';
 
 const AUDIT_TIMEOUT_MS = 120_000;
@@ -211,25 +213,57 @@ describe('rendered audit e2e in Chromium', () => {
       const bundle = await loadProjectFromFs(`fixtures/valid/${fixtureName}/design/blueprint`);
       const report = await runRenderedAudit(bundle, { signal: AbortSignal.timeout(AUDIT_TIMEOUT_MS) });
       assert.ok(report.targetsAudited > 0);
-
-      const nonContrastOrNarrowComponentErrors = report.errors.filter(error => {
-        if (error.ruleId === 'rendered-contrast') return false;
-        if (error.ruleId === 'rendered-overflow' && !error.boundary.includes('/screen/')) return false;
-        return true;
-      });
-      assert.deepEqual(
-        nonContrastOrNarrowComponentErrors,
-        [],
-        `${fixtureName} had unexpected non-contrast/screen rendered errors: ${JSON.stringify(nonContrastOrNarrowComponentErrors, null, 2)}`
-      );
-
-      // Verify fixture asset fonts and primary clean boundaries pass with zero errors.
-      const fontErrors = report.errors.filter(
-        e => e.ruleId === 'rendered-font-load' || e.ruleId === 'rendered-font-fallback' || e.ruleId === 'rendered-untyped-text'
-      );
-      assert.deepEqual(fontErrors, [], `${fixtureName} font errors: ${JSON.stringify(fontErrors)}`);
+      assert.equal(report.ok, true, `${fixtureName} rendered errors: ${JSON.stringify(report.errors, null, 2)}`);
+      assert.deepEqual(report.errors, [], `${fixtureName} had unexpected rendered errors: ${JSON.stringify(report.errors, null, 2)}`);
     });
   }
+
+  it('wires rendered audit and boundary filtering into validateBlueprint', async () => {
+    const clean = await validateBlueprint({
+      project: 'starter/design/blueprint',
+      mode: 'baseline',
+      rendered: true,
+      boundary: 'primitive:card'
+    }, AbortSignal.timeout(AUDIT_TIMEOUT_MS));
+    assert.equal(clean.ok, true, JSON.stringify(clean.errors));
+    assert.ok(clean.rendered);
+    assert.equal(clean.rendered.ok, true);
+    assert.ok(clean.rendered.targetsAudited > 0);
+    assert.ok(clean.rendered.targets.every(t => t.boundaryId.endsWith('/primitive/card')));
+
+    await assert.rejects(
+      validateBlueprint({ project: 'starter/design/blueprint', mode: 'baseline', boundary: 'primitive:card' }),
+      /Boundary applies only when rendered is true\. Fix:/
+    );
+
+    await withProjectCopy(async project => {
+      const fs = await import('node:fs/promises');
+      const pathMod = await import('node:path');
+      const cssPath = pathMod.join(project, 'prototype/screens/web-home.css');
+      const original = await fs.readFile(cssPath, 'utf8');
+      await fs.writeFile(cssPath, `${original}\n[data-blueprint-screen="web-home"] .overflow-bad { width: 2200px; }\n`, 'utf8');
+      const htmlPath = pathMod.join(project, 'prototype/screens/web-home.html');
+      const originalHtml = await fs.readFile(htmlPath, 'utf8');
+      await fs.writeFile(
+        htmlPath,
+        originalHtml.replace('</main>', '<p class="overflow-bad">Too wide</p></main>'),
+        'utf8'
+      );
+
+      const failed = await validateBlueprint({
+        project,
+        mode: 'baseline',
+        rendered: true,
+        boundary: 'screen:web-home'
+      }, AbortSignal.timeout(AUDIT_TIMEOUT_MS));
+      assert.equal(failed.ok, false);
+      assert.ok(failed.rendered);
+      assert.equal(failed.rendered.ok, false);
+      assert.ok(failed.rendered.errors.some(e => e.ruleId === 'rendered-overflow'));
+      assert.ok(failed.diagnostics.some(d => d.ruleId === 'rendered-overflow'));
+      assert.ok(failed.errors.some(e => e.includes('overflows')));
+    }, 'starter/design/blueprint');
+  });
 
   it('passes zero-blocking rendered audit on minimal/bold/editorial and catches only context-menu contrast on glassmorphic', async () => {
     const starter = await loadProjectFromFs('starter/design/blueprint');

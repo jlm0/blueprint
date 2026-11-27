@@ -10,6 +10,7 @@ import { loadProjectFromFs } from '../../src/core/load';
 import { reusableSpecimens } from '../../src/core/reusable-contract';
 import { validateVisibleBoundaryRecords, type VisibleBoundaryRecord } from '../../src/core/review';
 import type { BlueprintProjectBundle } from '../../src/core/types';
+import { validateProject } from '../../src/prototype/validate-project';
 
 const starterRoot = 'starter/design/blueprint';
 const miraRoot = 'fixtures/valid/mira-ai/design/blueprint';
@@ -418,7 +419,7 @@ describe('Blueprint data-driven pages and screens canvas', () => {
         navigationSlots.push(
           await navBarFrames.nth(index).locator('[data-blueprint-primitive="nav-bar"]').evaluate(element => ({
             slots: [...element.children].map(child => (child as HTMLElement).className),
-            visibleActions: [...element.querySelectorAll<HTMLElement>('.nav-bar__action')].filter(
+            visibleActions: [...element.querySelectorAll<HTMLElement>('[data-blueprint-primitive="back-button"], [data-blueprint-primitive="button"]')].filter(
               action => window.getComputedStyle(action).visibility !== 'hidden'
             ).length
           }))
@@ -429,7 +430,7 @@ describe('Blueprint data-driven pages and screens canvas', () => {
         navigationSlots.every(
           nav =>
             nav.slots.length === 3 &&
-            nav.slots[0] === 'nav-bar__side' &&
+            nav.slots[0] === 'nav-bar__side nav-bar__side--left' &&
             nav.slots[1] === 'nav-bar__center' &&
             nav.slots[2] === 'nav-bar__side nav-bar__side--right'
         ),
@@ -538,7 +539,7 @@ describe('Blueprint data-driven pages and screens canvas', () => {
         sliderFills.push(await target.locator('.slider__fill').evaluate(element => window.getComputedStyle(element).backgroundColor));
       }
       assert.equal(sliderFills[0], 'rgb(24, 24, 27)', 'primary slider should use the default color.primary fill');
-      assert.equal(sliderFills[1], 'rgb(113, 113, 122)', 'secondary slider should use the default color.muted fill');
+      assert.equal(sliderFills[1], 'rgb(99, 99, 107)', 'secondary slider should use the default color.muted fill');
       assert.equal(sliderFills[2], 'rgb(24, 24, 27)', 'contrast slider should use the default color.foreground fill');
       const disabledSlider = sliderFrame('primary · default · disabled');
       await disabledSlider.scrollIntoViewIfNeeded();
@@ -553,7 +554,7 @@ describe('Blueprint data-driven pages and screens canvas', () => {
       const destructiveDialog = page
         .locator(`${boundarySelector(boundaryId(projectId, 'primitive', 'alert-dialog'))} .canonical-primitive-surface`)
         .nth(1);
-      const confirmStyles = await destructiveDialog.locator('.alert-dialog__action--confirm').evaluate(element => {
+      const confirmStyles = await destructiveDialog.locator('.alert-dialog__confirm-destructive').evaluate(element => {
         const style = window.getComputedStyle(element);
         return { background: style.backgroundColor, color: style.color };
       });
@@ -629,13 +630,13 @@ describe('Blueprint data-driven pages and screens canvas', () => {
       },
       {
         primitiveId: 'button',
-        tokenRef: 'motion.state',
-        groupId: 'motion',
-        tokenId: 'state',
-        mutatedValue: '240ms linear',
-        cssProperty: 'transition-duration',
-        baseExpected: '0.16s, 0.16s, 0.16s, 0.16s',
-        mutatedExpected: '0.24s, 0.24s, 0.24s, 0.24s'
+        tokenRef: 'size.control-md',
+        groupId: 'size',
+        tokenId: 'control-md',
+        mutatedValue: '52px',
+        cssProperty: 'min-height',
+        baseExpected: '40px',
+        mutatedExpected: '52px'
       },
       {
         primitiveId: 'card',
@@ -742,6 +743,57 @@ describe('Blueprint data-driven pages and screens canvas', () => {
     } finally {
       await basePage.close();
     }
+  });
+
+  it('validates, compiles, and live-updates an explicit optional motion token group on button', async () => {
+    const baseBundle = structuredClone(await loadProjectFromFs(starterRoot));
+    baseBundle.tokens.tokenGroups.push({
+      id: 'motion',
+      name: 'Motion',
+      description: 'Timing tokens for interactive state transitions.',
+      styleRefs: ['tokens.motion'],
+      notes: [],
+      tokens: [
+        {
+          id: 'state',
+          name: 'State transition',
+          type: 'motion',
+          value: '160ms ease',
+          description: 'Transition duration and easing for state updates.',
+          styleRef: '--app-motion-state'
+        }
+      ]
+    });
+    const button = baseBundle.primitives.primitives.find(primitive => primitive.id === 'button')!;
+    button.tokenGroupIds.push('motion');
+    const buttonCssPath = button.prototype.styles[0];
+    baseBundle.prototypeSourceContents[buttonCssPath] = baseBundle.prototypeSourceContents[buttonCssPath].replace(
+      'cursor: pointer;',
+      'cursor: pointer;\n  transition: background-color var(--app-motion-state);'
+    );
+    assert.equal(validateProject(baseBundle).ok, true, 'optional motion group should validate cleanly');
+
+    const mutatedBundle = mutateToken(baseBundle, 'motion', 'state', '240ms linear');
+    assert.equal(validateProject(mutatedBundle).ok, true, 'mutated motion token should validate cleanly');
+
+    const readDuration = async (bundle: BlueprintProjectBundle): Promise<string> => {
+      const page = await openDocumentSection(bundle, 'primitives', 'button');
+      try {
+        await showItem(page, 'button');
+        const target = page.locator(`${boundarySelector(boundaryId(bundle.manifest.project.id, 'primitive', 'button'))} .canonical-primitive-surface`).first();
+        await target.scrollIntoViewIfNeeded();
+        const node = target.locator('[data-blueprint-primitive="button"]');
+        await node.waitFor({ state: 'attached', timeout: 5000 });
+        return await node.evaluate(el => window.getComputedStyle(el).getPropertyValue('transition-duration'));
+      } finally {
+        await page.close();
+      }
+    };
+
+    const baseDuration = await readDuration(baseBundle);
+    const mutatedDuration = await readDuration(mutatedBundle);
+    assert.equal(baseDuration, '0.16s');
+    assert.equal(mutatedDuration, '0.24s');
   });
 
 

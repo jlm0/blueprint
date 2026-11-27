@@ -698,6 +698,16 @@
             "id": "focused",
             "name": "Focused",
             "description": "The next empty cell has focus."
+          },
+          {
+            "id": "invalid",
+            "name": "Invalid",
+            "description": "The entered code failed validation."
+          },
+          {
+            "id": "disabled",
+            "name": "Disabled",
+            "description": "Cannot be edited right now."
           }
         ]
       },
@@ -819,6 +829,11 @@
             "id": "disabled",
             "name": "Disabled",
             "description": "Shows its value but cannot be dragged."
+          },
+          {
+            "id": "focus",
+            "name": "Focus",
+            "description": "The thumb holds keyboard focus."
           }
         ]
       },
@@ -1162,7 +1177,18 @@
       "platforms": [
         "mobile"
       ],
-      "uses": [],
+      "uses": [
+        {
+          "kind": "primitive",
+          "id": "back-button",
+          "reason": "Provides the back navigation action."
+        },
+        {
+          "kind": "primitive",
+          "id": "button",
+          "reason": "Provides the trailing icon action."
+        }
+      ],
       "variants": {
         "default": "back-and-right",
         "values": [
@@ -1323,6 +1349,16 @@
             "id": "disabled",
             "name": "Disabled",
             "description": "Cannot go back right now."
+          },
+          {
+            "id": "pressed",
+            "name": "Pressed",
+            "description": "A pointer or key holds it down."
+          },
+          {
+            "id": "focus",
+            "name": "Focus",
+            "description": "It holds keyboard focus."
           }
         ]
       },
@@ -1647,6 +1683,21 @@
             "id": "default",
             "name": "Default",
             "description": "At rest, ready to press."
+          },
+          {
+            "id": "pressed",
+            "name": "Pressed",
+            "description": "A pointer or key holds it down."
+          },
+          {
+            "id": "focus",
+            "name": "Focus",
+            "description": "It holds keyboard focus."
+          },
+          {
+            "id": "disabled",
+            "name": "Disabled",
+            "description": "Cannot be pressed right now."
           }
         ]
       },
@@ -2115,6 +2166,11 @@
             "id": "accent",
             "name": "Accent",
             "description": "The accent color, to draw the eye."
+          },
+          {
+            "id": "inherit",
+            "name": "Inherit",
+            "description": "Adds no box, so the glyph takes its size and color from the element around it."
           }
         ]
       },
@@ -2312,7 +2368,13 @@
         "mobile",
         "desktop"
       ],
-      "uses": [],
+      "uses": [
+        {
+          "kind": "primitive",
+          "id": "button",
+          "reason": "Renders the cancel and confirmation actions."
+        }
+      ],
       "variants": {
         "default": "neutral",
         "values": [
@@ -2443,7 +2505,18 @@
         "mobile",
         "desktop"
       ],
-      "uses": [],
+      "uses": [
+        {
+          "kind": "primitive",
+          "id": "separator",
+          "reason": "Divides action groups."
+        },
+        {
+          "kind": "primitive",
+          "id": "icon",
+          "reason": "Renders the checked item glyph."
+        }
+      ],
       "variants": {
         "default": "default",
         "values": [
@@ -2558,7 +2631,13 @@
       "platforms": [
         "mobile"
       ],
-      "uses": [],
+      "uses": [
+        {
+          "kind": "primitive",
+          "id": "button",
+          "reason": "Renders the close, done, and footer actions."
+        }
+      ],
       "variants": {
         "default": "navbar",
         "values": [
@@ -2994,6 +3073,16 @@
             "id": "disabled",
             "name": "Disabled",
             "description": "Cannot be opened right now."
+          },
+          {
+            "id": "focused",
+            "name": "Focused",
+            "description": "Holds keyboard focus while closed."
+          },
+          {
+            "id": "invalid",
+            "name": "Invalid",
+            "description": "The choice failed validation."
           }
         ]
       },
@@ -3134,6 +3223,11 @@
             "id": "disabled",
             "name": "Disabled",
             "description": "One tab cannot be selected right now."
+          },
+          {
+            "id": "focus",
+            "name": "Focus",
+            "description": "One tab holds keyboard focus."
           }
         ]
       },
@@ -4060,6 +4154,11 @@
             "id": "disabled",
             "name": "Disabled",
             "description": "One option cannot be selected right now."
+          },
+          {
+            "id": "focus",
+            "name": "Focus",
+            "description": "One option holds keyboard focus."
           }
         ]
       },
@@ -4185,6 +4284,11 @@
             "id": "selected",
             "name": "Selected",
             "description": "The row is selected."
+          },
+          {
+            "id": "focus",
+            "name": "Focus",
+            "description": "The row holds keyboard focus."
           }
         ]
       },

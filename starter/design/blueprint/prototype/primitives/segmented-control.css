@@ -15,6 +15,7 @@
   backdrop-filter: var(--app-surface-blur);
   font: var(--app-type-body);
   letter-spacing: var(--app-type-body-tracking);
+  overflow-wrap: anywhere;
   text-transform: var(--app-type-body-case);
 }
 
@@ -60,4 +61,8 @@
 [data-blueprint-primitive="segmented-control"][data-blueprint-state="disabled"] .segmented-control__option:nth-child(3) {
   cursor: not-allowed;
   opacity: 0.5;
+}
+
+.segmented-control__option:is(:empty, :has(> :empty:only-child)) {
+  display: none;
 }

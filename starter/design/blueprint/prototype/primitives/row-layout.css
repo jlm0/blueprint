@@ -57,8 +57,11 @@
 }
 
 .row-layout__trailing {
-  flex: none;
+  flex: 0 1 auto;
+  max-width: 100%;
+  min-width: 0;
   margin-left: auto;
+  overflow-wrap: anywhere;
   color: var(--app-color-muted);
   font: var(--app-type-caption);
   letter-spacing: var(--app-type-caption-tracking);

@@ -1,6 +1,7 @@
 [data-blueprint-primitive="table-row"] {
   display: grid;
   width: 100%;
+  max-width: 100%;
   min-width: 0;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: center;
@@ -13,6 +14,7 @@
   backdrop-filter: var(--app-surface-blur);
   font: var(--app-type-body);
   letter-spacing: var(--app-type-body-tracking);
+  overflow-wrap: anywhere;
   text-transform: var(--app-type-body-case);
 }
 
@@ -57,4 +59,8 @@
 [data-blueprint-primitive="table-row"][data-blueprint-state="selected"] {
   background-color: color-mix(in srgb, var(--app-color-surface-muted) var(--app-surface-opacity), transparent);
   box-shadow: inset var(--app-stroke-width-strong) 0 0 var(--app-color-primary);
+}
+
+.table-row__cell:is(:empty, :has(> :empty:only-child)) {
+  display: none;
 }

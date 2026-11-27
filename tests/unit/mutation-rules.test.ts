@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import { formatGateLine } from '../../src/scripts/certify-rules';
 import {
   ACCEPTED_LIST_FILE,
+  BASELINE_FILE,
   countStatuses,
   decide,
   defaultConcurrency,
@@ -17,10 +18,13 @@ import {
   keyMutants,
   keyText,
   lockRefusal,
+  mutateDescriptors,
   noTargetsLine,
   originalText,
+  overlapsRanges,
   parseAcceptedList,
   parseArguments,
+  parseDiffLineRanges,
   parseMutationTotal,
   reusedCount,
   type AcceptedEntry,
@@ -165,6 +169,55 @@ describe('the decision of a mutate run', () => {
     assert.equal(decision.problems.length, 21);
     assert.match(decision.problems[20], /^5 more survivors are not in the accepted list\. Fix: /);
   });
+
+  it('skips stale entry checks for partially mutated files', () => {
+    const ran = result(SOURCE, [mutant(2, 7, 16, { status: 'Killed' })]);
+    const elsewhereOnSameFile: AcceptedEntry = { ...entryFor(ran, 0), original: 'value > 0' };
+    const partialDecision = decide([ran], [], [elsewhereOnSameFile], ACCEPTED_LIST_FILE, new Set([FILE]));
+    assert.equal(partialDecision.exitCode, 0);
+    assert.deepEqual(partialDecision.stale, []);
+  });
+});
+
+describe('diff-scoped line ranges and descriptors', () => {
+  it('parses unified -U0 hunks into sorted merged ranges and skips pure deletions', () => {
+    const diffText = [
+      'diff --git a/src/core/a.ts b/src/core/a.ts',
+      'index 111..222 100644',
+      '--- a/src/core/a.ts',
+      '+++ b/src/core/a.ts',
+      '@@ -10,2 +10,0 @@ deleted only',
+      '@@ -25 +25,2 @@',
+      '@@ -20 +20 @@',
+      '@@ -22 +21,2 @@',
+      '@@ -40 +40,3 @@',
+      'diff --git a/src/core/gone.ts b/src/core/gone.ts',
+      'deleted file mode 100644',
+      '--- a/src/core/gone.ts',
+      '+++ /dev/null',
+      '@@ -1,5 +0,0 @@'
+    ].join('\n');
+    const parsed = parseDiffLineRanges(diffText);
+    assert.deepEqual(parsed.get('src/core/a.ts'), [
+      { start: 20, end: 22 },
+      { start: 25, end: 26 },
+      { start: 40, end: 42 }
+    ]);
+    assert.equal(parsed.has('src/core/gone.ts'), false);
+    assert.equal(BASELINE_FILE, 'tests/support/mutation-baseline.json');
+  });
+
+  it('formats mutate descriptors and checks mutant overlap against ranges', () => {
+    assert.deepEqual(mutateDescriptors(FILE), [FILE]);
+    assert.deepEqual(mutateDescriptors(FILE, []), [FILE]);
+    const ranges = [{ start: 10, end: 12 }, { start: 20, end: 22 }];
+    assert.deepEqual(mutateDescriptors(FILE, ranges), [`${FILE}:10-12`, `${FILE}:20-22`]);
+    assert.equal(overlapsRanges(8, 10, ranges), true);
+    assert.equal(overlapsRanges(12, 15, ranges), true);
+    assert.equal(overlapsRanges(13, 19, ranges), false);
+    assert.equal(overlapsRanges(22, 22, ranges), true);
+    assert.equal(overlapsRanges(23, 30, ranges), false);
+  });
 });
 
 describe('the output of a mutate run', () => {
@@ -198,8 +251,18 @@ describe('the targets of mutate', () => {
     { file: 'tests/unit/other.test.ts', text: "import { o } from '../../src/mcp/other';\n" }
   ];
 
-  function targets(changed: string[], extra: { baseTestSources?: Array<{ file: string; text: string }>; acceptedFiles?: string[] } = {}): string[] {
-    return defaultTargets({ coreFiles, changed, testSources, baseTestSources: extra.baseTestSources ?? [], acceptedFiles: extra.acceptedFiles ?? [] });
+  function targets(
+    changed: string[],
+    extra: { baseTestSources?: Array<{ file: string; text: string }>; acceptedFiles?: string[]; includeUnchangedTestTargets?: boolean } = {}
+  ): string[] {
+    return defaultTargets({
+      coreFiles,
+      changed,
+      testSources,
+      baseTestSources: extra.baseTestSources ?? [],
+      acceptedFiles: extra.acceptedFiles ?? [],
+      includeUnchangedTestTargets: extra.includeUnchangedTestTargets
+    });
   }
 
   it('takes a changed source file', () => {
@@ -226,6 +289,16 @@ describe('the targets of mutate', () => {
 
   it('takes the files that the accepted list names', () => {
     assert.deepEqual(targets(['tests/support/mutation-accepted.json'], { acceptedFiles: ['src/core/b.ts', 'src/core/gone.ts'] }), ['src/core/b.ts']);
+  });
+
+  it('excludes unchanged core files pulled only by tests or helpers when includeUnchangedTestTargets is false', () => {
+    assert.deepEqual(
+      targets(['src/core/c.ts', 'tests/property/b.test.ts', 'tests/support/check.ts'], {
+        acceptedFiles: ['src/core/a.ts'],
+        includeUnchangedTestTargets: false
+      }),
+      ['src/core/a.ts', 'src/core/c.ts']
+    );
   });
 
   it('marks direct test files and helpers', () => {

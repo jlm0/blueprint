@@ -252,6 +252,12 @@ describe('local style value lint', () => {
     ]);
   });
 
+  it('allows container layout properties on reusable roots in screen stylesheets', async () => {
+    const bundle = await loadProjectFromFs(meridianRoot);
+    bundle.prototypeSourceContents[screenCss] += '\n[data-blueprint-screen="transactions"] [data-blueprint-primitive="card"] { container: card / inline-size; container-name: card; container-type: inline-size; }\n';
+    assert.deepEqual(collectStyleRuleIssues(bundle).filter(issue => issue.location === screenCss), []);
+  });
+
   it('holds canonical primitive CSS to the same token-only rule', async () => {
     const bundle = await loadProjectFromFs(starterRoot);
     assert.deepEqual(lintLocalStyleValues(bundle), []);

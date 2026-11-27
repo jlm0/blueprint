@@ -41,7 +41,7 @@ Read the sidecar's `AGENTS.md`, its manifest, `brand.json`, and the target's sou
    - Unresolved decisions affect implementation.
    - `brand.json` is missing or is still the starter placeholder: its tagline says to replace the brand, or its marks are described as placeholders.
 3. Send design fixes through `blueprint-edit-canvas`. If the user accepts an exception, label the handoff non-ready and list the exact blockers.
-4. `validate` with `"mode":"strict"`. Require `ok: true` and an empty `findings` list. Strict requires a brand.
+4. `validate` with `"mode":"strict"` (and `"rendered":true` for rendered checks, with optional `"boundary"`). Require `ok: true` and an empty `findings` list. Strict requires a brand.
 5. Call it production-ready only when strict passes and the tier is `ready`.
 
 ## Extract
@@ -60,7 +60,7 @@ Read the sidecar's `AGENTS.md`, its manifest, `brand.json`, and the target's sou
 {"project":"<sidecar>","boundary":"screen:<id>","state":"<state>","viewport":"<preset-or-condition-id>","out":"<app-root>/.blueprint-artifacts/handoff/screen-<id>.png"}
 ```
 
-- Screens render a declared review condition. Components and primitives (`component:<id>`, `primitive:<id>`) crop to their own box. They take `variant` and `size`, and `viewport` only sets the width.
+- Screens render a declared review condition. Components and primitives (`component:<id>`, `primitive:<id>`) crop to their own box. They take `variant` and `size`, and accept either `viewport` or an integer pixel `width` (`160`–`2400`).
 - Never infer dependencies from the image.
 
 ## Return

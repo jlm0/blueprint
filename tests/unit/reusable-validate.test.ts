@@ -70,6 +70,17 @@ describe('validateReusables', () => {
     assertReports(validateProject(bundle, { mode: 'strict' }).errors, 'primitives is missing locked base primitive "textarea". Fix:');
   });
 
+  it('enforces strictValues axis floors only in strict mode', async () => {
+    const bundle = await loadProjectFromFs('starter/design/blueprint');
+    const otp = primitive(bundle, 'otp-input');
+    otp.states.values = otp.states.values.filter(v => v.id !== 'invalid');
+
+    assert.equal(validateProject(bundle, { mode: 'baseline' }).ok, true);
+    const strict = validateProject(bundle, { mode: 'strict' });
+    assert.equal(strict.ok, false);
+    assertReports(strict.errors, 'primitive.otp-input.states is missing the Blueprint state "invalid"');
+  });
+
   it('locks the name, group, and platforms of a base primitive', async () => {
     const bundle = await loadProjectFromFs(miraRoot);
     const button = primitive(bundle, 'button');
@@ -306,6 +317,10 @@ describe('validateReusables', () => {
     otp.states.values = otp.states.values.filter(value => value.id !== 'invalid' && value.id !== 'disabled');
     const icon = primitive(missingStrict, 'icon');
     icon.variants.values = icon.variants.values.filter(value => value.id !== 'inherit');
+    const buttonStrict = primitive(missingStrict, 'button');
+    buttonStrict.states.values = buttonStrict.states.values.filter(value => value.id !== 'focus');
+    const checkboxStrict = primitive(missingStrict, 'checkbox');
+    checkboxStrict.states.values = checkboxStrict.states.values.filter(value => value.id !== 'focus');
 
     assert.deepEqual(reusableErrors(missingStrict), []);
     assert.deepEqual(reusableErrors(missingStrict, 'baseline'), []);
@@ -314,19 +329,23 @@ describe('validateReusables', () => {
     const strictErrors = reusableErrors(missingStrict, 'strict');
     assertReports(strictErrors, 'primitive.otp-input.states is missing the Blueprint states "invalid", "disabled".');
     assertReports(strictErrors, 'primitive.icon.variants is missing the Blueprint variant "inherit".');
+    assertReports(strictErrors, 'primitive.button.states is missing the Blueprint state "focus".');
+    assertReports(strictErrors, 'primitive.checkbox.states is missing the Blueprint state "focus".');
 
     const strictIssues = reusableIssues(missingStrict, 'strict').map(issue => issue.message);
     assertReports(strictIssues, 'primitive.otp-input.states is missing the Blueprint states "invalid", "disabled".');
     assertReports(strictIssues, 'primitive.icon.variants is missing the Blueprint variant "inherit".');
+    assertReports(strictIssues, 'primitive.button.states is missing the Blueprint state "focus".');
+    assertReports(strictIssues, 'primitive.checkbox.states is missing the Blueprint state "focus".');
 
     const missingBaseline = await loadProjectFromFs(starterRoot);
     const button = primitive(missingBaseline, 'button');
-    button.states.values = button.states.values.filter(value => value.id !== 'focus');
+    button.states.values = button.states.values.filter(value => value.id !== 'disabled');
     const checkbox = primitive(missingBaseline, 'checkbox');
-    checkbox.states.values = checkbox.states.values.filter(value => value.id !== 'focus');
+    checkbox.states.values = checkbox.states.values.filter(value => value.id !== 'disabled-on');
 
     const baselineErrors = reusableErrors(missingBaseline);
-    assertReports(baselineErrors, 'primitive.button.states is missing the Blueprint state "focus".');
-    assertReports(baselineErrors, 'primitive.checkbox.states is missing the Blueprint state "focus".');
+    assertReports(baselineErrors, 'primitive.button.states is missing the Blueprint state "disabled".');
+    assertReports(baselineErrors, 'primitive.checkbox.states is missing the Blueprint state "disabled-on".');
   });
 });

@@ -72,7 +72,7 @@ export const BASE_PRIMITIVE_CONTRACT: BasePrimitiveContractEntry[] = [
     platforms: EVERY_PLATFORM,
     variants: { default: 'primary', values: ['primary', 'secondary', 'outline', 'ghost', 'destructive', 'link'] },
     sizes: { default: 'md', values: ['md'] },
-    states: { default: 'normal', values: ['normal', 'hover', 'focus', 'pressed', 'loading', 'disabled'] },
+    states: { default: 'normal', values: ['normal', 'loading', 'disabled'], strictValues: ['hover', 'focus', 'pressed'] },
     slots: ['label', 'icon']
   },
   {
@@ -92,7 +92,7 @@ export const BASE_PRIMITIVE_CONTRACT: BasePrimitiveContractEntry[] = [
     platforms: EVERY_PLATFORM,
     variants: ONLY_DEFAULT,
     sizes: APP_CHOSEN,
-    states: { default: 'off', values: ['off', 'on', 'focus', 'disabled', 'disabled-on'] },
+    states: { default: 'off', values: ['off', 'on', 'disabled', 'disabled-on'], strictValues: ['focus'] },
     slots: ['label']
   },
   {
@@ -102,7 +102,7 @@ export const BASE_PRIMITIVE_CONTRACT: BasePrimitiveContractEntry[] = [
     platforms: EVERY_PLATFORM,
     variants: ONLY_DEFAULT,
     sizes: APP_CHOSEN,
-    states: { default: 'off', values: ['off', 'on', 'focus', 'disabled', 'disabled-on'] },
+    states: { default: 'off', values: ['off', 'on', 'disabled', 'disabled-on'], strictValues: ['focus'] },
     slots: ['label']
   },
   {
@@ -292,7 +292,7 @@ export const BASE_PRIMITIVE_CONTRACT: BasePrimitiveContractEntry[] = [
     platforms: EVERY_PLATFORM,
     variants: ONLY_DEFAULT,
     sizes: APP_CHOSEN,
-    states: { default: 'off', values: ['off', 'on', 'focus', 'disabled', 'disabled-on'] },
+    states: { default: 'off', values: ['off', 'on', 'disabled', 'disabled-on'], strictValues: ['focus'] },
     slots: ['label']
   },
   {

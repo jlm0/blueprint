@@ -16,7 +16,7 @@ import { normalize, throwIfAborted, withAbort } from './operation-support';
 import { loadCurrentProject } from './project-files';
 import { captureOutputSchema, type CaptureInput, type CaptureOutput } from './schemas';
 
-export type CaptureBlueprintInput = CaptureInput & { width?: number };
+export type CaptureBlueprintInput = CaptureInput;
 
 export async function captureBlueprint(input: CaptureBlueprintInput, signal?: AbortSignal): Promise<CaptureOutput> {
   throwIfAborted(signal);

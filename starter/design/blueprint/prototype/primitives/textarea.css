@@ -18,6 +18,7 @@
 }
 
 .textarea__label:is(:empty, :has(> :empty:only-child)),
+.textarea__placeholder:is(:empty, :has(> :empty:only-child)),
 .textarea__hint:is(:empty, :has(> :empty:only-child)) {
   display: none;
 }

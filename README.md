@@ -66,12 +66,12 @@ Blueprint exposes thirteen project-scoped tools:
 | --- | --- |
 | `init` | Creates a sidecar from the starter |
 | `inspo` | Keeps the inspo board for a new product |
-| `validate` | Checks a sidecar in `baseline`, `readiness`, or `strict` mode |
+| `validate` | Checks a sidecar in `baseline`, `readiness`, or `strict` mode, with optional Chromium `rendered` audit |
 | `migrate` | Upgrades a sidecar to the current file format |
 | `index` | Lists every boundary ID, page, and component group |
 | `query` | Answers `show`, `uses`, `used-by`, section, exploration, and history questions |
 | `extract` | Returns a handoff packet for one boundary |
-| `capture` | Renders a screen, component, or primitive to PNG |
+| `capture` | Renders a screen, component, or primitive to PNG (at a `viewport` or pixel `width`) |
 | `serve` | Opens the review canvas |
 | `selection` | Reads what you selected on the canvas |
 | `explore` | Creates, rebases, or archives a set of versions for one screen |

@@ -136,16 +136,20 @@ describe('Blueprint closed primitive set', () => {
     assert.match(result.errors.join('\n'), /primitive set is closed/);
   });
 
-  it('enforces baseline promoted states, strict state gaps, and inherit icon variant in the contract', () => {
+  it('enforces baseline states, strict state gaps, and inherit icon variant in the contract', () => {
     const byId = new Map(BASE_PRIMITIVE_CONTRACT.map(entry => [entry.id, entry]));
 
-    assert.deepEqual(byId.get('button')?.states.values, ['normal', 'hover', 'focus', 'pressed', 'loading', 'disabled']);
+    assert.deepEqual(byId.get('button')?.states.values, ['normal', 'loading', 'disabled']);
     for (const id of ['checkbox', 'switch', 'radio']) {
-      assert.deepEqual(byId.get(id)?.states.values, ['off', 'on', 'focus', 'disabled', 'disabled-on']);
+      assert.deepEqual(byId.get(id)?.states.values, ['off', 'on', 'disabled', 'disabled-on']);
     }
     assert.deepEqual(byId.get('icon')?.variants.strictValues, ['inherit']);
 
     const expectedStrictStates: Record<string, string[]> = {
+      button: ['hover', 'focus', 'pressed'],
+      checkbox: ['focus'],
+      switch: ['focus'],
+      radio: ['focus'],
       'otp-input': ['invalid', 'disabled'],
       slider: ['focus'],
       select: ['focused', 'invalid'],
@@ -257,7 +261,7 @@ describe('Blueprint closed primitive set', () => {
 
     const onlyDefault: BasePrimitiveAxisFloor = { default: 'default', values: ['default'] };
     const appChosen: BasePrimitiveAxisFloor = { values: [] };
-    const toggleStates: BasePrimitiveAxisFloor = { default: 'off', values: ['off', 'on', 'focus', 'disabled', 'disabled-on'] };
+    const toggleStates: BasePrimitiveAxisFloor = { default: 'off', values: ['off', 'on', 'disabled', 'disabled-on'], strictValues: ['focus'] };
     const expectedFloors: Record<string, {
       enforcement?: 'strict';
       variants: BasePrimitiveAxisFloor;
@@ -265,7 +269,7 @@ describe('Blueprint closed primitive set', () => {
       states: BasePrimitiveAxisFloor;
       slots: string[];
     }> = {
-      button: { variants: { default: 'primary', values: ['primary', 'secondary', 'outline', 'ghost', 'destructive', 'link'] }, sizes: { default: 'md', values: ['md'] }, states: { default: 'normal', values: ['normal', 'hover', 'focus', 'pressed', 'loading', 'disabled'] }, slots: ['label', 'icon'] },
+      button: { variants: { default: 'primary', values: ['primary', 'secondary', 'outline', 'ghost', 'destructive', 'link'] }, sizes: { default: 'md', values: ['md'] }, states: { default: 'normal', values: ['normal', 'loading', 'disabled'], strictValues: ['hover', 'focus', 'pressed'] }, slots: ['label', 'icon'] },
       input: { variants: { default: 'default', values: ['default', 'filled', 'ghost', 'outline', 'underline'] }, sizes: appChosen, states: { default: 'empty', values: ['empty', 'value', 'focused', 'invalid', 'disabled'] }, slots: ['label', 'placeholder'] },
       checkbox: { variants: onlyDefault, sizes: appChosen, states: toggleStates, slots: ['label'] },
       switch: { variants: onlyDefault, sizes: appChosen, states: toggleStates, slots: ['label'] },
