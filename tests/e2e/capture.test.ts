@@ -287,3 +287,39 @@ describe('capture determinism', () => {
   });
 });
 
+describe('capture arbitrary container width', () => {
+  it('captures primitives and components at exact inner widths with 12px specimen padding', async () => {
+    await withProjectCopy(async project => {
+      const cardOut = path.join(project, '..', 'card-480.png');
+      const cardResult = await captureBlueprint({ project, boundary: 'primitive:card', width: 480, out: cardOut }, AbortSignal.timeout(CAPTURE_LIMIT_MS));
+      const cardPng = await readFile(cardOut);
+      assert.equal(cardResult.dimensions.width, 504);
+      assert.deepEqual([cardPng.readUInt32BE(16), cardPng.readUInt32BE(20)], [cardResult.dimensions.width, cardResult.dimensions.height]);
+
+      const compOut = path.join(project, '..', 'edition-360.png');
+      const compResult = await captureBlueprint({ project, boundary: 'component:edition-card', width: 360, out: compOut }, AbortSignal.timeout(CAPTURE_LIMIT_MS));
+      const compPng = await readFile(compOut);
+      assert.equal(compResult.dimensions.width, 384);
+      assert.deepEqual([compPng.readUInt32BE(16), compPng.readUInt32BE(20)], [compResult.dimensions.width, compResult.dimensions.height]);
+    });
+  });
+
+  it('rejects invalid or conflicting width arguments with Fix instructions', async () => {
+    await withProjectCopy(async project => {
+      const out = path.join(project, '..', 'bad.png');
+      await assert.rejects(
+        captureBlueprint({ project, boundary: 'screen:hub', width: 320, out }),
+        /Screen captures use a declared viewport preset[^]*Fix: /
+      );
+      await assert.rejects(
+        captureBlueprint({ project, boundary: 'primitive:card', viewport: 'phone', width: 320, out }),
+        /Pass either viewport or width, not both[^]*Fix: /
+      );
+      await assert.rejects(
+        captureBlueprint({ project, boundary: 'primitive:card', width: 120, out }),
+        /must be an integer between 160 and 2400[^]*Fix: /
+      );
+    });
+  });
+});
+

@@ -16,7 +16,9 @@ import { normalize, throwIfAborted, withAbort } from './operation-support';
 import { loadCurrentProject } from './project-files';
 import { captureOutputSchema, type CaptureInput, type CaptureOutput } from './schemas';
 
-export async function captureBlueprint(input: CaptureInput, signal?: AbortSignal): Promise<CaptureOutput> {
+export type CaptureBlueprintInput = CaptureInput & { width?: number };
+
+export async function captureBlueprint(input: CaptureBlueprintInput, signal?: AbortSignal): Promise<CaptureOutput> {
   throwIfAborted(signal);
   const { project, boundary, out } = input;
   const selector = parseBoundarySelector(boundary);
@@ -32,6 +34,9 @@ export async function captureBlueprint(input: CaptureInput, signal?: AbortSignal
   };
 
   if (selector.kind === 'screen') {
+    if (input.width !== undefined) {
+      throw new Error('Screen captures use a declared viewport preset, not width. Width applies only to primitives and components. Fix: remove width from this call and pass viewport, or pass a primitive or component boundary.');
+    }
     if (input.variant || input.size) {
       throw new Error('Screen captures take a state and viewport. Variant and size apply to primitives and components. Fix: remove variant and size from this call, or pass a primitive or component boundary.');
     }
@@ -56,6 +61,14 @@ export async function captureBlueprint(input: CaptureInput, signal?: AbortSignal
   if (selector.kind !== 'component' && selector.kind !== 'primitive') {
     throw new Error(`The capture tool supports screen, component, and primitive boundaries. Received ${selector.kind}:${selector.id}. Fix: pass a boundary that starts with screen:, component:, or primitive:.`);
   }
+  if (input.width !== undefined) {
+    if (typeof input.width !== 'number' || !Number.isInteger(input.width) || input.width < MIN_CAPTURE_WIDTH || input.width > MAX_CAPTURE_WIDTH) {
+      throw new Error(`Capture width "${String(input.width)}" must be an integer between ${MIN_CAPTURE_WIDTH} and ${MAX_CAPTURE_WIDTH}. Fix: pass an integer width from ${MIN_CAPTURE_WIDTH} to ${MAX_CAPTURE_WIDTH}, or omit width.`);
+    }
+    if (input.viewport !== undefined) {
+      throw new Error('Pass either viewport or width, not both. Fix: remove viewport to capture at an exact pixel width, or remove width to use a declared frame preset.');
+    }
+  }
   const preset = input.viewport ? bundle.manifest.framePresets.find(candidate => candidate.id === input.viewport) : undefined;
   if (input.viewport && !preset) {
     throw new Error(`Frame preset "${input.viewport}" is not declared in manifest.json. Fix: pass one of these viewport ids: ${bundle.manifest.framePresets.map(candidate => candidate.id).join(', ')}. Or add "${input.viewport}" to framePresets in manifest.json.`);
@@ -69,7 +82,7 @@ export async function captureBlueprint(input: CaptureInput, signal?: AbortSignal
     variant: input.variant,
     size: input.size
   });
-  const width = preset?.width ?? REUSABLE_CAPTURE_WIDTH;
+  const width = input.width !== undefined ? input.width + SPECIMEN_CAPTURE_PADDING * 2 : (preset?.width ?? REUSABLE_CAPTURE_WIDTH);
   const { png, dimensions } = await capturePrototypeDocument(
     compiled.html,
     assets,
@@ -110,6 +123,8 @@ async function writeCapture(out: string, png: Buffer): Promise<void> {
 const REUSABLE_CAPTURE_WIDTH = 1280;
 const REUSABLE_CAPTURE_HEIGHT = 800;
 const SPECIMEN_CAPTURE_PADDING = 12;
+const MIN_CAPTURE_WIDTH = 160;
+const MAX_CAPTURE_WIDTH = 2400;
 const CAPTURE_ASSET_ORIGIN = 'http://capture.blueprint.invalid';
 
 /**

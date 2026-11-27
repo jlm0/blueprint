@@ -1,5 +1,5 @@
 import { PRIMITIVE_GROUPS, primitiveGroupName } from '../core/base-primitives';
-import type { PrimitiveDefinition } from '../core/types';
+import type { Platform, PrimitiveDefinition, ReusableKind } from '../core/types';
 
 interface FamilyGroup {
   family: string;
@@ -61,14 +61,14 @@ function familyCellWidth(family: string): number {
     switch: 120,
     slider: 180,
     text: 240,
-    surface: 240,
-    card: 240,
+    surface: 320,
+    card: 320,
     media: 240,
-    navigation: 280,
+    navigation: 360,
     tabs: 300,
     separator: 200,
-    list: 260,
-    row: 260,
+    list: 340,
+    row: 340,
     loading: 120,
     badge: 96,
     icon: 96,
@@ -77,11 +77,36 @@ function familyCellWidth(family: string): number {
     toast: 240,
     tooltip: 160,
     alert: 300,
-    dialog: 240,
+    dialog: 340,
     menu: 240,
-    sheet: 240
+    sheet: 360
   };
   return widths[family] ?? 200;
+}
+
+export type ReusableWidthPresetId = 'narrow' | 'default' | 'wide';
+
+export interface ReusableWidthPreset {
+  id: ReusableWidthPresetId;
+  label: 'Narrow' | 'Default' | 'Wide';
+  width: number;
+}
+
+/** Platform-aware Narrow / Default / Wide inner container widths for reusable specimen pages. */
+export function reusableWidthPresets(
+  platforms: readonly Platform[],
+  kind: ReusableKind,
+  defaultWidth: number
+): ReusableWidthPreset[] {
+  const isMobileOnly = platforms.length === 1 && platforms[0] === 'mobile';
+  const isDesktopWebOnly = !platforms.includes('mobile');
+  const narrow = isMobileOnly ? 280 : isDesktopWebOnly ? 360 : kind === 'primitive' ? 240 : 320;
+  const wide = isMobileOnly ? 430 : isDesktopWebOnly ? 840 : kind === 'primitive' ? 640 : 960;
+  return [
+    { id: 'narrow', label: 'Narrow', width: narrow },
+    { id: 'default', label: 'Default', width: defaultWidth },
+    { id: 'wide', label: 'Wide', width: wide }
+  ];
 }
 
 /** Primitives whose natural footprint exceeds their family's default cell. */

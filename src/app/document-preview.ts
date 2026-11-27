@@ -39,13 +39,16 @@ function scalePreview(host: HTMLElement): void {
 export function measureShadowSpecimenSize(
   surface: PrototypeShadowSurface,
   fallbackWidth: number,
-  kind: ReusableKind
+  kind: ReusableKind,
+  options?: { explicitWidth?: boolean }
 ): { width: number; height: number } {
   const { shadow, root, body, host } = surface;
   const previousWidth = host.style.width;
   const previousHeight = host.style.height;
+  const previousTransform = host.style.transform;
   host.style.width = `${fallbackWidth}px`;
   host.style.height = 'auto';
+  host.style.transform = '';
   try {
     const rootRect = root.getBoundingClientRect();
     if (kind === 'component') {
@@ -53,7 +56,10 @@ export function measureShadowSpecimenSize(
       const rect = firstEl?.getBoundingClientRect();
       const intrinsic = rect && rect.width < fallbackWidth - 48 ? Math.ceil(rect.width) + 24 : fallbackWidth;
       const measuredHeight = Math.max(rect ? Math.ceil(rect.bottom - rootRect.top) + 12 : 0, root.scrollHeight);
-      return { width: Math.max(160, intrinsic), height: Math.min(1600, Math.max(48, measuredHeight)) };
+      return {
+        width: options?.explicitWidth ? fallbackWidth : Math.max(160, intrinsic),
+        height: Math.min(1600, Math.max(48, measuredHeight))
+      };
     }
     const control = shadow.querySelector<HTMLElement>('[data-blueprint-primitive]') ?? body;
     const rect = control.getBoundingClientRect();
@@ -68,12 +74,15 @@ export function measureShadowSpecimenSize(
       : Math.max(Math.ceil(extent) + 12, overflow);
     const measuredHeight = Math.max(Math.ceil(rect.height) + 24, root.scrollHeight, 88);
     return {
-      width: Math.min(520, Math.max(48, measuredWidth)),
-      height: Math.min(280, Math.max(40, measuredHeight))
+      width: options?.explicitWidth
+        ? fallbackWidth
+        : Math.min(Math.max(520, fallbackWidth), Math.max(48, measuredWidth)),
+      height: Math.min(800, Math.max(40, measuredHeight))
     };
   } finally {
     host.style.width = previousWidth;
     host.style.height = previousHeight;
+    host.style.transform = previousTransform;
   }
 }
 
