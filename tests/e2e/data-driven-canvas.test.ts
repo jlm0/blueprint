@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { chromium, type Browser, type Locator, type Page } from 'playwright';
 import { createServer, type ViteDevServer } from 'vite';
+import { inferPrimitiveFamily, primitiveCellWidth, reusableWidthPresets } from '../../src/app/primitive-families';
 import { boundaryId } from '../../src/core/address';
 import { canvasLocationParams } from '../../src/core/canvas-location';
 import { deriveSurfaceLadder, parseOpaqueColor } from '../../src/core/color';
@@ -1389,6 +1390,135 @@ describe('Blueprint data-driven pages and screens canvas', () => {
     } finally {
       await basePage.close();
       await mutatedPage.close();
+    }
+  });
+
+  it('provides platform-aware monotonic width presets and switches specimen container widths cleanly', async () => {
+    const starter = await loadProjectFromFs(starterRoot);
+    assert.deepEqual(
+      reusableWidthPresets(['mobile'], 'primitive', 340).map(preset => [preset.id, preset.width]),
+      [['narrow', 280], ['default', 340], ['wide', 430]]
+    );
+    assert.deepEqual(
+      reusableWidthPresets(['web', 'desktop'], 'primitive', 440).map(preset => [preset.id, preset.width]),
+      [['narrow', 360], ['default', 440], ['wide', 840]]
+    );
+    assert.deepEqual(
+      reusableWidthPresets(['web', 'mobile', 'desktop'], 'primitive', 320).map(preset => [preset.id, preset.width]),
+      [['narrow', 240], ['default', 320], ['wide', 640]]
+    );
+    assert.deepEqual(
+      reusableWidthPresets(['web', 'mobile'], 'component', 393).map(preset => [preset.id, preset.width]),
+      [['narrow', 320], ['default', 393], ['wide', 960]]
+    );
+
+    for (const primitiveId of ['card', 'alert-dialog', 'list', 'pressable-row', 'row-layout', 'bottom-sheet', 'surface', 'nav-bar']) {
+      const primitive = starter.primitives.primitives.find(candidate => candidate.id === primitiveId);
+      assert.ok(primitive, `${primitiveId} should exist in starter`);
+      const defaultWidth = primitiveCellWidth(inferPrimitiveFamily(primitive), primitive.id);
+      assert.ok(defaultWidth >= 320 && defaultWidth <= 360, `${primitiveId} default width should be 320-360px, got ${defaultWidth}`);
+      const presets = reusableWidthPresets(primitive.platforms, 'primitive', defaultWidth);
+      assert.ok(
+        presets[0].width < presets[1].width && presets[1].width < presets[2].width,
+        `${primitiveId} presets should be strictly monotonic: ${JSON.stringify(presets)}`
+      );
+    }
+
+    const page = await openDocumentSection(starter, 'primitives', 'card');
+    try {
+      const cardDef = starter.primitives.primitives.find(candidate => candidate.id === 'card')!;
+      const cardPage = page.locator(`.board-primitives .bp-chrome-doc-page[data-boundary-local-id="card"]`);
+      const switcher = cardPage.locator('.bp-chrome-width-switcher');
+      await switcher.waitFor({ state: 'visible', timeout: 5000 });
+
+      const switcherShadows = await cardPage.locator('.bp-chrome-width-switcher, .bp-chrome-width-option').evaluateAll(elements =>
+        elements.filter(element => window.getComputedStyle(element).boxShadow !== 'none').map(element => element.className)
+      );
+      assert.deepEqual(switcherShadows, [], 'Width switcher controls must stay flat without box-shadow');
+
+      const readSurfaceWidths = async () => cardPage.locator('.canonical-primitive-surface').evaluateAll(surfaces =>
+        surfaces.map(surface => {
+          const host = surface as HTMLElement;
+          const body = host.shadowRoot?.querySelector<HTMLElement>('.bp-shadow-body');
+          return {
+            hostWidth: parseFloat(host.style.width || '0'),
+            bodyInnerWidth: body ? body.clientWidth - 24 : 0,
+            transform: host.style.transform
+          };
+        })
+      );
+
+      assert.equal(await switcher.locator('[data-width-preset="default"]').getAttribute('aria-pressed'), 'true');
+      await switcher.locator('[data-width-preset="narrow"]').click();
+      await waitForPreviews(cardPage);
+      assert.equal(await cardPage.locator('.canonical-primitive-surface').count(), reusableSpecimens(cardDef).length);
+      assert.equal(await switcher.locator('[data-width-preset="narrow"]').getAttribute('aria-pressed'), 'true');
+      const narrowMetrics = await readSurfaceWidths();
+      assert.ok(narrowMetrics.every(metric => metric.hostWidth === 264 && metric.bodyInnerWidth === 240), `Narrow card should pin inner width to 240px: ${JSON.stringify(narrowMetrics)}`);
+
+      await switcher.locator('[data-width-preset="wide"]').click();
+      await waitForPreviews(cardPage);
+      assert.equal(await cardPage.locator('.canonical-primitive-surface').count(), reusableSpecimens(cardDef).length);
+      const wideMetrics = await readSurfaceWidths();
+      assert.ok(wideMetrics.every(metric => metric.hostWidth === 664 && metric.bodyInnerWidth === 640), `Wide card should pin inner width to 640px: ${JSON.stringify(wideMetrics)}`);
+      assert.ok(await page.locator('#document').evaluate(element => element.scrollWidth - element.clientWidth <= 1));
+
+      // Persists selected width preset across reload.
+      await page.reload();
+      await page.waitForSelector('.board-primitives .bp-chrome-doc-page[data-boundary-local-id="card"]', { timeout: 5000 });
+      await waitForPreviews(cardPage);
+      assert.equal(await cardPage.locator('.bp-chrome-width-option[data-width-preset="wide"]').getAttribute('aria-pressed'), 'true', 'Selected preset should persist across reload');
+      const reloadedMetrics = await readSurfaceWidths();
+      assert.ok(reloadedMetrics.every(metric => metric.hostWidth === 664), `Reloaded card should keep Wide width: ${JSON.stringify(reloadedMetrics)}`);
+
+      // Scaled re-measurement: narrower viewport scales Wide down, then switching back to Default re-measures cleanly without scale distortion.
+      await page.setViewportSize({ width: 760, height: 800 });
+      await page.waitForFunction(() => {
+        const host = document.querySelector<HTMLElement>('.board-primitives .canonical-primitive-surface');
+        return Boolean(host && host.style.transform.includes('scale('));
+      }, undefined, { timeout: 5000 });
+      const scaledOrigin = await cardPage.locator('.canonical-primitive-surface').first().evaluate(el => window.getComputedStyle(el).transformOrigin);
+      assert.equal(scaledOrigin, '0px 0px', 'Scaled canonical primitive surface should scale from top-left origin');
+      assert.ok(await page.locator('#document').evaluate(element => element.scrollWidth - element.clientWidth <= 1), 'Scaled Wide view should not overflow narrow viewport');
+
+      await switcher.locator('[data-width-preset="default"]').click();
+      await waitForPreviews(cardPage);
+      const restoredDefault = await readSurfaceWidths();
+      assert.ok(restoredDefault.every(metric => metric.hostWidth === 320 && metric.transform === ''), `Returning to Default after scaling should re-measure accurately: ${JSON.stringify(restoredDefault)}`);
+
+      // Pending lazy cells on primitives with >8 specimens mount at the newly selected width when scrolled into view.
+      await showItem(page, 'slider');
+      const sliderPage = page.locator('.board-primitives .bp-chrome-doc-page[data-boundary-local-id="slider"]');
+      await sliderPage.locator('.bp-chrome-width-switcher [data-width-preset="wide"]').click();
+      await waitForPreviews(sliderPage);
+      assert.equal(
+        await sliderPage.locator('.canonical-primitive-surface').evaluateAll(surfaces =>
+          surfaces.every(surface => parseFloat((surface as HTMLElement).style.width || '0') === 664)
+        ),
+        true,
+        'Switching to Wide before scrolling should mount pending lazy cells at 664px container width'
+      );
+    } finally {
+      await page.close();
+    }
+
+    // Component multi-width + lazy cells verification.
+    const mira = await loadProjectFromFs(miraRoot);
+    const componentPage = await openDocumentSection(mira, 'components', 'prompt-card');
+    try {
+      const promptCard = mira.components.components.find(candidate => candidate.id === 'prompt-card')!;
+      const docPage = componentPage.locator('.board-primitives .bp-chrome-doc-page[data-boundary-local-id="prompt-card"]');
+      const switcher = docPage.locator('.bp-chrome-width-switcher');
+      await switcher.locator('[data-width-preset="wide"]').click();
+      await waitForPreviews(docPage);
+      assert.equal(await docPage.locator('.canonical-primitive-surface').count(), reusableSpecimens(promptCard).length);
+      const componentWidths = await docPage.locator('.canonical-primitive-surface').evaluateAll(surfaces =>
+        surfaces.map(surface => parseFloat((surface as HTMLElement).style.width || '0'))
+      );
+      assert.ok(componentWidths.every(width => width === 984), `Wide cross-platform component should pin container width to 960 + 24 = 984px: ${JSON.stringify(componentWidths)}`);
+      assert.ok(await componentPage.locator('#document').evaluate(element => element.scrollWidth - element.clientWidth <= 1));
+    } finally {
+      await componentPage.close();
     }
   });
 });

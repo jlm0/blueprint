@@ -11,11 +11,55 @@ import {
 } from './document-preview';
 import { createPrototypeCompileError, el } from './dom';
 import { openDocumentItem } from './navigation';
-import { inferPrimitiveFamily, primitiveCellWidth } from './primitive-families';
+import {
+  type ReusableWidthPreset,
+  type ReusableWidthPresetId,
+  inferPrimitiveFamily,
+  primitiveCellWidth,
+  reusableWidthPresets
+} from './primitive-families';
 import { setBoundary } from './review-state';
 import type { DocumentSectionId } from './sections';
-import { createPrototypeShadowSurface } from './shadow-surface';
+import { type PrototypeShadowSurface, applyShadowSurfaceContent, createPrototypeShadowSurface } from './shadow-surface';
 import type { TokenIndex } from './tokens';
+
+const WIDTH_PRESET_STORAGE_PREFIX = 'blueprint.reusable.width.';
+let selectedWidthPresets: Map<string, ReusableWidthPresetId> | undefined;
+
+function widthPresetMap(): Map<string, ReusableWidthPresetId> {
+  selectedWidthPresets ??= new Map();
+  return selectedWidthPresets;
+}
+
+function widthPresetStorageKey(projectId: string, kind: ReusableKind, reusableId: string): string {
+  return `${projectId}:${kind}:${reusableId}`;
+}
+
+function readSelectedWidthPreset(projectId: string, kind: ReusableKind, reusableId: string): ReusableWidthPresetId | undefined {
+  const key = widthPresetStorageKey(projectId, kind, reusableId);
+  const inMemory = widthPresetMap().get(key);
+  if (inMemory) return inMemory;
+  try {
+    const stored = localStorage.getItem(`${WIDTH_PRESET_STORAGE_PREFIX}${key}`);
+    if (stored === 'narrow' || stored === 'default' || stored === 'wide') {
+      widthPresetMap().set(key, stored);
+      return stored;
+    }
+  } catch {
+    // Storage can be unavailable in private or sandboxed contexts.
+  }
+  return undefined;
+}
+
+function writeSelectedWidthPreset(projectId: string, kind: ReusableKind, reusableId: string, presetId: ReusableWidthPresetId): void {
+  const key = widthPresetStorageKey(projectId, kind, reusableId);
+  widthPresetMap().set(key, presetId);
+  try {
+    localStorage.setItem(`${WIDTH_PRESET_STORAGE_PREFIX}${key}`, presetId);
+  } catch {
+    // In-memory selection still survives live board replacements.
+  }
+}
 
 export function createReusablePage(bundle: CanvasProjectBundle, tokenIndex: TokenIndex, kind: ReusableKind, reusable: ReusableDefinition): HTMLElement {
   const groupName = kind === 'primitive'
@@ -35,6 +79,14 @@ export function createReusablePage(bundle: CanvasProjectBundle, tokenIndex: Toke
   if (kind === 'primitive' && !isBasePrimitive(reusable.id)) {
     body.append(el('p', 'bp-chrome-doc-notice', `This is not one of the ${BASE_PRIMITIVE_CONTRACT.length} Blueprint primitives. App-specific pieces belong in components, built from primitives.`));
   }
+
+  const defaultWidth = family ? primitiveCellWidth(family, reusable.id) : componentPreviewWidth(bundle, reusable.id);
+  const presets = reusableWidthPresets(reusable.platforms, kind, defaultWidth);
+  const savedPresetId = readSelectedWidthPreset(bundle.manifest.project.id, kind, reusable.id);
+  let activePreset = presets.find(preset => preset.id === savedPresetId) ?? presets.find(preset => preset.id === 'default')!;
+  const containerWidthFor = (preset: ReusableWidthPreset): number => (
+    preset.id === 'default' ? preset.width : preset.width + 24
+  );
 
   const pendingLazyCells = new Map<HTMLElement, () => void>();
   const mountQueue: Array<() => void> = [];
@@ -74,9 +126,15 @@ export function createReusablePage(bundle: CanvasProjectBundle, tokenIndex: Toke
     bundle,
     kind,
     reusable,
-    width: family ? primitiveCellWidth(family, reusable.id) : componentPreviewWidth(bundle, reusable.id),
+    innerWidth: activePreset.width,
+    containerWidth: containerWidthFor(activePreset),
+    explicitWidth: activePreset.id !== 'default',
+    widthVersion: 0,
     session: createCompileSession(),
     immediateBudget: 8,
+    mountedCells: [],
+    emptyCells: [],
+    pendingFits: [],
     scheduleMount(cell, mount) {
       if (context.immediateBudget > 0 || !observer) {
         context.immediateBudget -= 1;
@@ -87,10 +145,87 @@ export function createReusablePage(bundle: CanvasProjectBundle, tokenIndex: Toke
       observer.observe(cell);
     }
   };
+
   const specimens = el('div', 'bp-chrome-doc-specimen canonical-primitive-specimen');
   specimens.dataset.prototypeRenderMode = 'canonical-app-owned';
-  specimens.style.setProperty('--cell-w', `${context.width}px`);
+  specimens.dataset.widthPreset = activePreset.id;
+  specimens.dataset.explicitWidth = String(context.explicitWidth);
+  specimens.style.setProperty('--cell-w', `${context.containerWidth}px`);
+
+  const toolbar = el('div', 'bp-chrome-specimen-toolbar');
+  const widthLabel = el('span', 'bp-chrome-width-label', 'Container width');
+  const switcher = el('div', 'bp-chrome-width-switcher');
+  switcher.setAttribute('role', 'group');
+  switcher.setAttribute('aria-label', 'Specimen container width');
+  const readout = el('span', 'bp-chrome-width-readout', `${activePreset.width}px`);
+
+  const presetButtons = new Map<ReusableWidthPresetId, HTMLButtonElement>();
+  const selectPreset = (nextPreset: ReusableWidthPreset): void => {
+    if (nextPreset.id === activePreset.id) return;
+    activePreset = nextPreset;
+    context.innerWidth = nextPreset.width;
+    context.containerWidth = containerWidthFor(nextPreset);
+    context.explicitWidth = nextPreset.id !== 'default';
+    context.widthVersion += 1;
+    const version = context.widthVersion;
+    writeSelectedWidthPreset(bundle.manifest.project.id, kind, reusable.id, nextPreset.id);
+
+    for (const [id, button] of presetButtons) {
+      button.setAttribute('aria-pressed', String(id === nextPreset.id));
+    }
+    readout.textContent = `${nextPreset.width}px`;
+    specimens.dataset.widthPreset = nextPreset.id;
+    specimens.dataset.explicitWidth = String(context.explicitWidth);
+    specimens.style.setProperty('--cell-w', `${context.containerWidth}px`);
+
+    for (const empty of context.emptyCells) {
+      empty.style.width = `${context.innerWidth}px`;
+    }
+    for (const fit of context.pendingFits) {
+      fit.style.width = `${context.containerWidth}px`;
+    }
+
+    const assetOrigin = typeof location === 'object' && location.origin !== 'null' ? location.origin : undefined;
+    for (const cell of context.mountedCells) {
+      try {
+        const compiled = compilePrototypeShadow({
+          bundle,
+          target: { kind, id: reusable.id },
+          state: cell.state.id,
+          variant: cell.variant,
+          size: cell.size,
+          viewportWidth: context.innerWidth,
+          viewportHeight: 0,
+          assetOrigin,
+          session: context.session
+        });
+        const ready = applyShadowSurfaceContent(cell.surface, compiled);
+        void ready.then(() => {
+          if (!cell.surface.host.isConnected || context.widthVersion !== version) return;
+          const measured = measureShadowSpecimenSize(cell.surface, context.containerWidth, kind, { explicitWidth: context.explicitWidth });
+          fitPreviewFrame(cell.surface.host, measured);
+        });
+      } catch (error) {
+        cell.fit.replaceWith(createPrototypeCompileError(error));
+      }
+    }
+  };
+
+  for (const preset of presets) {
+    const button = el('button', 'bp-chrome-width-option', preset.label) as HTMLButtonElement;
+    button.type = 'button';
+    button.dataset.widthPreset = preset.id;
+    button.dataset.width = String(preset.width);
+    button.title = `${preset.label} (${preset.width}px)`;
+    button.setAttribute('aria-pressed', String(preset.id === activePreset.id));
+    button.addEventListener('click', () => selectPreset(preset));
+    presetButtons.set(preset.id, button);
+    switcher.append(button);
+  }
+  toolbar.append(widthLabel, switcher, readout);
+
   specimens.append(
+    toolbar,
     createDocumentSection('Variants', ...reusable.variants.values.map(variant => createAxisGroup(
       variant,
       variant.id === reusable.variants.default,
@@ -216,7 +351,7 @@ function createAxisGroup(value: ReusableAxisValue, isDefault: boolean, cells: HT
 }
 
 function createReusableCell(context: SpecimenContext, variant: string, size: string, state: ReusableAxisValue): HTMLElement {
-  const { bundle, kind, reusable, width } = context;
+  const { bundle, kind, reusable } = context;
   const item = el('figure', 'bp-chrome-specimen-cell');
   const unsupported = reusable.unsupported.find(combination => (
     combination.state === state.id && combination.value === (combination.axis === 'variant' ? variant : size)
@@ -225,16 +360,24 @@ function createReusableCell(context: SpecimenContext, variant: string, size: str
     item.classList.add('bp-chrome-specimen-unsupported');
     const empty = el('div', 'bp-chrome-specimen-empty', 'Not offered');
     empty.title = unsupported.reason;
-    empty.style.width = `${width}px`;
+    empty.style.width = `${context.innerWidth}px`;
+    context.emptyCells.push(empty);
     item.append(empty, el('figcaption', 'bp-chrome-specimen-caption', state.name));
     return item;
   }
   const fit = createPreviewFit(el('div', 'canonical-primitive-surface bp-chrome-specimen-placeholder'));
-  fit.style.width = `${width}px`;
+  fit.style.width = `${context.containerWidth}px`;
   fit.style.height = `${kind === 'component' ? 160 : 48}px`;
+  context.pendingFits.push(fit);
   item.append(fit, el('figcaption', 'bp-chrome-specimen-caption', state.name));
 
   const mountCell = (): void => {
+    const pendingIndex = context.pendingFits.indexOf(fit);
+    if (pendingIndex !== -1) context.pendingFits.splice(pendingIndex, 1);
+    const innerWidth = context.innerWidth;
+    const containerWidth = context.containerWidth;
+    const explicitWidth = context.explicitWidth;
+    const version = context.widthVersion;
     try {
       const compiled = compilePrototypeShadow({
         bundle,
@@ -242,7 +385,7 @@ function createReusableCell(context: SpecimenContext, variant: string, size: str
         state: state.id,
         variant,
         size,
-        viewportWidth: width,
+        viewportWidth: innerWidth,
         viewportHeight: 0,
         assetOrigin: typeof location === 'object' && location.origin !== 'null' ? location.origin : undefined,
         session: context.session
@@ -250,16 +393,17 @@ function createReusableCell(context: SpecimenContext, variant: string, size: str
       const surface = createPrototypeShadowSurface(compiled, {
         className: kind === 'primitive' ? 'canonical-primitive-surface' : 'canonical-primitive-surface component-preview-surface',
         title: `${reusable.name} · ${variant} · ${size} · ${state.id}`,
-        width
+        width: containerWidth
       });
       fit.replaceChildren(surface.host);
       fit.style.height = '';
+      context.mountedCells.push({ surface, fit, variant, size, state });
       if (kind !== 'primitive') {
-        fitPreviewFrame(surface.host, { width, height: 160 });
+        fitPreviewFrame(surface.host, { width: containerWidth, height: 160 });
       }
       void surface.ready.then(() => {
-        if (!surface.host.isConnected) return;
-        const measured = measureShadowSpecimenSize(surface, width, kind);
+        if (!surface.host.isConnected || context.widthVersion !== version) return;
+        const measured = measureShadowSpecimenSize(surface, containerWidth, kind, { explicitWidth });
         fitPreviewFrame(surface.host, measured);
       });
     } catch (error) {
@@ -275,12 +419,26 @@ function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
 
+interface MountedSpecimenCell {
+  surface: PrototypeShadowSurface;
+  fit: HTMLElement;
+  variant: string;
+  size: string;
+  state: ReusableAxisValue;
+}
+
 interface SpecimenContext {
   bundle: CanvasProjectBundle;
   kind: ReusableKind;
   reusable: ReusableDefinition;
-  width: number;
+  innerWidth: number;
+  containerWidth: number;
+  explicitWidth: boolean;
+  widthVersion: number;
   session: CompileSession;
   immediateBudget: number;
+  mountedCells: MountedSpecimenCell[];
+  emptyCells: HTMLElement[];
+  pendingFits: HTMLElement[];
   scheduleMount: (cell: HTMLElement, mount: () => void) => void;
 }
